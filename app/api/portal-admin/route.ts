@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, isClientId, portalStatus, pullActions, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, isClientId, portalStatus, pullActions, setPortalTeam, setupPortal, syncPortal } from '../../../lib/portal';
 
 /**
  * Client portal, CRM side (another domain: CORS; signed in with the CRM
@@ -53,6 +53,10 @@ export async function POST(request: Request) {
       case 'setup': {
         const r = await setupPortal(user, body);
         return typeof r === 'string' ? bad(r) : NextResponse.json({ ok: true, portal: r }, { headers });
+      }
+      case 'team': {
+        const r = await setPortalTeam(user, body);
+        return typeof r === 'string' ? bad(r) : NextResponse.json({ ok: true, ...r }, { headers });
       }
       case 'sync':
         if (!isClientId(body.clientId)) return bad('Bad client.');

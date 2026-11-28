@@ -190,6 +190,16 @@ export async function login(phoneRaw: unknown, password: unknown): Promise<strin
       return makeSession(d.id, Number(d.get('passVersion') || 0));
     }
   }
+  // Team member login: staff added by the agency sign in with their own number + password.
+  const teamDocs = await crmDb().collection(PORTALS).where('memberPhones', 'array-contains', phone).limit(3).get();
+  for (const d of teamDocs.docs) {
+    if (!d.get('enabled')) continue;
+    const members = Array.isArray(d.get('members')) ? (d.get('members') as Array<{ phone?: string; passHash?: string }>) : [];
+    const m = members.find((x) => x && x.phone === phone);
+    if (m && checkPassword(password, String(m.passHash || ''))) {
+      return makeSession(d.id, Number(d.get('passVersion') || 0));
+    }
+  }
   return null;
 }
 
@@ -375,7 +385,53 @@ export async function clientAddLead(clientId: string, name: string, phone: strin
 
 /* ---------------------------------------------------------- CRM (owner) */
 
-export type PortalSetup = { clientId: string; enabled: boolean; phone: string; syncedAt: number; hasPassword: boolean };
+export type PortalTeamMember = { name: string; phone: string };
+export type PortalSetup = { clientId: string; enabled: boolean; phone: string; syncedAt: number; hasPassword: boolean; team?: PortalTeamMember[] };
+
+/** Agency adds / updates / removes a client's portal team (each staff logs in with own number + password). */
+export async function setPortalTeam(user: CrmUser, raw: Record<string, unknown>): Promise<{ team: PortalTeamMember[] } | string> {
+  const clientId = raw.clientId;
+  if (!isClientId(clientId)) return 'Bad client.';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists) return 'Set up the portal first.';
+  if (snap.get('uid') !== user.uid) return 'Not allowed.';
+  const ownerPhone = String(snap.get('phone') || '');
+  const existing = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string; phone?: string; passHash?: string }>) : [];
+  const inRaw = Array.isArray(raw.members) ? (raw.members as Array<Record<string, unknown>>) : [];
+  if (inRaw.length > 20) return 'You can add up to 20 team members.';
+  const members: { name: string; phone: string; passHash: string }[] = [];
+  const seen = new Set<string>();
+  for (const it of inRaw) {
+    const name = typeof it.name === 'string' ? it.name.trim().slice(0, 60) : '';
+    const phone = cleanPhone(it.phone);
+    if (!phone) return 'Each team member needs a 10-digit mobile number.';
+    if (phone === ownerPhone) return 'A team member’s number must be different from the owner’s login number.';
+    if (seen.has(phone)) return 'Each team member needs a different mobile number.';
+    seen.add(phone);
+    const prev = existing.find((x) => x && x.phone === phone);
+    const pass = typeof it.password === 'string' ? it.password : '';
+    if (pass && (pass.length < 6 || pass.length > 100)) return 'Password must be at least 6 characters.';
+    let passHash = prev && prev.passHash ? String(prev.passHash) : '';
+    if (pass) passHash = hashPassword(pass);
+    if (!passHash) return `Set a password for ${name || phone}.`;
+    members.push({ name: name || phone, phone, passHash });
+  }
+  // A member's number can't clash with another client's owner login or team.
+  for (const m of members) {
+    const clashOwner = await crmDb().collection(PORTALS).where('phone', '==', m.phone).limit(3).get();
+    if (clashOwner.docs.some((d) => d.id !== clientId)) return `${m.phone} already logs in to another client’s portal.`;
+    const clashTeam = await crmDb().collection(PORTALS).where('memberPhones', 'array-contains', m.phone).limit(3).get();
+    if (clashTeam.docs.some((d) => d.id !== clientId)) return `${m.phone} is already a team member of another client.`;
+  }
+  const newPhones = members.map((m) => m.phone);
+  const oldPhones = existing.map((x) => String(x?.phone || '')).filter(Boolean);
+  const removed = oldPhones.some((p) => !newPhones.includes(p));
+  const update: Record<string, unknown> = { members, memberPhones: newPhones, updatedAt: Date.now() };
+  if (removed) update.passVersion = Number(snap.get('passVersion') || 0) + 1; // removing a member signs them out now
+  await ref.set(update, { merge: true });
+  return { team: members.map((m) => ({ name: m.name, phone: m.phone })) };
+}
 
 /** Create / update access. Password is only changed when one is given. */
 export async function setupPortal(user: CrmUser, raw: Record<string, unknown>): Promise<PortalSetup | string> {
@@ -444,7 +500,10 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
 
 export async function portalStatus(user: CrmUser): Promise<PortalSetup[]> {
   const docs = await crmDb().collection(PORTALS).where('uid', '==', user.uid).get();
-  return docs.docs.map((d) => ({ clientId: d.id, enabled: !!d.get('enabled'), phone: String(d.get('phone') || ''), syncedAt: Number(d.get('syncedAt') || 0), hasPassword: !!d.get('passHash') }));
+  return docs.docs.map((d) => {
+    const members = Array.isArray(d.get('members')) ? (d.get('members') as Array<{ name?: string; phone?: string }>) : [];
+    return { clientId: d.id, enabled: !!d.get('enabled'), phone: String(d.get('phone') || ''), syncedAt: Number(d.get('syncedAt') || 0), hasPassword: !!d.get('passHash'), team: members.map((m) => ({ name: String(m?.name || ''), phone: String(m?.phone || '') })) };
+  });
 }
 
 export type PortalAction = { id: string; clientId: string; planId: string; action: 'approve' | 'change'; comment: string; at: number; leadId?: string; leadStatus?: string; leadNote?: string; leadNew?: boolean; leadName?: string; leadPhone?: string };
