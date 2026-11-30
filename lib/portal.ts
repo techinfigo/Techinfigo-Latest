@@ -166,11 +166,14 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     const businessType = String(snap.get('businessType') || '') || 'general';
     const stages = stagesForType(businessType);
     const leadStages = (snap.get('leadStages') || {}) as Record<string, string>;
+    const leadPriority = (snap.get('leadPriority') || {}) as Record<string, string>;
     const snapshot = cleanSnapshot(snap.get('snapshot'));
     const valid = new Set(stages.map((s) => s.name));
     for (const l of snapshot.leads) {
       const saved = leadStages[l.id];
       l.stage = saved && valid.has(saved) ? saved : deriveStageName(l.status, stages);
+      const pr = leadPriority[l.id];
+      if (pr === 'Hot' || pr === 'Warm' || pr === 'Cold') l.priority = pr;
     }
     return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages };
   } catch {
@@ -357,6 +360,26 @@ export async function clientSetLeadStage(clientId: string, leadId: string, stage
 }
 
 /** Signed-in client adds their own lead (walk-in, phone call). */
+/** Client marks a lead Hot / Warm / Cold (or clears it). Hot syncs to the CRM. */
+export async function clientSetPriority(clientId: string, leadId: string, priority: 'Hot' | 'Warm' | 'Cold' | ''): Promise<'ok' | 'bad'> {
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false;
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const l = s.leads.find((x) => x.id === leadId);
+    if (!l) return false;
+    const leadPriority = (snap.get('leadPriority') || {}) as Record<string, string>;
+    if (priority) { leadPriority[leadId] = priority; l.priority = priority; }
+    else { delete leadPriority[leadId]; delete l.priority; }
+    const owner = String(snap.get('uid') || '');
+    tx.update(ref, { snapshot: s, leadPriority });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadPriority: priority || 'none', leadHot: priority === 'Hot', at: Date.now() });
+    return true;
+  });
+  return ok ? 'ok' : 'bad';
+}
+
 /** Client edits a lead's details (name / phone / brand / note). Syncs to the CRM. */
 export async function clientEditLead(clientId: string, leadId: string, fields: { name?: string; phone?: string; company?: string; note?: string }): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);

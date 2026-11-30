@@ -115,6 +115,11 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     }).catch(() => 0);
   };
 
+  const onSetPriority = async (id: string, priority: 'Hot' | 'Warm' | 'Cold' | '') => {
+    setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, priority: priority || undefined } : l)));
+    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, priority }) }).catch(() => 0);
+  };
+
   const onLeadFollowUp = async (id: string, fu: { next: string; type: string; note: string }) => {
     setLeads((ls) => ls.map((l) => {
       if (l.id !== id) return l;
@@ -447,7 +452,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </div>
         )}
 
-        {tab === 'leads' && <LeadsTab leads={leads} stages={stageList} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} prefillPhone={prefillPhone} />}
+        {tab === 'leads' && <LeadsTab leads={leads} stages={stageList} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} />}
         {tab === 'calendar' && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
         {tab === 'payments' && <PaymentsTab data={data} />}
         {tab === 'docs' && <DocsTab data={data} />}
@@ -524,7 +529,19 @@ function stageBadge(stages: PortalStage[], name: string): { text: string; cls: s
   return { text: name || 'New', ...pal };
 }
 
-function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string }) => void; prefillPhone?: string }) {
+const PRIORITIES: { key: 'Hot' | 'Warm' | 'Cold'; emoji: string; chip: string; dot: string }[] = [
+  { key: 'Hot', emoji: '🔥', chip: 'bg-rose-100 text-rose-700', dot: 'bg-rose-500' },
+  { key: 'Warm', emoji: '🌤️', chip: 'bg-amber-100 text-amber-800', dot: 'bg-amber-500' },
+  { key: 'Cold', emoji: '❄️', chip: 'bg-sky-100 text-sky-700', dot: 'bg-sky-500' },
+];
+const WA_TEMPLATES = [
+  { label: 'Thanks for enquiry', text: 'Hello! 🙏 Thank you for your enquiry. We will call you shortly to help you.' },
+  { label: 'Share details', text: 'Hello! Here are the details you asked for:' },
+  { label: 'Follow up', text: 'Hello! Just following up on your enquiry — is now a good time to talk?' },
+  { label: 'Still interested?', text: 'Hello! Are you still interested? We would love to help you. Let us know. 🙂' },
+];
+
+function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string }) {
   const stageName = (l: PortalLead): string => l.stage || deriveStageName(l.status, stages);
   const [adding, setAdding] = useState(false);
   const [fromCall, setFromCall] = useState(false);
@@ -547,9 +564,38 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
   const [ePh, setEPh] = useState('');
   const [eCo, setECo] = useState('');
   const [eNt, setENt] = useState('');
+  const [ePr, setEPr] = useState<'Hot' | 'Warm' | 'Cold' | ''>('');
   const openEdit = (l: PortalLead) => {
-    setEditId(l.id); setENm(l.name || ''); setEPh(l.phone || ''); setECo(l.company || ''); setENt(l.note || '');
+    setEditId(l.id); setENm(l.name || ''); setEPh(l.phone || ''); setECo(l.company || ''); setENt(l.note || ''); setEPr(l.priority || '');
   };
+
+  // WhatsApp quick-reply templates.
+  const [waFor, setWaFor] = useState<PortalLead | null>(null);
+  const sendWa = (text: string) => {
+    const d = (waFor?.phone || '').replace(/[^0-9]/g, '');
+    const num = d.length === 10 ? '91' + d : d;
+    window.open(`https://wa.me/${num}${text ? `?text=${encodeURIComponent(text)}` : ''}`, '_blank', 'noopener');
+    setWaFor(null);
+  };
+  const waSheet = waFor ? (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setWaFor(null)}>
+      <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-lg font-black text-brandDark truncate">WhatsApp {waFor.name}</h3>
+          <button type="button" onClick={() => setWaFor(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold shrink-0">✕</button>
+        </div>
+        <div className="grid gap-2">
+          {WA_TEMPLATES.map((t) => (
+            <button key={t.label} type="button" onClick={() => sendWa(t.text)} className="text-left rounded-xl border-2 border-brandDark/10 px-3 py-2.5 hover:border-emerald-400">
+              <p className="text-sm font-bold text-brandDark">{t.label}</p>
+              <p className="text-xs text-brandDark/55 truncate">{t.text}</p>
+            </button>
+          ))}
+          <button type="button" onClick={() => sendWa('')} className="mt-1 rounded-xl bg-emerald-500 text-white text-sm font-black px-4 py-3 inline-flex items-center justify-center gap-2"><MessageCircle className="w-4 h-4" strokeWidth={2.4} /> Open blank chat</button>
+        </div>
+      </div>
+    </div>
+  ) : null;
   const submitEdit = () => {
     if (!editId) return;
     onEdit(editId, { name: eNm.trim(), phone: ePh.trim(), company: eCo.trim(), note: eNt.trim() });
@@ -571,6 +617,14 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
             <input value={eCo} onChange={(e) => setECo(e.target.value)} placeholder="Company or brand" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
             <input value={eNt} onChange={(e) => setENt(e.target.value)} placeholder="Any note" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+          <div className="grid gap-1">
+            <span className="text-xs font-bold text-brandDark/50">Priority</span>
+            <div className="flex gap-2">
+              {PRIORITIES.map((p) => (
+                <button key={p.key} type="button" onClick={() => { const nv = ePr === p.key ? '' : p.key; setEPr(nv); if (editId) onPriority(editId, nv); }} className={`flex-1 rounded-xl border-2 px-2 py-2 text-sm font-bold ${ePr === p.key ? `${p.chip} border-transparent ring-2 ring-offset-1 ring-brandDark/20` : 'bg-white border-brandDark/10 text-brandDark/50'}`}>{p.emoji} {p.key}</button>
+              ))}
+            </div>
+          </div>
         </div>
         <div className="mt-4 flex gap-2">
           <button type="button" onClick={submitEdit} className="flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 py-3">Save changes</button>
@@ -657,6 +711,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [stageF, setStageF] = useState<Set<string>>(new Set());
   const [sourceF, setSourceF] = useState<Set<string>>(new Set());
+  const [priF, setPriF] = useState<Set<string>>(new Set());
   const [fromD, setFromD] = useState('');
   const [toD, setToD] = useState('');
   const [menu, setMenu] = useState<'none' | 'dates' | 'filters'>('none');
@@ -679,9 +734,10 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
   const base = sorted.filter((l) => {
     const okQ = !ql || (l.name || '').toLowerCase().includes(ql) || (l.company || '').toLowerCase().includes(ql) || (l.phone || '').toLowerCase().includes(ql) || (l.source || '').toLowerCase().includes(ql) || (l.email || '').toLowerCase().includes(ql);
     const okSrc = sourceF.size === 0 || (l.source ? sourceF.has(l.source) : false);
+    const okPri = priF.size === 0 || (l.priority ? priF.has(l.priority) : false);
     const day = (l.at || '').slice(0, 10);
     const okDate = (!fromD || day >= fromD) && (!toD || day <= toD);
-    return okQ && okSrc && okDate;
+    return okQ && okSrc && okPri && okDate;
   });
   const searched = base; // pipeline shows all stages (filtered by search/source/date)
   const shown = stageF.size === 0 ? base : base.filter((l) => stageF.has(stageName(l)));
@@ -733,10 +789,11 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
   };
   const actTypes = ['Call', 'WhatsApp', 'Visit', 'Other'];
   const sourceList = Array.from(new Set(leads.map((l) => l.source).filter(Boolean))) as string[];
-  const activeFilters = stageF.size + sourceF.size + (fromD || toD ? 1 : 0);
+  const activeFilters = stageF.size + sourceF.size + priF.size + (fromD || toD ? 1 : 0);
   const toggleStage = (s: string) => setStageF((prev) => { const n = new Set(prev); if (n.has(s)) n.delete(s); else n.add(s); return n; });
   const toggleSource = (s: string) => setSourceF((prev) => { const n = new Set(prev); if (n.has(s)) n.delete(s); else n.add(s); return n; });
-  const clearFilters = () => { setStageF(new Set()); setSourceF(new Set()); setFromD(''); setToD(''); };
+  const togglePri = (s: string) => setPriF((prev) => { const n = new Set(prev); if (n.has(s)) n.delete(s); else n.add(s); return n; });
+  const clearFilters = () => { setStageF(new Set()); setSourceF(new Set()); setPriF(new Set()); setFromD(''); setToD(''); };
   const exportCsv = () => {
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const head = ['Name', 'Brand', 'Phone', 'Email', 'Source', 'Stage', 'Next follow-up', 'Added', 'Latest note'];
@@ -846,6 +903,14 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
                   </div>
                 </div>
                 <div>
+                  <p className="text-[11px] font-black uppercase tracking-wider text-brandDark/45 mb-1.5">Priority</p>
+                  <div className="flex gap-2">
+                    {PRIORITIES.map((p) => (
+                      <button key={p.key} type="button" onClick={() => togglePri(p.key)} className={`flex-1 rounded-xl border-2 px-2 py-2 text-sm font-bold ${priF.has(p.key) ? `${p.chip} border-transparent` : 'bg-white border-brandDark/10 text-brandDark/50'}`}>{p.emoji} {p.key}</button>
+                    ))}
+                  </div>
+                </div>
+                <div>
                   <p className="text-[11px] font-black uppercase tracking-wider text-brandDark/45 mb-1.5">Stage</p>
                   <div className="grid gap-1.5">
                     {stages.map((s) => (
@@ -889,6 +954,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
       </div>
       {addModal}
       {editModal}
+      {waSheet}
       {/* KPI strip */}
       <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x lg:grid lg:grid-cols-4 lg:gap-3 lg:overflow-visible">
         <KpiCard n={leads.length} label="Total leads" />
@@ -913,7 +979,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
             <li key={l.id} className={`rounded-2xl bg-white border-2 p-3 ${fuTone(fs).card}`}>
               <div className="flex items-start gap-2.5">
                 <div className="min-w-0 flex-1">
-                  <button type="button" onClick={() => openEdit(l)} className="font-black text-[15px] leading-tight truncate text-left max-w-full">{l.name}</button>
+                  <button type="button" onClick={() => openEdit(l)} className="font-black text-[15px] leading-tight truncate text-left max-w-full">{l.priority ? `${PRIORITIES.find((p) => p.key === l.priority)?.emoji} ` : ''}{l.name}</button>
                   <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.company ? `${l.company} · ` : ''}{l.source || 'Enquiry'}{l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
                 </div>
                 <StageSelect l={l} size="sm" />
@@ -931,7 +997,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
 
               <div className="mt-2.5 flex items-center gap-1.5">
                 {l.phone && <a href={`tel:${l.phone}`} aria-label="Call" className="inline-flex items-center justify-center h-9 w-9 rounded-lg bg-brandDark text-white"><Phone className="w-4 h-4" strokeWidth={2.4} /></a>}
-                {digits && <a href={`https://wa.me/${digits.length === 10 ? '91' + digits : digits}`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="inline-flex items-center justify-center h-9 w-9 rounded-lg bg-emerald-500 text-white"><MessageCircle className="w-4 h-4" strokeWidth={2.4} /></a>}
+                {digits && <button type="button" onClick={() => setWaFor(l)} aria-label="WhatsApp" className="inline-flex items-center justify-center h-9 w-9 rounded-lg bg-emerald-500 text-white"><MessageCircle className="w-4 h-4" strokeWidth={2.4} /></button>}
                 {l.email && <a href={`mailto:${l.email}`} aria-label="Email" className="inline-flex items-center justify-center h-9 w-9 rounded-lg bg-white border-2 border-brandDark/15 text-brandDark/70"><Mail className="w-4 h-4" strokeWidth={2.4} /></a>}
                 <button type="button" onClick={() => openEdit(l)} aria-label="Edit lead" className="inline-flex items-center justify-center h-9 w-9 rounded-lg bg-white border-2 border-brandDark/15 text-brandDark/70"><PenLine className="w-4 h-4" strokeWidth={2.4} /></button>
                 <button type="button" onClick={() => openFu(l)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-white border-2 border-brandDark/15 text-brandDark/70 text-xs font-bold px-3 h-9"><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Follow-up</button>
@@ -970,7 +1036,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
                   <tr className={`${rowBg} transition-colors align-top`}>
                     {/* Name & Brand */}
                     <td className={`px-4 py-3 ${accent}`}>
-                      <button type="button" onClick={() => openEdit(l)} title="Edit lead" className="font-black text-sm text-brandDark text-left hover:underline decoration-dotted underline-offset-2">{l.name}</button>
+                      <button type="button" onClick={() => openEdit(l)} title="Edit lead" className="font-black text-sm text-brandDark text-left hover:underline decoration-dotted underline-offset-2">{l.priority ? `${PRIORITIES.find((p) => p.key === l.priority)?.emoji} ` : ''}{l.name}</button>
                       {l.company && <p className="text-xs font-semibold text-brandDark/60">{l.company}</p>}
                       {l.phone && <p className="text-[11px] font-semibold text-brandDark/40 tabular-nums">{l.phone}</p>}
                       <p className="text-[10px] font-semibold text-brandDark/30">{l.at ? new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</p>
@@ -1010,7 +1076,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1.5">
                         {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-8 w-8 rounded-lg bg-brandDark text-white hover:brightness-110 transition"><Phone className="w-4 h-4" strokeWidth={2.4} /></a>}
-                        {digits && <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg bg-emerald-500 text-white hover:brightness-110 transition"><MessageCircle className="w-4 h-4" strokeWidth={2.4} /></a>}
+                        {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg bg-emerald-500 text-white hover:brightness-110 transition"><MessageCircle className="w-4 h-4" strokeWidth={2.4} /></button>}
                         {l.email && <a href={`mailto:${l.email}`} title="Email" className="grid place-items-center h-8 w-8 rounded-lg bg-sky-100 text-sky-700 hover:bg-sky-200 transition"><Mail className="w-4 h-4" strokeWidth={2.4} /></a>}
                         <button type="button" onClick={() => openFu(l)} title="Log / Follow-up" className={`grid place-items-center h-8 w-8 rounded-lg border-2 transition ${fuFor === l.id ? 'bg-brandDark text-white border-brandDark' : 'bg-violet-100 text-violet-700 border-transparent hover:bg-violet-200'}`}><PenLine className="w-4 h-4" strokeWidth={2.4} /></button>
                       </div>
@@ -1068,7 +1134,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
                           {fs ? <p className={`mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${fuTone(fs).pill}`}><Clock className="w-3 h-3" strokeWidth={2.4} /> {fs === 'today' ? 'Today' : fs === 'overdue' ? 'Overdue' : fuLabel(l.nextFollowUp)}</p> : needsStep(l) ? <button type="button" onClick={() => openFu(l)} className="mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 ring-1 ring-amber-300"><Clock className="w-3 h-3" strokeWidth={2.4} /> Set step</button> : null}
                           <div className="mt-2 flex gap-1.5">
                             {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-7 w-7 rounded-lg bg-brandDark text-white"><Phone className="w-3.5 h-3.5" strokeWidth={2.4} /></a>}
-                            {digits && <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" title="WhatsApp" className="grid place-items-center h-7 w-7 rounded-lg bg-emerald-500 text-white"><MessageCircle className="w-3.5 h-3.5" strokeWidth={2.4} /></a>}
+                            {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-7 w-7 rounded-lg bg-emerald-500 text-white"><MessageCircle className="w-3.5 h-3.5" strokeWidth={2.4} /></button>}
                             <button type="button" onClick={() => openFu(l)} title="Log / Follow-up" className="grid place-items-center h-7 w-7 rounded-lg bg-white border-2 border-brandDark/15 text-brandDark/70"><PenLine className="w-3.5 h-3.5" strokeWidth={2.4} /></button>
                           </div>
                           {fuFor === l.id && <div className="mt-2">{fuEditor(l.id)}</div>}

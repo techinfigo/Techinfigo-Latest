@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientEditLead, clientAddLead, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -30,6 +30,13 @@ export async function POST(request: Request) {
   if (raw && typeof raw.setBusiness === 'string') {
     const br = await clientSetBusiness(session.clientId, raw.setBusiness.slice(0, 40)).catch((e) => { console.error('[portal set business]', e); return 'bad' as const; });
     return br === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+
+  // Client marks a lead Hot / Warm / Cold.
+  if (raw && typeof raw.leadId === 'string' && typeof raw.priority === 'string') {
+    const pr = ['Hot', 'Warm', 'Cold', ''].includes(raw.priority) ? (raw.priority as 'Hot' | 'Warm' | 'Cold' | '') : '';
+    const pres = await clientSetPriority(session.clientId, raw.leadId.slice(0, 80), pr).catch((e) => { console.error('[portal priority]', e); return 'bad' as const; });
+    return pres === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Client edits a lead's details (name / phone / brand / note).

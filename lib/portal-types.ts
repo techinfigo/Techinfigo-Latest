@@ -32,6 +32,7 @@ export type PortalLead = {
   at?: string;
   nextFollowUp?: string;        // ISO datetime of the next planned call/visit
   activity?: PortalFollowUp[];  // recent logged activity, newest first
+  priority?: 'Hot' | 'Warm' | 'Cold';  // how likely to convert — set by the client
 };
 /* -------- Per-business pipelines: each client picks stages that fit them -------- */
 export type PortalStage = { name: string; kind: 'open' | 'won' | 'lost' };
