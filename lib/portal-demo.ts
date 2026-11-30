@@ -40,8 +40,8 @@ export function demoSnapshot(): PortalSnapshot {
       { id: 'p5', date: dayKey(3), kind: 'Meeting', title: 'Monthly review call with Techinfigo', platforms: [], status: 'Idea', time: '16:00' },
     ],
     invoices: [
-      { id: 'i1', number: 'INV-108', issueDate: dayKey(-30), dueDate: dayKey(-2), total: 15000, paid: 15000, due: 0, status: 'Paid' },
-      { id: 'i2', number: 'INV-121', issueDate: dayKey(-5), dueDate: dayKey(5), total: 15000, paid: 5000, due: 10000, status: 'Partially paid' },
+      { id: 'i1', number: 'INV-108', issueDate: dayKey(-30), dueDate: dayKey(-2), total: 15000, paid: 15000, due: 0, status: 'Paid', gst: true, taxRate: 18, paidDate: dayKey(-24), payments: [{ amount: 15000, date: dayKey(-24), mode: 'UPI' }] },
+      { id: 'i2', number: 'INV-121', issueDate: dayKey(-5), dueDate: dayKey(5), total: 15000, paid: 5000, due: 10000, status: 'Partially paid', gst: true, taxRate: 18, payments: [{ amount: 5000, date: dayKey(-3), mode: 'Bank Transfer' }] },
     ],
     services: [
       { name: 'Social media (12 posts + 4 reels)', cost: 10000, billingType: 'Monthly' },

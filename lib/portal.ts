@@ -81,7 +81,12 @@ export function cleanSnapshot(raw: unknown): PortalSnapshot {
       }))
       .filter((p) => p.id && p.date && p.title),
     invoices: arr(r.invoices, 120)
-      .map((i) => ({ id: str(i.id, 80), number: str(i.number, 40), issueDate: day(i.issueDate), dueDate: day(i.dueDate), total: num(i.total), paid: num(i.paid), due: num(i.due), status: str(i.status, 20) }))
+      .map((i) => ({
+        id: str(i.id, 80), number: str(i.number, 40), issueDate: day(i.issueDate), dueDate: day(i.dueDate),
+        total: num(i.total), paid: num(i.paid), due: num(i.due), status: str(i.status, 20),
+        gst: !!i.gst, taxRate: num(i.taxRate), paidDate: i.paidDate ? day(i.paidDate) : undefined,
+        payments: arr(i.payments, 40).map((p) => ({ amount: num(p.amount), date: day(p.date), mode: str(p.mode, 20) })).filter((p) => p.amount > 0),
+      }))
       .filter((i) => i.id),
     services: arr(r.services, 30)
       .map((s) => ({ name: str(s.name, 80), cost: num(s.cost), billingType: str(s.billingType, 20) }))

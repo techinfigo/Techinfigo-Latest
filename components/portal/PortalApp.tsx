@@ -214,7 +214,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     { t: 'home', Icon: Home, label: 'Home' },
     { t: 'leads', Icon: Target, label: 'Leads', count: newLeads },
     { t: 'calendar', Icon: Calendar, label: 'Calendar', count: waiting.length },
-    { t: 'payments', Icon: Receipt, label: 'Payments', count: dueInvoices.length },
+    { t: 'payments', Icon: Receipt, label: 'Finances', count: dueInvoices.length },
     { t: 'docs', Icon: FileText, label: 'Documents' },
     { t: 'apps', Icon: Blocks, label: 'Connect' },
   ];
@@ -1309,9 +1309,10 @@ function PaymentsTab({ data }: { data: PortalSnapshot }) {
   const totalDue = data.invoices.reduce((a, i) => a + Math.max(0, i.due), 0);
   const upi = (amount: number, number: string) =>
     `upi://pay?pa=${encodeURIComponent(data.upiId)}&pn=${encodeURIComponent('Techinfigo')}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Invoice ${number}`)}`;
+  const MODE_EMOJI: Record<string, string> = { UPI: '📲', 'Bank Transfer': '🏦', Cash: '💵', Cheque: '🧾', 'Credit Card': '💳', Other: '•' };
   return (
     <div className="grid gap-4">
-      <h2 className="text-2xl font-black">Payments</h2>
+      <h2 className="text-2xl font-black">Finances</h2>
       {/* Summary */}
       <div className="grid grid-cols-3 gap-3">
         <div className="rounded-2xl bg-white border border-brandDark/[0.08] p-4 shadow-card flex flex-col gap-2"><span className="h-1.5 w-6 rounded-full bg-brandDark/20" /><p className="text-xl sm:text-[26px] font-black leading-none tracking-tight">{inr(totalBilled)}</p><p className="text-[11px] font-bold uppercase tracking-wide text-brandDark/40">Total billed</p></div>
@@ -1323,18 +1324,37 @@ function PaymentsTab({ data }: { data: PortalSnapshot }) {
         {list.map((i) => {
           const paid = i.due <= 0.5;
           return (
-            <div key={i.id} className={`rounded-2xl border-2 p-4 flex flex-wrap items-center gap-4 ${paid ? 'bg-white border-brandDark/10' : 'bg-red-50/40 border-red-200'}`}>
-              <div className="flex-1 min-w-[180px]">
-                <p className="font-black text-sm">Invoice {i.number}</p>
-                <p className="text-xs text-brandDark/50">{i.issueDate ? (paid ? `Paid · ${niceDay(i.issueDate)}` : niceDay(i.issueDate)) : ''}{!paid && i.dueDate ? ` · due ${niceDay(i.dueDate)}` : ''}</p>
+            <div key={i.id} className={`rounded-2xl border-2 p-4 ${paid ? 'bg-white border-brandDark/10' : 'bg-red-50/40 border-red-200'}`}>
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex-1 min-w-[150px]">
+                  <p className="font-black text-sm flex items-center gap-1.5 flex-wrap">Invoice {i.number}
+                    <span className={`inline-flex items-center rounded-md text-[10px] font-bold px-1.5 py-0.5 ${i.gst ? 'bg-emerald-100 text-emerald-700' : 'bg-brandDark/5 text-brandDark/45'}`}>{i.gst ? `GST${i.taxRate ? ` ${i.taxRate}%` : ''}` : 'No GST'}</span>
+                  </p>
+                  <p className="text-xs text-brandDark/50">Billed {niceDay(i.issueDate)}{!paid && i.dueDate ? ` · due ${niceDay(i.dueDate)}` : ''}</p>
+                </div>
+                <div className="text-right">
+                  <p className="font-black text-lg leading-none whitespace-nowrap">{inr(i.total)}</p>
+                  <p className="text-[11px] font-semibold text-brandDark/50 mt-0.5 whitespace-nowrap">Paid {inr(i.paid)}{i.due > 0.5 ? ` · Due ${inr(i.due)}` : ''}</p>
+                </div>
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${paid ? 'bg-emerald-100 text-emerald-800' : i.status === 'Overdue' ? 'bg-red-100 text-red-800' : 'bg-brandYellow/30 text-brandDark'}`}>
+                  {paid ? <><Check className="w-3.5 h-3.5" strokeWidth={2.6} /> Paid</> : <><span className="h-1.5 w-1.5 rounded-full bg-current" /> {i.status === 'Overdue' ? 'Overdue' : 'Due'}</>}
+                </span>
+                {!paid && data.upiId && (
+                  <a href={upi(i.due, i.number)} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm"><CreditCard className="w-4 h-4" strokeWidth={2.4} /> Pay with UPI</a>
+                )}
               </div>
-              <p className="font-black text-lg whitespace-nowrap">{inr(i.total)}</p>
-              <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${paid ? 'bg-emerald-100 text-emerald-800' : i.status === 'Overdue' ? 'bg-red-100 text-red-800' : 'bg-brandYellow/30 text-brandDark'}`}>
-                {paid ? <><Check className="w-3.5 h-3.5" strokeWidth={2.6} /> Paid</> : <><span className="h-1.5 w-1.5 rounded-full bg-current" /> {i.status === 'Overdue' ? 'Overdue' : 'Due'}</>}
-              </span>
-              {!paid && data.upiId && (
-                <a href={upi(i.due, i.number)} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm"><CreditCard className="w-4 h-4" strokeWidth={2.4} /> Pay with UPI</a>
-              )}
+              {i.payments && i.payments.length > 0 ? (
+                <div className="mt-3 border-t border-brandDark/[0.06] pt-2.5 grid gap-1.5">
+                  {i.payments.map((p, k) => (
+                    <div key={k} className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-brandDark/60">{MODE_EMOJI[p.mode] || '•'} Paid by {p.mode}{p.date ? ` · ${niceDay(p.date)}` : ''}</span>
+                      <span className="font-bold text-emerald-600">{inr(p.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              ) : paid && i.paidDate ? (
+                <p className="mt-2.5 border-t border-brandDark/[0.06] pt-2 text-xs font-semibold text-emerald-600">✓ Paid on {niceDay(i.paidDate)}</p>
+              ) : null}
             </div>
           );
         })}
