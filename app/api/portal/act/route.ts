@@ -11,8 +11,8 @@ export const dynamic = 'force-dynamic';
 export async function POST(request: Request) {
   const H = { 'Cache-Control': 'no-store' };
   const session = await readPortal((await cookies()).get(PORTAL_COOKIE)?.value);
-  if (!session) return NextResponse.json({ ok: false, error: 'Dobara login karein.' }, { status: 401, headers: H });
-  if (!rateLimit(`portalact:${session.clientId}`, 120, 60 * 60 * 1000).allowed) return NextResponse.json({ ok: false, error: 'Thodi der baad try karein.' }, { status: 429, headers: H });
+  if (!session) return NextResponse.json({ ok: false, error: 'Please log in again.' }, { status: 401, headers: H });
+  if (!rateLimit(`portalact:${session.clientId}`, 120, 60 * 60 * 1000).allowed) return NextResponse.json({ ok: false, error: 'Please try again shortly.' }, { status: 429, headers: H });
   const raw = (await request.json().catch(() => null)) as Record<string, unknown> | null;
 
   // New lead added by the client (walk-in / phone call).
@@ -21,15 +21,15 @@ export async function POST(request: Request) {
     const name = typeof nl.name === 'string' ? nl.name.trim().slice(0, 120) : '';
     const phone = typeof nl.phone === 'string' ? nl.phone.trim().slice(0, 20) : '';
     const note = typeof nl.note === 'string' ? nl.note.trim().slice(0, 500) : '';
-    if (!name && !phone) return NextResponse.json({ ok: false, error: 'Naam ya phone number daaliye.' }, { status: 400, headers: H });
+    if (!name && !phone) return NextResponse.json({ ok: false, error: 'Enter a name or phone number.' }, { status: 400, headers: H });
     const ar = await clientAddLead(session.clientId, name, phone, note).catch((e) => { console.error('[portal add lead]', e); return 'bad' as const; });
-    return ar === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Ye abhi nahi ho paya. Refresh karke try karein.' }, { status: 409, headers: H });
+    return ar === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Client picks their business-type pipeline.
   if (raw && typeof raw.setBusiness === 'string') {
     const br = await clientSetBusiness(session.clientId, raw.setBusiness.slice(0, 40)).catch((e) => { console.error('[portal set business]', e); return 'bad' as const; });
-    return br === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Ye abhi nahi ho paya. Refresh karke try karein.' }, { status: 409, headers: H });
+    return br === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Client edits a lead's details (name / phone / brand / note).
@@ -42,13 +42,13 @@ export async function POST(request: Request) {
       note: typeof e.note === 'string' ? e.note.trim().slice(0, 500) : undefined,
     };
     const er = await clientEditLead(session.clientId, raw.leadId.slice(0, 80), fields).catch((e2) => { console.error('[portal edit lead]', e2); return 'bad' as const; });
-    return er === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Ye abhi nahi ho paya. Refresh karke try karein.' }, { status: 409, headers: H });
+    return er === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Client moves a lead to one of their own pipeline stages.
   if (raw && typeof raw.leadId === 'string' && typeof raw.stage === 'string') {
     const sr = await clientSetLeadStage(session.clientId, raw.leadId.slice(0, 80), raw.stage.slice(0, 60)).catch((e) => { console.error('[portal set stage]', e); return 'bad' as const; });
-    return sr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Ye abhi nahi ho paya. Refresh karke try karein.' }, { status: 409, headers: H });
+    return sr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Lead follow-up: log an activity and/or set the next follow-up date.
@@ -63,7 +63,7 @@ export async function POST(request: Request) {
       console.error('[portal lead followup]', e);
       return 'bad' as const;
     });
-    return fr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Ye abhi nahi ho paya. Refresh karke try karein.' }, { status: 409, headers: H });
+    return fr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Lead update (status / note) — kept separate from calendar actions.
@@ -78,7 +78,7 @@ export async function POST(request: Request) {
       console.error('[portal lead act]', e);
       return 'bad' as const;
     });
-    return lr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Ye abhi nahi ho paya. Refresh karke try karein.' }, { status: 409, headers: H });
+    return lr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   const body = raw as { planId?: unknown; action?: unknown; comment?: unknown } | null;
@@ -86,10 +86,10 @@ export async function POST(request: Request) {
   const action = body?.action === 'change' ? 'change' : body?.action === 'approve' ? 'approve' : null;
   const comment = typeof body?.comment === 'string' ? body.comment.trim().slice(0, 500) : '';
   if (!planId || !action) return NextResponse.json({ ok: false, error: 'Bad request.' }, { status: 400, headers: H });
-  if (action === 'change' && !comment) return NextResponse.json({ ok: false, error: 'Kya change chahiye, likhiye.' }, { status: 400, headers: H });
+  if (action === 'change' && !comment) return NextResponse.json({ ok: false, error: 'Please write what change you want.' }, { status: 400, headers: H });
   const r = await clientAction(session.clientId, planId, action, comment).catch((e) => {
     console.error('[portal act]', e);
     return 'bad' as const;
   });
-  return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Ye abhi nahi ho paya. Page refresh karke try karein.' }, { status: 409, headers: H });
+  return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh the page and try again.' }, { status: 409, headers: H });
 }

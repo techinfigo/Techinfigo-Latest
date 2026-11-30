@@ -22,9 +22,9 @@ export default function PortalLogin() {
         window.location.reload();
         return;
       }
-      setError(json.error || 'Login nahi ho paya. Dobara try karein.');
+      setError(json.error || 'Could not log in. Please try again.');
     } catch {
-      setError('Internet check karke dobara try karein.');
+      setError('Please check your internet and try again.');
     }
     setBusy(false);
   };
@@ -98,7 +98,7 @@ export default function PortalLogin() {
 
             <p className="mt-5 text-center text-sm font-medium text-brandDark/50">
               Forgot password?{' '}
-              <a className="font-bold text-brandDark underline decoration-brandYellow decoration-2 underline-offset-2" href={whatsappUrl('Namaste, mujhe client portal ka password chahiye.')} target="_blank" rel="noopener noreferrer">
+              <a className="font-bold text-brandDark underline decoration-brandYellow decoration-2 underline-offset-2" href={whatsappUrl('Hello, I need my client portal password.')} target="_blank" rel="noopener noreferrer">
                 WhatsApp us
               </a>
             </p>

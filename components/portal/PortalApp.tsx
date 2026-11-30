@@ -173,11 +173,11 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     const isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
     const installed = typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
     if (isIOS && !installed) {
-      alert('iPhone par alerts ke liye: niche Share button (⬆️) dabayein → "Add to Home Screen" → phir is app ko khol kar alerts on karein.');
+      alert('To turn on alerts on iPhone: tap the Share button (⬆️) below → "Add to Home Screen" → then open this app and turn alerts on.');
       return;
     }
     if (typeof Notification === 'undefined' || !('serviceWorker' in navigator) || !('PushManager' in window)) {
-      alert('Is browser mein alerts support nahi hai. Chrome ya Safari (iPhone par Home Screen par add karke) try karein.');
+      alert('This browser does not support alerts. Please try Chrome, or Safari (add to Home Screen on iPhone).');
       return;
     }
     setAlertsBusy(true);
@@ -197,7 +197,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       setAlertsOn(!!r.ok);
     } catch (e) {
       console.error(e);
-      alert('Alerts on nahi ho paye. Dobara try karein.');
+      alert('Could not turn on alerts. Please try again.');
     } finally {
       setAlertsBusy(false);
     }
@@ -251,7 +251,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
               {menu && (
                 <div className="absolute bottom-12 right-0 w-52 rounded-2xl bg-brandSurface ring-1 ring-brandBg/10 shadow-3xl p-2 text-sm font-semibold grid gap-0.5">
                   <button type="button" onClick={() => { setPwOpen(true); setMenu(false); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandBg/10">🔑 Change password</button>
-                  <a href={whatsappUrl(`Namaste, ${data.business} ke baare mein baat karni hai.`)} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-xl hover:bg-brandBg/10">💬 WhatsApp Techinfigo</a>
+                  <a href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-xl hover:bg-brandBg/10">💬 WhatsApp Techinfigo</a>
                   <button type="button" onClick={logout} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandBg/10 text-red-400">↩️ Log out</button>
                 </div>
               )}
@@ -277,7 +277,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                     {!alertsOn && (<button type="button" disabled={alertsBusy} onClick={() => { enableAlerts(); setMenu(false); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandDark/5">🔔 Turn on lead alerts</button>)}
                     {alertsOn && <p className="px-3 py-2 text-xs text-emerald-600 font-bold">🔔 Lead alerts on</p>}
                     <button type="button" onClick={() => { setPwOpen(true); setMenu(false); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandDark/5">🔑 Change password</button>
-                    <a href={whatsappUrl(`Namaste, ${data.business} ke baare mein baat karni hai.`)} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-xl hover:bg-brandDark/5">💬 WhatsApp Techinfigo</a>
+                    <a href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-xl hover:bg-brandDark/5">💬 WhatsApp Techinfigo</a>
                     <button type="button" onClick={logout} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandDark/5 text-red-600">↩️ Log out</button>
                   </div>
                 )}
@@ -314,7 +314,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                 <span className="grid place-items-center h-11 w-11 rounded-2xl bg-rose-100 text-rose-600 shrink-0"><Clock className="w-5 h-5" strokeWidth={2.4} /></span>
                 <div className="flex-1 min-w-0">
                   <p className="text-lg font-black leading-tight">{noStep} lead{noStep === 1 ? '' : 's'} with no next step</p>
-                  <p className="text-sm font-semibold text-rose-800/80">Set a follow-up date so they don&apos;t slip away. Har lead ka agla step hona chahiye.</p>
+                  <p className="text-sm font-semibold text-rose-800/80">Set a follow-up date so they don&apos;t slip away. Every lead needs a next step.</p>
                 </div>
                 <ArrowRight className="w-5 h-5 shrink-0 text-rose-400" strokeWidth={2.6} />
               </button>
@@ -445,7 +445,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                 {!alertsOn && leadStats.total > 0 && (
                   <button type="button" disabled={alertsBusy} onClick={enableAlerts} className="text-left rounded-3xl bg-brandYellow/20 border-2 border-brandYellow p-5">
                     <p className="flex items-center gap-2 font-black"><Bell className="w-5 h-5" strokeWidth={2.4} /> Lead alerts on your phone</p>
-                    <p className="mt-1 text-sm font-semibold text-brandDark/70">Jaise hi naya lead aaye, turant notification — turant call karein.</p>
+                    <p className="mt-1 text-sm font-semibold text-brandDark/70">Get an instant notification the moment a new lead arrives — call them right away.</p>
                     <p className="mt-3 inline-block rounded-xl bg-brandDark text-white text-sm font-bold px-4 py-2">{alertsBusy ? 'On kar rahe hain…' : 'Turn on alerts'}</p>
                   </button>
                 )}
@@ -462,7 +462,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
 
         <p className="mt-8 text-center text-xs text-brandDark/40">
           Updated {syncedAt ? new Date(syncedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'soon'} · Questions?{' '}
-          <a className="underline font-bold" href={whatsappUrl(`Namaste, ${data.business} ke baare mein baat karni hai.`)} target="_blank" rel="noopener noreferrer">
+          <a className="underline font-bold" href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer">
             WhatsApp us
           </a>
         </p>
@@ -767,7 +767,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
         <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-8 text-center">
           <div className="mx-auto w-16 h-16 rounded-2xl bg-brandDark/5 grid place-items-center text-brandDark/40"><Target className="w-8 h-8" strokeWidth={2} /></div>
           <p className="mt-3 text-lg font-black">No leads yet</p>
-          <p className="mt-1 font-semibold text-brandDark/60">Jaise hi aapke ads ya website se koi enquiry aayegi, woh yahan dikhegi. Ya khud se add karein:</p>
+          <p className="mt-1 font-semibold text-brandDark/60">As soon as an enquiry comes from your ads or website, it shows here. Or add one yourself:</p>
         </div>
         <button type="button" onClick={() => setAdding(true)} className="w-full inline-flex items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-brandDark/20 text-brandDark/70 font-bold py-3 hover:bg-brandDark/5"><Plus className="w-4 h-4" strokeWidth={2.6} /> Add a lead (walk-in / phone call)</button>
         {addModal}
@@ -884,7 +884,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
                 <button type="button" onClick={() => openFu(l)} className={`mt-2 inline-flex items-center gap-1.5 rounded-lg text-xs font-bold px-2 py-1 ${fuTone(fs).pill}`}><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> {fs === 'today' ? 'Follow-up today' : fs === 'overdue' ? 'Follow-up overdue' : `Next: ${fuLabel(l.nextFollowUp)}`}</button>
               )}
               {!fs && l.status === 'New Lead' && daysAgo(l.at) >= 1 && (
-                <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-rose-100 text-rose-800 text-xs font-bold px-2 py-1"><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> {daysAgo(l.at)} din purana — aaj hi call karein!</p>
+                <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-rose-100 text-rose-800 text-xs font-bold px-2 py-1"><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> {daysAgo(l.at)} days old — call today!</p>
               )}
               {needsStep(l) && !(l.status === 'New Lead' && daysAgo(l.at) >= 1) && (
                 <button type="button" onClick={() => openFu(l)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-100 text-amber-800 ring-1 ring-amber-300 text-xs font-bold px-2 py-1"><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Set next step</button>
@@ -1118,7 +1118,7 @@ function PlanCard({ p, todayKey, onAct }: { p: PortalPlan; todayKey: string; onA
   const isToday = p.date === todayKey;
 
   const send = async (action: 'approve' | 'change') => {
-    if (action === 'change' && !comment.trim()) return setError('Kya change chahiye, likhiye.');
+    if (action === 'change' && !comment.trim()) return setError('Please write what change you want.');
     setBusy(true);
     setError('');
     try {
@@ -1129,9 +1129,9 @@ function PlanCard({ p, todayKey, onAct }: { p: PortalPlan; todayKey: string; onA
         setMode('idle');
         setComment('');
       } else if (res.status === 401) window.location.reload();
-      else setError(json.error || 'Nahi ho paya. Dobara try karein.');
+      else setError(json.error || 'That did not work. Please try again.');
     } catch {
-      setError('Internet check karke dobara try karein.');
+      setError('Please check your internet and try again.');
     }
     setBusy(false);
   };
@@ -1287,7 +1287,7 @@ function IntegrationsTab({ data, webhookToken }: { data: PortalSnapshot; webhook
             <button type="button" onClick={copy} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shrink-0 w-full sm:w-auto">{copied ? <><Check className="w-4 h-4" strokeWidth={2.6} /> Copied</> : <><Download className="w-4 h-4" strokeWidth={2.4} /> Copy link</>}</button>
           </div>
         ) : (
-          <p className="mt-3 rounded-xl bg-brandSurface/80 px-3 py-2.5 text-sm text-brandBg/70">Your link is being set up — refresh in a moment, or <a className="underline font-bold" href={whatsappUrl('Namaste, mujhe apna lead-capture webhook link chahiye.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
+          <p className="mt-3 rounded-xl bg-brandSurface/80 px-3 py-2.5 text-sm text-brandBg/70">Your link is being set up — refresh in a moment, or <a className="underline font-bold" href={whatsappUrl('Hello, I need my lead-capture webhook link.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
         )}
       </div>
 
@@ -1299,7 +1299,7 @@ function IntegrationsTab({ data, webhookToken }: { data: PortalSnapshot; webhook
         </div>
         <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
           <p className="flex items-center gap-2 font-black"><span className="grid place-items-center h-8 w-8 rounded-lg bg-brandDark text-brandYellow text-sm">f</span> Meta (FB / Instagram) ads</p>
-          <p className="mt-2 text-sm text-brandDark/60">In <b>Zapier</b>: Facebook Lead Ads → <b>Webhooks POST</b> → paste the link above. Your ad leads arrive here instantly. Need help? <a className="font-bold underline" href={whatsappUrl('Namaste, Meta ads ko mere portal se connect karna hai.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
+          <p className="mt-2 text-sm text-brandDark/60">In <b>Zapier</b>: Facebook Lead Ads → <b>Webhooks POST</b> → paste the link above. Your ad leads arrive here instantly. Need help? <a className="font-bold underline" href={whatsappUrl('Hello, I want to connect Meta ads to my portal.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
         </div>
       </div>
 
@@ -1315,7 +1315,7 @@ function IntegrationsTab({ data, webhookToken }: { data: PortalSnapshot; webhook
         ) : (
           <p className="mt-3 rounded-xl bg-brandDark/5 px-3 py-2.5 text-sm text-brandDark/60">Being set up — refresh in a moment.</p>
         )}
-        <p className="mt-3 text-xs text-brandDark/55">Set your lead email to auto-forward here, or add this address as a lead/CC recipient in your IndiaMART, JustDial, 99acres or MagicBricks account. Want us to set it up? <a className="font-bold underline" href={whatsappUrl('Namaste, mujhe listing-site leads (IndiaMART/JustDial/99acres/MagicBricks) portal se connect karni hain.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
+        <p className="mt-3 text-xs text-brandDark/55">Set your lead email to auto-forward here, or add this address as a lead/CC recipient in your IndiaMART, JustDial, 99acres or MagicBricks account. Want us to set it up? <a className="font-bold underline" href={whatsappUrl('Hello, I want to connect my listing-site leads (IndiaMART/JustDial/99acres/MagicBricks) to the portal.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
       </div>
 
       {/* Other accounts */}
@@ -1329,7 +1329,7 @@ function IntegrationsTab({ data, webhookToken }: { data: PortalSnapshot; webhook
                 <p className="font-black text-sm">{a.name}</p>
                 <p className="text-xs text-brandDark/55">{a.desc}</p>
               </div>
-              <a href={whatsappUrl(`Namaste, main apne ${a.name} ko ${data.business || 'portal'} se connect karna chahta hoon.`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-brandDark text-sm font-bold px-4 py-2.5 shrink-0 w-full sm:w-auto"><Plus className="w-4 h-4" strokeWidth={2.6} /> Connect</a>
+              <a href={whatsappUrl(`Hello, I want to connect my ${a.name} to ${data.business || 'portal'}.`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-brandDark text-sm font-bold px-4 py-2.5 shrink-0 w-full sm:w-auto"><Plus className="w-4 h-4" strokeWidth={2.6} /> Connect</a>
             </div>
           ))}
         </div>
@@ -1352,7 +1352,7 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
     if (res?.ok && json?.ok) {
       setOk(true);
       setMsg('Password badal gaya ✅');
-    } else setMsg(json?.error || 'Nahi ho paya.');
+    } else setMsg(json?.error || 'That did not work.');
   };
   const input = 'mt-1 w-full rounded-xl border-2 border-brandDark/15 px-4 py-3 font-semibold outline-none focus:border-brandYellow';
   return (
