@@ -498,10 +498,12 @@ function Stat({ n, label, good, warn }: { n: number; label: string; good?: boole
 
 function KpiCard({ n, label, tone }: { n: number | string; label: string; tone?: 'yellow' | 'emerald' }) {
   const color = tone === 'yellow' ? 'text-brandYellow' : tone === 'emerald' ? 'text-emerald-600' : 'text-brandDark';
+  const dot = tone === 'yellow' ? 'bg-brandYellow' : tone === 'emerald' ? 'bg-emerald-500' : 'bg-brandDark/20';
   return (
-    <div className="rounded-2xl bg-white border border-brandDark/[0.08] p-5 shadow-card">
-      <p className={`text-3xl font-black leading-none ${color}`}>{n}</p>
-      <p className="mt-1.5 text-sm font-semibold text-brandDark/45">{label}</p>
+    <div className="rounded-2xl bg-white border border-brandDark/[0.08] p-4 shadow-card flex flex-col gap-2">
+      <span className={`h-1.5 w-6 rounded-full ${dot}`} />
+      <p className={`text-[26px] font-black leading-none tracking-tight ${color}`}>{n}</p>
+      <p className="text-[11px] font-bold uppercase tracking-wide text-brandDark/40">{label}</p>
     </div>
   );
 }
