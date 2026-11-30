@@ -338,9 +338,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
               </div>
             )}
 
-            <div className="grid lg:grid-cols-5 gap-5 items-start">
-              {/* Left column (wider) */}
-              <div className="lg:col-span-3 grid gap-5">
+            <div className="columns-1 lg:columns-2 gap-5 [&>*]:mb-5 [&>*]:break-inside-avoid">
                 {recentLeads.length > 0 && (
                   <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-5 shadow-card">
                     <div className="flex items-center justify-between">
@@ -388,10 +386,6 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                     </div>
                   </div>
                 )}
-              </div>
-
-              {/* Right column */}
-              <div className="lg:col-span-2 grid gap-5">
                 {totalDue > 0.5 && (
                   <button type="button" onClick={() => setTab('payments')} className="text-left relative overflow-hidden rounded-3xl bg-brandDark text-brandBg p-5 shadow-xl">
                     <div aria-hidden className="pointer-events-none absolute -top-12 -right-8 h-40 w-40 rounded-full bg-brandYellow/15 blur-[70px]" />
@@ -449,7 +443,6 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                     <p className="mt-3 inline-block rounded-xl bg-brandDark text-white text-sm font-bold px-4 py-2">{alertsBusy ? 'Turning on…' : 'Turn on alerts'}</p>
                   </button>
                 )}
-              </div>
             </div>
           </div>
         )}
