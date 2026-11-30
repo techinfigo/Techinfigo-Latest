@@ -100,6 +100,21 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     }).catch(() => 0);
   };
 
+  const onEditLead = async (id: string, fields: { name?: string; phone?: string; company?: string; note?: string }) => {
+    setLeads((ls) => ls.map((l) => (l.id === id ? {
+      ...l,
+      ...(fields.name !== undefined ? { name: fields.name } : {}),
+      ...(fields.phone !== undefined ? { phone: fields.phone } : {}),
+      ...(fields.company !== undefined ? { company: fields.company } : {}),
+      ...(fields.note !== undefined ? { note: fields.note } : {}),
+    } : l)));
+    await fetch('/api/portal/act', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ leadId: id, edit: fields }),
+    }).catch(() => 0);
+  };
+
   const onLeadFollowUp = async (id: string, fu: { next: string; type: string; note: string }) => {
     setLeads((ls) => ls.map((l) => {
       if (l.id !== id) return l;
@@ -439,7 +454,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </div>
         )}
 
-        {tab === 'leads' && <LeadsTab leads={leads} stages={stageList} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} prefillPhone={prefillPhone} />}
+        {tab === 'leads' && <LeadsTab leads={leads} stages={stageList} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} prefillPhone={prefillPhone} />}
         {tab === 'calendar' && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
         {tab === 'payments' && <PaymentsTab data={data} />}
         {tab === 'docs' && <DocsTab data={data} />}
@@ -514,7 +529,7 @@ function stageBadge(stages: PortalStage[], name: string): { text: string; cls: s
   return { text: name || 'New', ...pal };
 }
 
-function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; prefillPhone?: string }) {
+function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string }) => void; prefillPhone?: string }) {
   const stageName = (l: PortalLead): string => l.stage || deriveStageName(l.status, stages);
   const [adding, setAdding] = useState(false);
   const [fromCall, setFromCall] = useState(false);
@@ -531,6 +546,45 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, prefillPhone 
     onAddLead(nm.trim(), ph.trim(), nt.trim());
     setNm(''); setPh(''); setNt(''); setAdding(false); setFromCall(false);
   };
+  // Edit an existing lead's details.
+  const [editId, setEditId] = useState<string | null>(null);
+  const [eNm, setENm] = useState('');
+  const [ePh, setEPh] = useState('');
+  const [eCo, setECo] = useState('');
+  const [eNt, setENt] = useState('');
+  const openEdit = (l: PortalLead) => {
+    setEditId(l.id); setENm(l.name || ''); setEPh(l.phone || ''); setECo(l.company || ''); setENt(l.note || '');
+  };
+  const submitEdit = () => {
+    if (!editId) return;
+    onEdit(editId, { name: eNm.trim(), phone: ePh.trim(), company: eCo.trim(), note: eNt.trim() });
+    setEditId(null);
+  };
+  const editModal = editId ? (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setEditId(null)}>
+      <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-lg font-black text-brandDark">Edit lead</h3>
+          <button type="button" onClick={() => setEditId(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+        </div>
+        <div className="grid gap-2.5">
+          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Name</span>
+            <input value={eNm} onChange={(e) => setENm(e.target.value)} placeholder="Name" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Phone number</span>
+            <input value={ePh} onChange={(e) => setEPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Brand / Business <span className="font-medium text-brandDark/35">(optional)</span></span>
+            <input value={eCo} onChange={(e) => setECo(e.target.value)} placeholder="Company or brand" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
+            <input value={eNt} onChange={(e) => setENt(e.target.value)} placeholder="Any note" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+        </div>
+        <div className="mt-4 flex gap-2">
+          <button type="button" onClick={submitEdit} className="flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 py-3">Save changes</button>
+          <button type="button" onClick={() => setEditId(null)} className="rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold px-5 py-3">Cancel</button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   const addModal = adding ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={closeAdd}>
       <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
@@ -789,6 +843,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, prefillPhone 
         <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-2xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shadow-glow"><Plus className="w-4 h-4" strokeWidth={2.6} /> Add New Lead</button>
       </div>
       {addModal}
+      {editModal}
       {/* KPI strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiCard n={leads.length} label="Total leads" />
@@ -814,7 +869,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, prefillPhone 
             <li key={l.id} className={`rounded-3xl bg-white border-2 p-4 ${fuTone(fs).card}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="font-black truncate">{l.name}</p>
+                  <button type="button" onClick={() => openEdit(l)} className="font-black truncate text-left max-w-full underline decoration-dotted decoration-brandDark/20 underline-offset-2">{l.name}</button>
                   {l.company && <p className="text-sm font-semibold text-brandDark/60 truncate">{l.company}</p>}
                   <p className="text-xs font-semibold text-brandDark/45">
                     {l.source ? `${l.source}` : 'Enquiry'}
@@ -885,7 +940,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, prefillPhone 
                   <tr className={`${rowBg} transition-colors align-top`}>
                     {/* Name & Brand */}
                     <td className={`px-4 py-3 ${accent}`}>
-                      <p className="font-black text-sm text-brandDark">{l.name}</p>
+                      <button type="button" onClick={() => openEdit(l)} title="Edit lead" className="font-black text-sm text-brandDark text-left hover:underline decoration-dotted underline-offset-2">{l.name}</button>
                       {l.company && <p className="text-xs font-semibold text-brandDark/60">{l.company}</p>}
                       {l.phone && <p className="text-[11px] font-semibold text-brandDark/40 tabular-nums">{l.phone}</p>}
                       <p className="text-[10px] font-semibold text-brandDark/30">{l.at ? new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</p>
@@ -977,7 +1032,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, prefillPhone 
                       const fs = fuState(l);
                       return (
                         <div key={l.id} draggable onDragStart={(e) => e.dataTransfer.setData('leadId', l.id)} className="rounded-xl bg-white border-2 border-brandDark/10 p-3 cursor-grab active:cursor-grabbing shadow-sm">
-                          <p className="font-black text-sm truncate">{l.name}</p>
+                          <button type="button" onClick={() => openEdit(l)} className="font-black text-sm truncate text-left max-w-full underline decoration-dotted decoration-brandDark/20 underline-offset-2">{l.name}</button>
                           {l.phone && <p className="text-xs font-semibold text-brandDark/50 tabular-nums">{l.phone}</p>}
                           <p className="text-[11px] font-semibold text-brandDark/40 mt-0.5">{l.source || 'Enquiry'}</p>
                           {fs ? <p className={`mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${fuTone(fs).pill}`}><Clock className="w-3 h-3" strokeWidth={2.4} /> {fs === 'today' ? 'Today' : fs === 'overdue' ? 'Overdue' : fuLabel(l.nextFollowUp)}</p> : needsStep(l) ? <button type="button" onClick={() => openFu(l)} className="mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 ring-1 ring-amber-300"><Clock className="w-3 h-3" strokeWidth={2.4} /> Set step</button> : null}

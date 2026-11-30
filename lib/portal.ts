@@ -357,6 +357,32 @@ export async function clientSetLeadStage(clientId: string, leadId: string, stage
 }
 
 /** Signed-in client adds their own lead (walk-in, phone call). */
+/** Client edits a lead's details (name / phone / brand / note). Syncs to the CRM. */
+export async function clientEditLead(clientId: string, leadId: string, fields: { name?: string; phone?: string; company?: string; note?: string }): Promise<'ok' | 'bad'> {
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false;
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const l = s.leads.find((x) => x.id === leadId);
+    if (!l) return false;
+    if (typeof fields.name === 'string') l.name = fields.name;
+    if (typeof fields.phone === 'string') l.phone = fields.phone;
+    if (typeof fields.company === 'string') l.company = fields.company;
+    if (typeof fields.note === 'string') l.note = fields.note;
+    const owner = String(snap.get('uid') || '');
+    tx.update(ref, { snapshot: s });
+    const act: Record<string, unknown> = { uid: owner, clientId, leadId, leadEdit: true, at: Date.now() };
+    if (typeof fields.name === 'string') act.leadName = fields.name;
+    if (typeof fields.phone === 'string') act.leadPhone = fields.phone;
+    if (typeof fields.company === 'string') act.leadCompany = fields.company;
+    if (typeof fields.note === 'string') act.leadNote = fields.note;
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), act);
+    return true;
+  });
+  return ok ? 'ok' : 'bad';
+}
+
 export async function clientAddLead(clientId: string, name: string, phone: string, note: string): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const leadId = `plead-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;

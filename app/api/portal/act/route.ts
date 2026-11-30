@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientAddLead, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientEditLead, clientAddLead, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -30,6 +30,19 @@ export async function POST(request: Request) {
   if (raw && typeof raw.setBusiness === 'string') {
     const br = await clientSetBusiness(session.clientId, raw.setBusiness.slice(0, 40)).catch((e) => { console.error('[portal set business]', e); return 'bad' as const; });
     return br === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Ye abhi nahi ho paya. Refresh karke try karein.' }, { status: 409, headers: H });
+  }
+
+  // Client edits a lead's details (name / phone / brand / note).
+  if (raw && typeof raw.leadId === 'string' && raw.edit && typeof raw.edit === 'object') {
+    const e = raw.edit as Record<string, unknown>;
+    const fields = {
+      name: typeof e.name === 'string' ? e.name.trim().slice(0, 120) : undefined,
+      phone: typeof e.phone === 'string' ? e.phone.trim().slice(0, 20) : undefined,
+      company: typeof e.company === 'string' ? e.company.trim().slice(0, 120) : undefined,
+      note: typeof e.note === 'string' ? e.note.trim().slice(0, 500) : undefined,
+    };
+    const er = await clientEditLead(session.clientId, raw.leadId.slice(0, 80), fields).catch((e2) => { console.error('[portal edit lead]', e2); return 'bad' as const; });
+    return er === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Ye abhi nahi ho paya. Refresh karke try karein.' }, { status: 409, headers: H });
   }
 
   // Client moves a lead to one of their own pipeline stages.
