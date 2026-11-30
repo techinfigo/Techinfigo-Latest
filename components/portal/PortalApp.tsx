@@ -1111,19 +1111,37 @@ function CalendarTab({ plans, todayKey, onAct }: { plans: PortalPlan[]; todayKey
     [plans, month, filter],
   );
   const waitingCount = plans.filter(needsApproval).length;
+  const monthPlans = plans.filter((p) => p.date.startsWith(month));
+  const doneCount = monthPlans.filter((p) => p.status === 'Done').length;
 
   return (
     <div className="grid gap-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="flex gap-1.5">
-          <button type="button" onClick={() => shift(-1)} className="w-10 h-10 rounded-xl bg-white border-2 border-brandDark/10 font-black" aria-label="Previous month">‹</button>
-          <button type="button" onClick={() => shift(1)} className="w-10 h-10 rounded-xl bg-white border-2 border-brandDark/10 font-black" aria-label="Next month">›</button>
+      {/* Header */}
+      <div>
+        <h2 className="text-2xl font-black">Content calendar</h2>
+        <p className="text-sm font-medium text-brandDark/55">The posts &amp; reels we&apos;re creating for you.</p>
+      </div>
+
+      {/* Stats */}
+      <div className="grid grid-cols-3 gap-2">
+        <div className="rounded-xl bg-white border border-brandDark/[0.08] shadow-card px-3 py-2.5 text-center"><p className="text-xl font-black leading-none">{monthPlans.length}</p><p className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 mt-1">Planned</p></div>
+        <div className="rounded-xl bg-white border border-brandDark/[0.08] shadow-card px-3 py-2.5 text-center"><p className="text-xl font-black leading-none text-emerald-600">{doneCount}</p><p className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 mt-1">Published</p></div>
+        <div className={`rounded-xl border shadow-card px-3 py-2.5 text-center ${waitingCount > 0 ? 'bg-amber-50 border-amber-200' : 'bg-white border-brandDark/[0.08]'}`}><p className={`text-xl font-black leading-none ${waitingCount > 0 ? 'text-amber-700' : 'text-brandDark'}`}>{waitingCount}</p><p className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 mt-1">Need OK</p></div>
+      </div>
+
+      {/* Controls: filter toggle + month nav */}
+      <div className="flex items-center gap-2">
+        <div className="flex bg-white border-2 border-brandDark/10 rounded-2xl p-1">
+          <button type="button" onClick={() => setFilter('approve')} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold transition ${filter === 'approve' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Need OK{waitingCount > 0 ? ` ${waitingCount}` : ''}</button>
+          <button type="button" onClick={() => setFilter('all')} className={`rounded-xl px-3.5 py-1.5 text-sm font-bold transition ${filter === 'all' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>All</button>
         </div>
-        <h2 className="text-xl font-black">{filter === 'approve' ? 'Needs your approval' : label}</h2>
-        <div className="ml-auto flex gap-2">
-          <button type="button" onClick={() => setFilter('approve')} className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm font-bold border-2 ${filter === 'approve' ? 'bg-brandDark text-white border-brandDark' : waitingCount > 0 ? 'bg-brandYellow/25 border-brandYellow text-brandDark' : 'bg-white border-brandDark/10 text-brandDark/60'}`}><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Needs approval {waitingCount}</button>
-          <button type="button" onClick={() => setFilter('all')} className={`rounded-full px-3.5 py-1.5 text-sm font-bold border-2 ${filter === 'all' ? 'bg-brandDark text-white border-brandDark' : 'bg-white border-brandDark/10 text-brandDark/60'}`}>All {plans.filter((p) => p.date.startsWith(month)).length}</button>
-        </div>
+        {filter === 'all' && (
+          <div className="ml-auto flex items-center gap-1">
+            <button type="button" onClick={() => shift(-1)} className="w-9 h-9 rounded-xl bg-white border-2 border-brandDark/10 font-black" aria-label="Previous month">‹</button>
+            <span className="font-black text-sm text-brandDark text-center min-w-[112px]">{label}</span>
+            <button type="button" onClick={() => shift(1)} className="w-9 h-9 rounded-xl bg-white border-2 border-brandDark/10 font-black" aria-label="Next month">›</button>
+          </div>
+        )}
       </div>
       {list.length === 0 && (
         <p className="rounded-3xl bg-white border-2 border-brandDark/10 p-6 text-center font-semibold text-brandDark/60">
