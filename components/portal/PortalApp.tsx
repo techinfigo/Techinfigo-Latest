@@ -321,7 +321,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
             )}
 
             {/* KPI row */}
-            <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
+            <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x lg:grid lg:grid-cols-6 lg:gap-3 lg:overflow-visible">
               <KpiCard n={leadStats.total} label="Total leads" />
               <KpiCard n={leadStats.newC} label="New to call" tone="yellow" />
               <KpiCard n={leadStats.converted} label="Won" tone="emerald" />
@@ -493,10 +493,10 @@ function KpiCard({ n, label, tone }: { n: number | string; label: string; tone?:
   const color = tone === 'yellow' ? 'text-brandYellow' : tone === 'emerald' ? 'text-emerald-600' : 'text-brandDark';
   const dot = tone === 'yellow' ? 'bg-brandYellow' : tone === 'emerald' ? 'bg-emerald-500' : 'bg-brandDark/20';
   return (
-    <div className="rounded-2xl bg-white border border-brandDark/[0.08] p-4 shadow-card flex flex-col gap-2">
-      <span className={`h-1.5 w-6 rounded-full ${dot}`} />
-      <p className={`text-[26px] font-black leading-none tracking-tight ${color}`}>{n}</p>
-      <p className="text-[11px] font-bold uppercase tracking-wide text-brandDark/40">{label}</p>
+    <div className="shrink-0 min-w-[112px] lg:min-w-0 snap-start rounded-2xl bg-white border border-brandDark/[0.08] p-3.5 shadow-card flex flex-col gap-1.5">
+      <span className={`h-1.5 w-5 rounded-full ${dot}`} />
+      <p className={`text-2xl font-black leading-none tracking-tight ${color}`}>{n}</p>
+      <p className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 whitespace-nowrap">{label}</p>
     </div>
   );
 }
@@ -890,7 +890,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
       {addModal}
       {editModal}
       {/* KPI strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x lg:grid lg:grid-cols-4 lg:gap-3 lg:overflow-visible">
         <KpiCard n={leads.length} label="Total leads" />
         <KpiCard n={newCount} label="New to call" tone="yellow" />
         <KpiCard n={wonCount} label="Converted" tone="emerald" />
