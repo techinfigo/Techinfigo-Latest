@@ -446,7 +446,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                   <button type="button" disabled={alertsBusy} onClick={enableAlerts} className="text-left rounded-3xl bg-brandYellow/20 border-2 border-brandYellow p-5">
                     <p className="flex items-center gap-2 font-black"><Bell className="w-5 h-5" strokeWidth={2.4} /> Lead alerts on your phone</p>
                     <p className="mt-1 text-sm font-semibold text-brandDark/70">Get an instant notification the moment a new lead arrives — call them right away.</p>
-                    <p className="mt-3 inline-block rounded-xl bg-brandDark text-white text-sm font-bold px-4 py-2">{alertsBusy ? 'On kar rahe hain…' : 'Turn on alerts'}</p>
+                    <p className="mt-3 inline-block rounded-xl bg-brandDark text-white text-sm font-bold px-4 py-2">{alertsBusy ? 'Turning on…' : 'Turn on alerts'}</p>
                   </button>
                 )}
               </div>
@@ -1201,10 +1201,10 @@ function PaymentsTab({ data }: { data: PortalSnapshot }) {
     <div className="grid gap-4">
       <h2 className="text-2xl font-black">Payments</h2>
       {/* Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4"><p className="text-xs font-bold text-brandDark/50">Total billed</p><p className="text-2xl font-black mt-0.5">{inr(totalBilled)}</p></div>
-        <div className="rounded-2xl bg-emerald-100 p-4"><p className="text-xs font-bold text-emerald-700">Paid</p><p className="text-2xl font-black text-emerald-700 mt-0.5">{inr(totalPaid)}</p></div>
-        <div className="rounded-2xl bg-brandDark text-brandBg p-4"><p className="text-xs font-bold text-brandYellow">Due now</p><p className="text-2xl font-black mt-0.5">{inr(totalDue)}</p></div>
+      <div className="grid grid-cols-3 gap-3">
+        <div className="rounded-2xl bg-white border border-brandDark/[0.08] p-4 shadow-card flex flex-col gap-2"><span className="h-1.5 w-6 rounded-full bg-brandDark/20" /><p className="text-xl sm:text-[26px] font-black leading-none tracking-tight">{inr(totalBilled)}</p><p className="text-[11px] font-bold uppercase tracking-wide text-brandDark/40">Total billed</p></div>
+        <div className="rounded-2xl bg-white border border-brandDark/[0.08] p-4 shadow-card flex flex-col gap-2"><span className="h-1.5 w-6 rounded-full bg-emerald-500" /><p className="text-xl sm:text-[26px] font-black leading-none tracking-tight text-emerald-600">{inr(totalPaid)}</p><p className="text-[11px] font-bold uppercase tracking-wide text-brandDark/40">Paid</p></div>
+        <div className="rounded-2xl bg-white border border-brandDark/[0.08] p-4 shadow-card flex flex-col gap-2"><span className="h-1.5 w-6 rounded-full bg-brandYellow" /><p className={`text-xl sm:text-[26px] font-black leading-none tracking-tight ${totalDue > 0 ? 'text-rose-600' : 'text-brandDark'}`}>{inr(totalDue)}</p><p className="text-[11px] font-bold uppercase tracking-wide text-brandDark/40">Due now</p></div>
       </div>
       {list.length === 0 && <p className="rounded-3xl bg-white border-2 border-brandDark/10 p-6 text-center font-semibold text-brandDark/60">No invoices yet.</p>}
       <div className="grid gap-3">
@@ -1227,7 +1227,7 @@ function PaymentsTab({ data }: { data: PortalSnapshot }) {
           );
         })}
       </div>
-      {data.upiId && <p className="text-center text-xs text-brandDark/50">UPI ID: <b>{data.upiId}</b> · Payment ke baad screenshot WhatsApp kar dijiye 🙏</p>}
+      {data.upiId && <p className="text-center text-xs text-brandDark/50">UPI ID: <b>{data.upiId}</b> · After paying, please WhatsApp us the screenshot 🙏</p>}
     </div>
   );
 }
