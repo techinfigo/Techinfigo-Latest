@@ -517,18 +517,42 @@ function stageBadge(stages: PortalStage[], name: string): { text: string; cls: s
 function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; prefillPhone?: string }) {
   const stageName = (l: PortalLead): string => l.stage || deriveStageName(l.status, stages);
   const [adding, setAdding] = useState(false);
+  const [fromCall, setFromCall] = useState(false);
   const [nm, setNm] = useState('');
   const [ph, setPh] = useState('');
   const [nt, setNt] = useState('');
-  // When the phone app passes a call number, open the Add-Lead form pre-filled.
+  // When the phone app passes a call number, open the Add-Lead popup pre-filled.
   useEffect(() => {
-    if (prefillPhone) { setAdding(true); setPh(prefillPhone); setNt('From phone call'); }
+    if (prefillPhone) { setAdding(true); setPh(prefillPhone); setFromCall(true); }
   }, [prefillPhone]);
+  const closeAdd = () => { setAdding(false); setFromCall(false); };
   const submitAdd = () => {
     if (!nm.trim() && !ph.trim()) return;
     onAddLead(nm.trim(), ph.trim(), nt.trim());
-    setNm(''); setPh(''); setNt(''); setAdding(false);
+    setNm(''); setPh(''); setNt(''); setAdding(false); setFromCall(false);
   };
+  const addModal = adding ? (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={closeAdd}>
+      <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-lg font-black text-brandDark">{fromCall ? '📞 New lead from call' : 'Add new lead'}</h3>
+          <button type="button" onClick={closeAdd} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+        </div>
+        <div className="grid gap-2.5">
+          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Name</span>
+            <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Caller's name" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Phone number</span>
+            <input value={ph} onChange={(e) => setPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
+            <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="e.g. wants 2BHK, budget 50L" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+        </div>
+        <div className="mt-4 flex gap-2">
+          <button type="button" onClick={submitAdd} className="flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 py-3">Save lead</button>
+          <button type="button" onClick={closeAdd} className="rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold px-5 py-3">Cancel</button>
+        </div>
+      </div>
+    </div>
+  ) : null;
   const [q, setQ] = useState('');
   const [view, setView] = useState<'list' | 'pipeline'>('list');
   const [dragOver, setDragOver] = useState<string | null>(null);
@@ -684,26 +708,13 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, prefillPhone 
   if (leads.length === 0) {
     return (
       <div className="grid gap-4">
-        {!adding ? (
-          <>
-            <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-8 text-center">
-              <div className="mx-auto w-16 h-16 rounded-2xl bg-brandDark/5 grid place-items-center text-brandDark/40"><Target className="w-8 h-8" strokeWidth={2} /></div>
-              <p className="mt-3 text-lg font-black">No leads yet</p>
-              <p className="mt-1 font-semibold text-brandDark/60">Jaise hi aapke ads ya website se koi enquiry aayegi, woh yahan dikhegi. Ya khud se add karein:</p>
-            </div>
-            <button type="button" onClick={() => setAdding(true)} className="w-full inline-flex items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-brandDark/20 text-brandDark/70 font-bold py-3 hover:bg-brandDark/5"><Plus className="w-4 h-4" strokeWidth={2.6} /> Add a lead (walk-in / phone call)</button>
-          </>
-        ) : (
-          <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-4 grid gap-2">
-            <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Name" className="rounded-xl border-2 border-brandDark/10 px-3 py-2 text-sm font-semibold" />
-            <input value={ph} onChange={(e) => setPh(e.target.value)} placeholder="Phone number" inputMode="tel" className="rounded-xl border-2 border-brandDark/10 px-3 py-2 text-sm font-semibold" />
-            <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="Note (optional)" className="rounded-xl border-2 border-brandDark/10 px-3 py-2 text-sm" />
-            <div className="flex gap-2">
-              <button type="button" onClick={submitAdd} className="rounded-xl bg-brandDark text-white text-sm font-bold px-4 py-2">Add lead</button>
-              <button type="button" onClick={() => setAdding(false)} className="rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold px-4 py-2">Cancel</button>
-            </div>
-          </div>
-        )}
+        <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-8 text-center">
+          <div className="mx-auto w-16 h-16 rounded-2xl bg-brandDark/5 grid place-items-center text-brandDark/40"><Target className="w-8 h-8" strokeWidth={2} /></div>
+          <p className="mt-3 text-lg font-black">No leads yet</p>
+          <p className="mt-1 font-semibold text-brandDark/60">Jaise hi aapke ads ya website se koi enquiry aayegi, woh yahan dikhegi. Ya khud se add karein:</p>
+        </div>
+        <button type="button" onClick={() => setAdding(true)} className="w-full inline-flex items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-brandDark/20 text-brandDark/70 font-bold py-3 hover:bg-brandDark/5"><Plus className="w-4 h-4" strokeWidth={2.6} /> Add a lead (walk-in / phone call)</button>
+        {addModal}
       </div>
     );
   }
@@ -775,19 +786,9 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, prefillPhone 
         <button type="button" onClick={() => fileRef.current?.click()} title="Import leads from CSV" className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3.5 py-2.5 text-sm"><Upload className="w-4 h-4" strokeWidth={2.2} /> Import</button>
         <button type="button" onClick={exportCsv} title="Export leads to CSV" className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3.5 py-2.5 text-sm"><Download className="w-4 h-4" strokeWidth={2.2} /> Export</button>
         {/* Add */}
-        <button type="button" onClick={() => setAdding((a) => !a)} className="inline-flex items-center gap-1.5 rounded-2xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shadow-glow"><Plus className="w-4 h-4" strokeWidth={2.6} /> Add New Lead</button>
+        <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-2xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shadow-glow"><Plus className="w-4 h-4" strokeWidth={2.6} /> Add New Lead</button>
       </div>
-      {adding && (
-        <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-4 grid gap-2 sm:grid-cols-3">
-          <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Name" className="rounded-xl border-2 border-brandDark/10 px-3 py-2 text-sm font-semibold" />
-          <input value={ph} onChange={(e) => setPh(e.target.value)} placeholder="Phone number" inputMode="tel" className="rounded-xl border-2 border-brandDark/10 px-3 py-2 text-sm font-semibold" />
-          <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="Note (optional)" className="rounded-xl border-2 border-brandDark/10 px-3 py-2 text-sm" />
-          <div className="flex gap-2 sm:col-span-3">
-            <button type="button" onClick={submitAdd} className="rounded-xl bg-brandDark text-white text-sm font-bold px-4 py-2">Add lead</button>
-            <button type="button" onClick={() => setAdding(false)} className="rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold px-4 py-2">Cancel</button>
-          </div>
-        </div>
-      )}
+      {addModal}
       {/* KPI strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <KpiCard n={leads.length} label="Total leads" />
