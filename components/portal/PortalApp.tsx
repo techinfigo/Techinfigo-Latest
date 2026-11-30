@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, CalendarRange, Blocks, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus } from '../../lib/portal-types';
@@ -784,53 +784,53 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-brandDark/40" strokeWidth={2.4} />
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, brand, phone, email…" className="w-full rounded-2xl bg-white border-2 border-brandDark/10 pl-10 pr-4 py-2.5 text-sm font-semibold outline-none focus:border-brandYellow transition" />
         </div>
-        {/* Date range */}
-        <div className="relative">
-          <button type="button" onClick={() => setMenu((m) => (m === 'dates' ? 'none' : 'dates'))} className={`inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 px-3.5 py-2.5 text-sm font-bold transition ${fromD || toD ? 'border-brandYellow text-brandDark' : 'border-brandDark/10 text-brandDark/70'}`}><CalendarRange className="w-4 h-4" strokeWidth={2.2} /> Date Range</button>
-          {menu === 'dates' && (
-            <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl bg-white border-2 border-brandDark/10 shadow-3xl p-3 grid gap-2">
-              <label className="text-xs font-bold text-brandDark/55">From<input type="date" value={fromD} onChange={(e) => setFromD(e.target.value)} className="mt-1 w-full rounded-lg border-2 border-brandDark/10 px-2 py-1.5 text-sm font-semibold" /></label>
-              <label className="text-xs font-bold text-brandDark/55">To<input type="date" value={toD} onChange={(e) => setToD(e.target.value)} className="mt-1 w-full rounded-lg border-2 border-brandDark/10 px-2 py-1.5 text-sm font-semibold" /></label>
-              <div className="flex gap-2 pt-1">
-                <button type="button" onClick={() => { setFromD(''); setToD(''); }} className="flex-1 rounded-lg bg-brandDark/5 text-brandDark/60 text-sm font-bold py-1.5">Clear</button>
-                <button type="button" onClick={() => setMenu('none')} className="flex-1 rounded-lg bg-brandDark text-white text-sm font-bold py-1.5">Done</button>
-              </div>
-            </div>
-          )}
-        </div>
-        {/* Filters */}
+        {/* Filters (date range + stage + source), one well-structured panel */}
         <div className="relative">
           <button type="button" onClick={() => setMenu((m) => (m === 'filters' ? 'none' : 'filters'))} className={`inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 px-3.5 py-2.5 text-sm font-bold transition ${activeFilters > 0 ? 'border-brandYellow text-brandDark' : 'border-brandDark/10 text-brandDark/70'}`}><SlidersHorizontal className="w-4 h-4" strokeWidth={2.2} /> Filters{activeFilters > 0 ? ` (${activeFilters})` : ''}</button>
           {menu === 'filters' && (
-            <div className="absolute right-0 z-30 mt-2 w-64 rounded-2xl bg-white border-2 border-brandDark/10 shadow-3xl p-3 grid gap-3">
-              <div>
-                <p className="text-[11px] font-black uppercase tracking-wider text-brandDark/45 mb-1.5">Stage</p>
-                <div className="grid gap-1">
-                  {stages.map((s) => (
-                    <label key={s.name} className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
-                      <input type="checkbox" checked={stageF.has(s.name)} onChange={() => toggleStage(s.name)} className="accent-brandDark" /> {s.name}
-                      <span className="ml-auto text-brandDark/40">{leads.filter((l) => stageName(l) === s.name).length}</span>
-                    </label>
-                  ))}
+            <>
+              <div className="fixed inset-0 z-30 bg-black/30 sm:hidden" onClick={() => setMenu('none')} />
+              <div className="fixed inset-x-0 bottom-0 z-40 sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-auto sm:mt-2 w-full sm:w-80 rounded-t-3xl sm:rounded-2xl bg-white border-2 border-brandDark/10 shadow-3xl p-4 grid gap-4 max-h-[80vh] overflow-y-auto" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+                <div className="flex items-center justify-between">
+                  <p className="text-base font-black text-brandDark">Filters</p>
+                  <button type="button" onClick={() => setMenu('none')} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold sm:hidden">✕</button>
                 </div>
-              </div>
-              {sourceList.length > 0 && (
                 <div>
-                  <p className="text-[11px] font-black uppercase tracking-wider text-brandDark/45 mb-1.5">Source</p>
-                  <div className="grid gap-1 max-h-32 overflow-y-auto">
-                    {sourceList.map((s) => (
-                      <label key={s} className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
-                        <input type="checkbox" checked={sourceF.has(s)} onChange={() => toggleSource(s)} className="accent-brandDark" /> <span className="truncate">{s}</span>
+                  <p className="text-[11px] font-black uppercase tracking-wider text-brandDark/45 mb-1.5">Date range</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="text-xs font-bold text-brandDark/55">From<input type="date" value={fromD} onChange={(e) => setFromD(e.target.value)} className="mt-1 w-full rounded-lg border-2 border-brandDark/10 px-2 py-2 text-sm font-semibold" /></label>
+                    <label className="text-xs font-bold text-brandDark/55">To<input type="date" value={toD} onChange={(e) => setToD(e.target.value)} className="mt-1 w-full rounded-lg border-2 border-brandDark/10 px-2 py-2 text-sm font-semibold" /></label>
+                  </div>
+                </div>
+                <div>
+                  <p className="text-[11px] font-black uppercase tracking-wider text-brandDark/45 mb-1.5">Stage</p>
+                  <div className="grid gap-1.5">
+                    {stages.map((s) => (
+                      <label key={s.name} className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
+                        <input type="checkbox" checked={stageF.has(s.name)} onChange={() => toggleStage(s.name)} className="accent-brandDark w-4 h-4" /> {s.name}
+                        <span className="ml-auto text-brandDark/40">{leads.filter((l) => stageName(l) === s.name).length}</span>
                       </label>
                     ))}
                   </div>
                 </div>
-              )}
-              <div className="flex gap-2">
-                <button type="button" onClick={clearFilters} className="flex-1 rounded-lg bg-brandDark/5 text-brandDark/60 text-sm font-bold py-1.5">Clear all</button>
-                <button type="button" onClick={() => setMenu('none')} className="flex-1 rounded-lg bg-brandDark text-white text-sm font-bold py-1.5">Done</button>
+                {sourceList.length > 0 && (
+                  <div>
+                    <p className="text-[11px] font-black uppercase tracking-wider text-brandDark/45 mb-1.5">Source</p>
+                    <div className="grid gap-1.5 max-h-40 overflow-y-auto">
+                      {sourceList.map((s) => (
+                        <label key={s} className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
+                          <input type="checkbox" checked={sourceF.has(s)} onChange={() => toggleSource(s)} className="accent-brandDark w-4 h-4" /> <span className="truncate">{s}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                <div className="flex gap-2 pt-1">
+                  <button type="button" onClick={clearFilters} className="flex-1 rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold py-2.5">Clear all</button>
+                  <button type="button" onClick={() => setMenu('none')} className="flex-1 rounded-xl bg-brandDark text-white text-sm font-bold py-2.5">Show results</button>
+                </div>
               </div>
-            </div>
+            </>
           )}
         </div>
         {/* List / Pipeline */}
@@ -839,8 +839,8 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
           <button type="button" onClick={() => setView('pipeline')} className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${view === 'pipeline' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>Pipeline</button>
         </div>
         {/* Import / Export */}
-        <button type="button" onClick={() => fileRef.current?.click()} title="Import leads from CSV" className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3.5 py-2.5 text-sm"><Upload className="w-4 h-4" strokeWidth={2.2} /> Import</button>
-        <button type="button" onClick={exportCsv} title="Export leads to CSV" className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3.5 py-2.5 text-sm"><Download className="w-4 h-4" strokeWidth={2.2} /> Export</button>
+        <button type="button" onClick={() => fileRef.current?.click()} title="Import leads from CSV" className="hidden sm:inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3.5 py-2.5 text-sm"><Upload className="w-4 h-4" strokeWidth={2.2} /> Import</button>
+        <button type="button" onClick={exportCsv} title="Export leads to CSV" className="hidden sm:inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3.5 py-2.5 text-sm"><Download className="w-4 h-4" strokeWidth={2.2} /> Export</button>
         {/* Add */}
         <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-2xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shadow-glow"><Plus className="w-4 h-4" strokeWidth={2.6} /> Add New Lead</button>
       </div>
@@ -863,50 +863,35 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
       <>
       <ul className="md:hidden grid gap-3">
         {shown.map((l) => {
-          const b = stageBadge(stages, stageName(l));
           const digits = (l.phone || '').replace(/[^0-9]/g, '');
           const fs = fuState(l);
           const last = l.activity && l.activity[0];
           return (
-            <li key={l.id} className={`rounded-3xl bg-white border-2 p-4 ${fuTone(fs).card}`}>
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <button type="button" onClick={() => openEdit(l)} className="font-black truncate text-left max-w-full underline decoration-dotted decoration-brandDark/20 underline-offset-2">{l.name}</button>
-                  {l.company && <p className="text-sm font-semibold text-brandDark/60 truncate">{l.company}</p>}
-                  <p className="text-xs font-semibold text-brandDark/45">
-                    {l.source ? `${l.source}` : 'Enquiry'}
-                    {l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}
-                  </p>
+            <li key={l.id} className={`rounded-2xl bg-white border-2 p-3 ${fuTone(fs).card}`}>
+              <div className="flex items-start gap-2.5">
+                <div className="min-w-0 flex-1">
+                  <button type="button" onClick={() => openEdit(l)} className="font-black text-[15px] leading-tight truncate text-left max-w-full">{l.name}</button>
+                  <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.company ? `${l.company} · ` : ''}{l.source || 'Enquiry'}{l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
                 </div>
-                <span className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${b.cls}`}><span className={`h-1.5 w-1.5 rounded-full ${b.dot}`} />{b.text}</span>
+                <StageSelect l={l} size="sm" />
               </div>
-              {fs && (
-                <button type="button" onClick={() => openFu(l)} className={`mt-2 inline-flex items-center gap-1.5 rounded-lg text-xs font-bold px-2 py-1 ${fuTone(fs).pill}`}><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> {fs === 'today' ? 'Follow-up today' : fs === 'overdue' ? 'Follow-up overdue' : `Next: ${fuLabel(l.nextFollowUp)}`}</button>
-              )}
-              {!fs && l.status === 'New Lead' && daysAgo(l.at) >= 1 && (
-                <p className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-rose-100 text-rose-800 text-xs font-bold px-2 py-1"><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> {daysAgo(l.at)} days old — call today!</p>
-              )}
-              {needsStep(l) && !(l.status === 'New Lead' && daysAgo(l.at) >= 1) && (
-                <button type="button" onClick={() => openFu(l)} className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-amber-100 text-amber-800 ring-1 ring-amber-300 text-xs font-bold px-2 py-1"><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Set next step</button>
-              )}
-              {last ? <p className="mt-2 text-sm text-brandDark/70"><span className="font-bold">{last.type}:</span> {last.note}</p> : l.note ? <p className="mt-2 text-sm text-brandDark/70">{l.note}</p> : null}
-              {(l.phone || l.email) && (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {l.phone && (
-                    <a href={`tel:${l.phone}`} className="inline-flex items-center gap-1.5 rounded-xl bg-brandDark text-white text-sm font-bold px-4 py-2"><Phone className="w-4 h-4" strokeWidth={2.4} /> Call</a>
-                  )}
-                  {digits && (
-                    <a href={`https://wa.me/${digits.length === 10 ? '91' + digits : digits}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 text-white text-sm font-bold px-4 py-2"><MessageCircle className="w-4 h-4" strokeWidth={2.4} /> WhatsApp</a>
-                  )}
-                  {l.email && (
-                    <a href={`mailto:${l.email}`} className="inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-brandDark/15 text-brandDark text-sm font-bold px-4 py-2"><Mail className="w-4 h-4" strokeWidth={2.4} /> Email</a>
-                  )}
-                </div>
-              )}
-              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-brandDark/5 pt-3">
-                <span className="text-xs font-bold text-brandDark/50">Stage:</span>
-                <StageSelect l={l} />
-                <button type="button" onClick={() => openFu(l)} className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-brandDark/15 text-brandDark/70 text-sm font-bold px-3 py-1.5"><PenLine className="w-4 h-4" strokeWidth={2.4} /> Log / Follow-up</button>
+
+              {fs ? (
+                <button type="button" onClick={() => openFu(l)} className={`mt-1.5 inline-flex items-center gap-1 rounded-md text-[11px] font-bold px-2 py-0.5 ${fuTone(fs).pill}`}><Clock className="w-3 h-3" strokeWidth={2.4} /> {fs === 'today' ? 'Follow-up today' : fs === 'overdue' ? 'Follow-up overdue' : `Next: ${fuLabel(l.nextFollowUp)}`}</button>
+              ) : l.status === 'New Lead' && daysAgo(l.at) >= 1 ? (
+                <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-rose-100 text-rose-800 text-[11px] font-bold px-2 py-0.5"><Clock className="w-3 h-3" strokeWidth={2.4} /> Call today</span>
+              ) : needsStep(l) ? (
+                <button type="button" onClick={() => openFu(l)} className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-100 text-amber-800 ring-1 ring-amber-300 text-[11px] font-bold px-2 py-0.5"><Clock className="w-3 h-3" strokeWidth={2.4} /> Set next step</button>
+              ) : null}
+
+              {(last || l.note) && <p className="mt-1.5 text-xs text-brandDark/65 truncate">{last ? <><span className="font-bold">{last.type}:</span> {last.note}</> : l.note}</p>}
+
+              <div className="mt-2.5 flex items-center gap-1.5">
+                {l.phone && <a href={`tel:${l.phone}`} aria-label="Call" className="inline-flex items-center justify-center h-9 w-9 rounded-lg bg-brandDark text-white"><Phone className="w-4 h-4" strokeWidth={2.4} /></a>}
+                {digits && <a href={`https://wa.me/${digits.length === 10 ? '91' + digits : digits}`} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" className="inline-flex items-center justify-center h-9 w-9 rounded-lg bg-emerald-500 text-white"><MessageCircle className="w-4 h-4" strokeWidth={2.4} /></a>}
+                {l.email && <a href={`mailto:${l.email}`} aria-label="Email" className="inline-flex items-center justify-center h-9 w-9 rounded-lg bg-white border-2 border-brandDark/15 text-brandDark/70"><Mail className="w-4 h-4" strokeWidth={2.4} /></a>}
+                <button type="button" onClick={() => openEdit(l)} aria-label="Edit lead" className="inline-flex items-center justify-center h-9 w-9 rounded-lg bg-white border-2 border-brandDark/15 text-brandDark/70"><PenLine className="w-4 h-4" strokeWidth={2.4} /></button>
+                <button type="button" onClick={() => openFu(l)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-white border-2 border-brandDark/15 text-brandDark/70 text-xs font-bold px-3 h-9"><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Follow-up</button>
               </div>
               {fuFor === l.id && <div className="mt-2.5">{fuEditor(l.id)}</div>}
             </li>
