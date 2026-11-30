@@ -228,9 +228,9 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         </aside>
 
         {/* Main column */}
-        <div className="flex-1 min-w-0 pb-24 sm:pb-8">
+        <div className="flex-1 min-w-0 pb-32 sm:pb-8">
           {/* Mobile top bar */}
-          <header className="sm:hidden sticky top-0 z-20 bg-brandDark text-brandBg shadow-lg">
+          <header className="sm:hidden sticky top-0 z-20 bg-brandDark text-brandBg shadow-lg" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
             <div className="px-4 py-3 flex items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src="/proposal-logo.png" alt="" width={34} height={34} className="w-8 h-8 rounded-xl bg-brandSurface ring-1 ring-brandBg/10 p-1.5" />
@@ -439,7 +439,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       </div>
 
       {/* Phone tab bar */}
-      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-brandDark/10 grid grid-cols-6">
+      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-brandDark/10 grid grid-cols-6" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         {tabs.map((x) => (
           <button key={x.t} type="button" onClick={() => setTab(x.t)} className={`relative py-2.5 text-[11px] font-bold flex flex-col items-center gap-0.5 ${tab === x.t ? 'text-brandDark' : 'text-brandDark/45'}`}>
             <x.Icon className="w-5 h-5" strokeWidth={2.4} />
