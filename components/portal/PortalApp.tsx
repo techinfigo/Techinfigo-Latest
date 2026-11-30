@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus } from '../../lib/portal-types';
@@ -587,6 +587,52 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
     </div>
   ) : null;
 
+  // Voice → lead: the phone's speech-to-text captures what you say, then the
+  // server (Gemini) pulls out the details and fills the form.
+  const [voice, setVoice] = useState<'idle' | 'listening' | 'thinking'>('idle');
+  const [voiceMsg, setVoiceMsg] = useState('');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const recRef = useRef<any>(null);
+  const parseVoice = async (text: string) => {
+    setVoice('thinking');
+    try {
+      const r = await fetch('/api/portal/parse-lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+      const j = await r.json();
+      if (j.ok && j.lead) {
+        const p = j.lead as { name?: string; phone?: string; company?: string; service?: string; budget?: string; followUpDate?: string; notes?: string };
+        if (p.name) setNm(p.name);
+        if (p.phone && !ph) setPh(p.phone);
+        const bits = [p.service, p.company ? `Brand: ${p.company}` : '', p.budget ? `Budget: ${p.budget}` : '', p.followUpDate ? `Follow-up: ${p.followUpDate}` : '', p.notes].filter(Boolean);
+        setNt(bits.join(' · ') || text);
+        setVoiceMsg('');
+      } else {
+        setNt((n) => n || text);
+        setVoiceMsg(j.error || 'Please check the details below.');
+      }
+    } catch {
+      setNt((n) => n || text);
+      setVoiceMsg('Please check the details below.');
+    }
+    setVoice('idle');
+  };
+  const startVoice = () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const SR = typeof window !== 'undefined' ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) : null;
+    if (!SR) { setVoiceMsg('Voice typing is not available here — please type, or use Chrome.'); return; }
+    if (voice === 'listening') { try { recRef.current?.stop(); } catch { /* ignore */ } return; }
+    const rec = new SR();
+    recRef.current = rec;
+    rec.lang = 'en-IN';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    rec.onresult = (e: any) => { const t = e?.results?.[0]?.[0]?.transcript || ''; if (t) parseVoice(t); };
+    rec.onerror = () => { setVoice('idle'); setVoiceMsg('Could not hear you — please try again, or type.'); };
+    rec.onend = () => setVoice((v) => (v === 'listening' ? 'idle' : v));
+    setVoiceMsg(''); setVoice('listening');
+    try { rec.start(); } catch { setVoice('idle'); }
+  };
+
   const addModal = adding ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={closeAdd}>
       <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
@@ -594,6 +640,10 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, prefi
           <h3 className="text-lg font-black text-brandDark">{fromCall ? '📞 New lead from call' : 'Add new lead'}</h3>
           <button type="button" onClick={closeAdd} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
         </div>
+        <button type="button" onClick={startVoice} className={`mb-3 w-full inline-flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-black transition ${voice === 'listening' ? 'bg-rose-500 text-white animate-pulse' : voice === 'thinking' ? 'bg-brandDark/70 text-brandYellow' : 'bg-brandDark text-brandYellow'}`}>
+          <Mic className="w-4 h-4" strokeWidth={2.4} /> {voice === 'listening' ? 'Listening… tap to stop' : voice === 'thinking' ? 'Reading what you said…' : 'Speak the details'}
+        </button>
+        {voiceMsg && <p className="mb-2 -mt-1 text-xs font-semibold text-amber-700">{voiceMsg}</p>}
         <div className="grid gap-2.5">
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Name</span>
             <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Caller's name" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
