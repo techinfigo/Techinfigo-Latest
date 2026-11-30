@@ -137,6 +137,23 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       navigator.serviceWorker.getRegistration('/portal-sw.js').then((r) => r?.pushManager.getSubscription()).then((sub) => setAlertsOn(!!sub)).catch(() => 0);
     }
   }, []);
+
+  // The Techinfigo app opens /portal?newcall=<number> after a call ends.
+  // Jump to Leads and open the Add-Lead form with that number pre-filled.
+  const [prefillPhone, setPrefillPhone] = useState('');
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const num = params.get('newcall');
+      if (num) {
+        setTab('leads');
+        setPrefillPhone(num.replace(/[^\d+]/g, '').slice(0, 20));
+        params.delete('newcall');
+        const clean = window.location.pathname + (params.toString() ? `?${params}` : '');
+        window.history.replaceState(null, '', clean);
+      }
+    } catch { /* ignore */ }
+  }, []);
   const enableAlerts = async () => {
     const isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
     const installed = typeof window !== 'undefined' && (window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as { standalone?: boolean }).standalone === true);
@@ -422,7 +439,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </div>
         )}
 
-        {tab === 'leads' && <LeadsTab leads={leads} stages={stageList} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} />}
+        {tab === 'leads' && <LeadsTab leads={leads} stages={stageList} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} prefillPhone={prefillPhone} />}
         {tab === 'calendar' && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
         {tab === 'payments' && <PaymentsTab data={data} />}
         {tab === 'docs' && <DocsTab data={data} />}
@@ -497,12 +514,16 @@ function stageBadge(stages: PortalStage[], name: string): { text: string; cls: s
   return { text: name || 'New', ...pal };
 }
 
-function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp }: { leads: PortalLead[]; stages: PortalStage[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void }) {
+function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; prefillPhone?: string }) {
   const stageName = (l: PortalLead): string => l.stage || deriveStageName(l.status, stages);
   const [adding, setAdding] = useState(false);
   const [nm, setNm] = useState('');
   const [ph, setPh] = useState('');
   const [nt, setNt] = useState('');
+  // When the phone app passes a call number, open the Add-Lead form pre-filled.
+  useEffect(() => {
+    if (prefillPhone) { setAdding(true); setPh(prefillPhone); setNt('From phone call'); }
+  }, [prefillPhone]);
   const submitAdd = () => {
     if (!nm.trim() && !ph.trim()) return;
     onAddLead(nm.trim(), ph.trim(), nt.trim());
