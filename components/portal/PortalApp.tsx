@@ -1194,7 +1194,7 @@ function IntegrationsTab({ data, webhookToken }: { data: PortalSnapshot; webhook
   return (
     <div className="grid gap-4">
       <div>
-        <h2 className="text-2xl font-black">Capture leads &amp; connect accounts</h2>
+        <h2 className="text-xl sm:text-2xl font-black">Capture leads &amp; connect accounts</h2>
         <p className="text-sm font-medium text-brandDark/55">Send every enquiry from your website and ads straight into your Leads — automatically.</p>
       </div>
 
@@ -1203,9 +1203,9 @@ function IntegrationsTab({ data, webhookToken }: { data: PortalSnapshot; webhook
         <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-brandYellow"><Blocks className="w-4 h-4" strokeWidth={2.4} /> Your lead-capture link (webhook)</p>
         <p className="mt-1.5 font-medium text-brandBg/60 text-sm">Paste this link into your website form tool or your Meta Lead Ads (via Zapier). Every new lead lands here on its own.</p>
         {hookUrl ? (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <code className="flex-1 min-w-0 truncate rounded-xl bg-brandSurface/80 ring-1 ring-brandBg/10 px-3 py-2.5 text-sm text-brandBg">{hookUrl}</code>
-            <button type="button" onClick={copy} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shrink-0">{copied ? <><Check className="w-4 h-4" strokeWidth={2.6} /> Copied</> : <><Download className="w-4 h-4" strokeWidth={2.4} /> Copy link</>}</button>
+          <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2">
+            <code className="flex-1 min-w-0 rounded-xl bg-brandSurface/80 ring-1 ring-brandBg/10 px-3 py-2.5 text-xs sm:text-sm text-brandBg overflow-x-auto whitespace-nowrap">{hookUrl}</code>
+            <button type="button" onClick={copy} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shrink-0 w-full sm:w-auto">{copied ? <><Check className="w-4 h-4" strokeWidth={2.6} /> Copied</> : <><Download className="w-4 h-4" strokeWidth={2.4} /> Copy link</>}</button>
           </div>
         ) : (
           <p className="mt-3 rounded-xl bg-brandSurface/80 px-3 py-2.5 text-sm text-brandBg/70">Your link is being set up — refresh in a moment, or <a className="underline font-bold" href={whatsappUrl('Namaste, mujhe apna lead-capture webhook link chahiye.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
@@ -1229,9 +1229,9 @@ function IntegrationsTab({ data, webhookToken }: { data: PortalSnapshot; webhook
         <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-brandDark/45"><Mail className="w-4 h-4" strokeWidth={2.4} /> Leads from IndiaMART, JustDial, 99acres, MagicBricks</p>
         <p className="mt-1.5 font-medium text-brandDark/60 text-sm">These sites email you every lead. Forward those emails to the address below and each one becomes a lead here automatically — name, phone and all.</p>
         {leadEmail ? (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <code className="flex-1 min-w-0 truncate rounded-xl bg-brandDark/5 ring-1 ring-brandDark/10 px-3 py-2.5 text-sm text-brandDark">{leadEmail}</code>
-            <button type="button" onClick={copyMail} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shrink-0">{copiedMail ? <><Check className="w-4 h-4" strokeWidth={2.6} /> Copied</> : <><Download className="w-4 h-4" strokeWidth={2.4} /> Copy address</>}</button>
+          <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2">
+            <code className="flex-1 min-w-0 rounded-xl bg-brandDark/5 ring-1 ring-brandDark/10 px-3 py-2.5 text-xs sm:text-sm text-brandDark overflow-x-auto whitespace-nowrap">{leadEmail}</code>
+            <button type="button" onClick={copyMail} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shrink-0 w-full sm:w-auto">{copiedMail ? <><Check className="w-4 h-4" strokeWidth={2.6} /> Copied</> : <><Download className="w-4 h-4" strokeWidth={2.4} /> Copy address</>}</button>
           </div>
         ) : (
           <p className="mt-3 rounded-xl bg-brandDark/5 px-3 py-2.5 text-sm text-brandDark/60">Being set up — refresh in a moment.</p>
@@ -1244,13 +1244,13 @@ function IntegrationsTab({ data, webhookToken }: { data: PortalSnapshot; webhook
         <p className="font-black text-sm text-brandDark/70 mb-2">Connect your accounts (we set these up for you)</p>
         <div className="grid gap-3 sm:grid-cols-2">
           {apps.map((a) => (
-            <div key={a.name} className="rounded-2xl bg-white border-2 border-brandDark/10 p-4 flex items-center gap-4">
+            <div key={a.name} className="rounded-2xl bg-white border-2 border-brandDark/10 p-4 flex flex-wrap items-center gap-3">
               <span className="grid place-items-center h-11 w-11 rounded-xl bg-brandDark text-brandYellow font-black text-sm shrink-0">{a.badge}</span>
-              <div className="flex-1 min-w-0">
+              <div className="flex-1 min-w-[140px]">
                 <p className="font-black text-sm">{a.name}</p>
                 <p className="text-xs text-brandDark/55">{a.desc}</p>
               </div>
-              <a href={whatsappUrl(`Namaste, main apne ${a.name} ko ${data.business || 'portal'} se connect karna chahta hoon.`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-brandDark text-sm font-bold px-4 py-2 shrink-0"><Plus className="w-4 h-4" strokeWidth={2.6} /> Connect</a>
+              <a href={whatsappUrl(`Namaste, main apne ${a.name} ko ${data.business || 'portal'} se connect karna chahta hoon.`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-brandDark text-sm font-bold px-4 py-2.5 shrink-0 w-full sm:w-auto"><Plus className="w-4 h-4" strokeWidth={2.6} /> Connect</a>
             </div>
           ))}
         </div>
