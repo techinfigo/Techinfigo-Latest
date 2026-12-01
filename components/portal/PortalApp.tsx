@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary } from '../../lib/portal-types';
@@ -65,6 +65,16 @@ function badge(p: PortalPlan): { text: string; cls: string } {
 
 export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [] }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[] }) {
   const [tab, setTab] = useState<Tab>('leads');
+  // Light / dark theme — remembered per device, defaults to the phone's setting.
+  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('portal-theme');
+      if (saved === 'dark' || saved === 'light') setTheme(saved);
+      else if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) setTheme('dark');
+    } catch { /* ignore */ }
+  }, []);
+  const toggleTheme = () => setTheme((t) => { const n = t === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('portal-theme', n); } catch { /* ignore */ } return n; });
   const [plans, setPlans] = useState<PortalPlan[]>(data.plans);
   const [menu, setMenu] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
@@ -252,7 +262,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   ];
 
   return (
-    <div className="portal-root min-h-[100svh] bg-brandBg text-brandDark">
+    <div className={`portal-root min-h-[100svh] bg-brandBg text-brandDark${theme === 'dark' ? ' portal-dark' : ''}`} style={theme === 'dark' ? ({ '--color-brandDark': '#eaf1ef' } as React.CSSProperties) : undefined}>
       <div className="flex">
         {/* Desktop sidebar */}
         <aside className="hidden sm:flex sticky top-0 h-screen w-60 shrink-0 flex-col bg-brandDark text-brandBg p-5">
@@ -284,6 +294,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
             <div className="relative flex items-center gap-2 border-t border-brandBg/10 pt-3">
               <div className="w-9 h-9 rounded-full bg-brandYellow text-brandDark grid place-items-center font-black">{(data.person || data.business || 'C').charAt(0).toUpperCase()}</div>
               <p className="min-w-0 flex-1 text-xs font-bold truncate">{data.person || data.business}</p>
+              <button type="button" onClick={toggleTheme} aria-label="Switch light / dark mode" className="w-7 h-7 rounded-full bg-brandBg/10 text-brandBg grid place-items-center shrink-0">{theme === 'dark' ? <Sun className="w-3.5 h-3.5" strokeWidth={2.4} /> : <Moon className="w-3.5 h-3.5" strokeWidth={2.4} />}</button>
               <button type="button" onClick={() => setMenu((m) => !m)} className="text-brandBg/50 hover:text-brandBg px-1 text-lg leading-none" aria-label="Account menu">⋯</button>
               {menu && (
                 <div className="absolute bottom-12 right-0 w-52 rounded-2xl bg-brandSurface ring-1 ring-brandBg/10 shadow-3xl p-2 text-sm font-semibold grid gap-0.5">
@@ -307,7 +318,8 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                 <p className="font-black text-sm leading-tight truncate">{data.business || 'Your dashboard'}</p>
                 <p className="text-[11px] font-semibold text-brandBg/45 leading-tight">by Techinfigo</p>
               </div>
-              <div className="ml-auto relative">
+              <button type="button" onClick={toggleTheme} aria-label="Switch light / dark mode" className="ml-auto w-9 h-9 rounded-full bg-brandBg/10 text-brandBg grid place-items-center">{theme === 'dark' ? <Sun className="w-4 h-4" strokeWidth={2.4} /> : <Moon className="w-4 h-4" strokeWidth={2.4} />}</button>
+              <div className="relative">
                 <button type="button" onClick={() => setMenu((m) => !m)} className="w-9 h-9 rounded-full bg-brandYellow text-brandDark font-black" aria-label="Account menu">{(data.person || data.business || 'C').charAt(0).toUpperCase()}</button>
                 {menu && (
                   <div className="absolute right-0 mt-2 w-52 rounded-2xl bg-white border border-brandDark/10 shadow-3xl p-2 text-sm font-semibold z-30">

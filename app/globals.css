@@ -750,3 +750,26 @@
   .portal-root a[href]:active,
   .portal-root [role="button"]:active { transform: none; }
 }
+
+/* ---------- Client portal: dark mode ----------
+   The "ink" token (--color-brandDark) is flipped to a light colour via an inline
+   style on .portal-dark (set in the component), so every text-brandDark /
+   border-brandDark / tint inverts automatically and keeps its opacity. These plain
+   rules then re-pin the solid surfaces that must change (no --color-* here, so
+   Tailwind keeps them). */
+.portal-dark { background-color: #06171b; }
+.portal-dark .bg-brandBg { background-color: #06171b; }
+.portal-dark .bg-white { background-color: #0e2429; }
+.portal-dark .bg-brandDark { background-color: #02151a; }
+.portal-dark input,
+.portal-dark select,
+.portal-dark textarea { background-color: rgba(255,255,255,0.03); color: #eaf1ef; }
+.portal-dark input::placeholder,
+.portal-dark textarea::placeholder { color: rgba(234,241,239,0.4); }
+.portal-dark input[type="date"]::-webkit-calendar-picker-indicator,
+.portal-dark input[type="datetime-local"]::-webkit-calendar-picker-indicator { filter: invert(0.85); }
+/* Light row tints (overdue = rose, today = amber) → dark-appropriate tints */
+.portal-dark .bg-rose-50\/60,
+.portal-dark .hover\:bg-rose-50:hover { background-color: rgba(244,63,94,0.12); }
+.portal-dark .bg-amber-50\/50,
+.portal-dark .hover\:bg-amber-50:hover { background-color: rgba(245,158,11,0.12); }
