@@ -101,6 +101,7 @@ export function cleanSnapshot(raw: unknown): PortalSnapshot {
         ...(str(l.company, 120) ? { company: str(l.company, 120) } : {}),
         ...(str(l.phone, 20) ? { phone: str(l.phone, 20) } : {}),
         ...(str(l.email, 120) ? { email: str(l.email, 120) } : {}),
+        ...(str(l.address, 160) ? { address: str(l.address, 160) } : {}),
         ...(str(l.source, 40) ? { source: str(l.source, 40) } : {}),
         status: normalizeStage(l.status),
         ...(str(l.note, 500) ? { note: str(l.note, 500) } : {}),
@@ -386,7 +387,7 @@ export async function clientSetPriority(clientId: string, leadId: string, priori
 }
 
 /** Client edits a lead's details (name / phone / brand / note). Syncs to the CRM. */
-export async function clientEditLead(clientId: string, leadId: string, fields: { name?: string; phone?: string; company?: string; note?: string }): Promise<'ok' | 'bad'> {
+export async function clientEditLead(clientId: string, leadId: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string }): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const ok = await crmDb().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -398,6 +399,7 @@ export async function clientEditLead(clientId: string, leadId: string, fields: {
     if (typeof fields.phone === 'string') l.phone = fields.phone;
     if (typeof fields.company === 'string') l.company = fields.company;
     if (typeof fields.note === 'string') l.note = fields.note;
+    if (typeof fields.address === 'string') l.address = fields.address;
     const owner = String(snap.get('uid') || '');
     tx.update(ref, { snapshot: s });
     const act: Record<string, unknown> = { uid: owner, clientId, leadId, leadEdit: true, at: Date.now() };
@@ -405,13 +407,14 @@ export async function clientEditLead(clientId: string, leadId: string, fields: {
     if (typeof fields.phone === 'string') act.leadPhone = fields.phone;
     if (typeof fields.company === 'string') act.leadCompany = fields.company;
     if (typeof fields.note === 'string') act.leadNote = fields.note;
+    if (typeof fields.address === 'string') act.leadAddress = fields.address;
     tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), act);
     return true;
   });
   return ok ? 'ok' : 'bad';
 }
 
-export async function clientAddLead(clientId: string, name: string, phone: string, note: string): Promise<'ok' | 'bad'> {
+export async function clientAddLead(clientId: string, name: string, phone: string, note: string, address = ''): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const leadId = `plead-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   let owner = '';
@@ -420,11 +423,11 @@ export async function clientAddLead(clientId: string, name: string, phone: strin
     const snap = await tx.get(ref);
     if (!snap.exists || !snap.get('enabled')) return false;
     const s = cleanSnapshot(snap.get('snapshot'));
-    s.leads.unshift({ id: leadId, name: name || 'Lead', phone: phone || '', source: 'Added by you', status: 'New Lead', ...(note ? { note } : {}), at: new Date().toISOString() });
+    s.leads.unshift({ id: leadId, name: name || 'Lead', phone: phone || '', source: 'Added by you', status: 'New Lead', ...(note ? { note } : {}), ...(address ? { address } : {}), at: new Date().toISOString() });
     owner = String(snap.get('uid') || '');
     business = s.business;
     tx.update(ref, { snapshot: s });
-    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadNew: true, leadName: name, leadPhone: phone, leadNote: note, leadStatus: 'New Lead', at: Date.now() });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadNew: true, leadName: name, leadPhone: phone, leadNote: note, leadAddress: address, leadStatus: 'New Lead', at: Date.now() });
     return true;
   });
   if (!ok) return 'bad';
@@ -532,7 +535,7 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
   for (const a of pending.docs.filter((d) => d.get('leadId')).sort((x, y) => Number(x.get('at')) - Number(y.get('at')))) {
     let l = s.leads.find((x) => x.id === a.get('leadId'));
     if (!l && a.get('leadNew')) {
-      l = { id: String(a.get('leadId')), name: String(a.get('leadName') || 'Lead'), phone: String(a.get('leadPhone') || ''), source: 'Added by you', status: 'New Lead', at: new Date(Number(a.get('at')) || Date.now()).toISOString() };
+      l = { id: String(a.get('leadId')), name: String(a.get('leadName') || 'Lead'), phone: String(a.get('leadPhone') || ''), source: 'Added by you', status: 'New Lead', ...(String(a.get('leadAddress') || '') ? { address: String(a.get('leadAddress')) } : {}), at: new Date(Number(a.get('at')) || Date.now()).toISOString() };
       s.leads.unshift(l);
     }
     if (!l) continue;
@@ -540,6 +543,8 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
     if ((PORTAL_STAGES as readonly string[]).includes(st)) l.status = st as PortalLead['status'];
     const note = String(a.get('leadNote') || '');
     if (note) l.note = note;
+    const addr = String(a.get('leadAddress') || '');
+    if (addr) l.address = addr;
     const nxt = String(a.get('leadNextFollowUp') || '');
     if (nxt) l.nextFollowUp = nxt;
     const actNote = String(a.get('leadActivityNote') || '');

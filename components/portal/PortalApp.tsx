@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus } from '../../lib/portal-types';
@@ -13,6 +13,10 @@ import { stagesForType, deriveStageName, stageToStatus } from '../../lib/portal-
  */
 
 type Tab = 'home' | 'leads' | 'calendar' | 'payments' | 'docs' | 'apps';
+// Features that are live for clients today. Everything else shows a "Coming soon" lock.
+// To open another tab later, just add it here (e.g. add 'calendar').
+const OPEN_TABS: Tab[] = ['leads'];
+const isLocked = (t: Tab) => !OPEN_TABS.includes(t);
 
 const EMOJI: Record<string, string> = { Post: '🖼️', Reel: '🎬', Story: '📱', Ad: '📢', Shoot: '📸', Meeting: '🤝', Other: '📌' };
 const CONTENT = ['Post', 'Reel', 'Story', 'Ad'];
@@ -49,7 +53,7 @@ function badge(p: PortalPlan): { text: string; cls: string } {
 }
 
 export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[] }) {
-  const [tab, setTab] = useState<Tab>('home');
+  const [tab, setTab] = useState<Tab>('leads');
   const [plans, setPlans] = useState<PortalPlan[]>(data.plans);
   const [menu, setMenu] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
@@ -90,23 +94,24 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planId: id, action: 'approve' }) }).catch(() => 0);
   };
 
-  const onAddLead = async (name: string, phone: string, note: string) => {
+  const onAddLead = async (name: string, phone: string, note: string, address = '') => {
     const tempId = `plead-${Date.now()}`;
-    setLeads((ls) => [{ id: tempId, name: name || 'Lead', phone, source: 'Added by you', status: 'New Lead', note, at: new Date().toISOString() }, ...ls]);
+    setLeads((ls) => [{ id: tempId, name: name || 'Lead', phone, source: 'Added by you', status: 'New Lead', note, ...(address ? { address } : {}), at: new Date().toISOString() }, ...ls]);
     await fetch('/api/portal/act', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newLead: { name, phone, note } }),
+      body: JSON.stringify({ newLead: { name, phone, note, address } }),
     }).catch(() => 0);
   };
 
-  const onEditLead = async (id: string, fields: { name?: string; phone?: string; company?: string; note?: string }) => {
+  const onEditLead = async (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string }) => {
     setLeads((ls) => ls.map((l) => (l.id === id ? {
       ...l,
       ...(fields.name !== undefined ? { name: fields.name } : {}),
       ...(fields.phone !== undefined ? { phone: fields.phone } : {}),
       ...(fields.company !== undefined ? { company: fields.company } : {}),
       ...(fields.note !== undefined ? { note: fields.note } : {}),
+      ...(fields.address !== undefined ? { address: fields.address } : {}),
     } : l)));
     await fetch('/api/portal/act', {
       method: 'POST',
@@ -233,12 +238,12 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
             </div>
           </div>
           <nav className="mt-7 grid gap-1">
-            {tabs.map((x) => (
-              <button key={x.t} type="button" onClick={() => setTab(x.t)} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition ${tab === x.t ? 'bg-brandYellow text-brandDark' : 'text-brandBg/70 hover:bg-brandBg/10'}`}>
+            {tabs.map((x) => { const lk = isLocked(x.t); return (
+              <button key={x.t} type="button" onClick={() => setTab(x.t)} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition ${tab === x.t ? 'bg-brandYellow text-brandDark' : lk ? 'text-brandBg/35 hover:bg-brandBg/5' : 'text-brandBg/70 hover:bg-brandBg/10'}`}>
                 <x.Icon className="w-[18px] h-[18px]" strokeWidth={2.4} />{x.label}
-                {x.count ? <span className={`ml-auto inline-grid place-items-center min-w-5 h-5 px-1 rounded-full text-[11px] ${tab === x.t ? 'bg-brandDark text-brandYellow' : 'bg-brandYellow text-brandDark'}`}>{x.count}</span> : null}
+                {lk ? <Lock className="ml-auto w-3.5 h-3.5 opacity-70" strokeWidth={2.6} /> : x.count ? <span className={`ml-auto inline-grid place-items-center min-w-5 h-5 px-1 rounded-full text-[11px] ${tab === x.t ? 'bg-brandDark text-brandYellow' : 'bg-brandYellow text-brandDark'}`}>{x.count}</span> : null}
               </button>
-            ))}
+            ); })}
           </nav>
           <div className="mt-auto grid gap-3">
             {!alertsOn && (
@@ -291,8 +296,8 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </header>
 
       <main className="w-full px-4 sm:px-8 pt-5 sm:pt-7">
-        {tab === 'home' && (
-          <div className="grid gap-4">
+        {tab === 'home' && !isLocked('home') && (
+          <div className="grid grid-cols-1 gap-4">
             {/* Hero */}
             <div className="relative overflow-hidden rounded-[28px] bg-brandDark text-brandBg p-6 sm:p-8 shadow-xl">
               <div aria-hidden className="pointer-events-none absolute -top-16 -right-10 h-56 w-56 rounded-full bg-brandYellow/15 blur-[90px]" />
@@ -339,7 +344,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
               <div className="rounded-[24px] bg-white border-2 border-dashed border-brandDark/15 p-8 text-center">
                 <div className="mx-auto w-16 h-16 rounded-2xl bg-brandDark/5 grid place-items-center text-brandDark/40"><Target className="w-8 h-8" strokeWidth={2} /></div>
                 <p className="mt-4 text-lg font-black">Your dashboard is ready</p>
-                <p className="mt-1 font-medium text-brandDark/55 max-w-md mx-auto">As soon as leads come from your ads, website or walk-ins, they&apos;ll show here — ready to call. Aapka pehla lead jald aa raha hai!</p>
+                <p className="mt-1 font-medium text-brandDark/55 max-w-md mx-auto">As soon as leads come from your ads, website or walk-ins, they&apos;ll show here — ready to call. Your first lead is on its way!</p>
               </div>
             )}
 
@@ -453,10 +458,11 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         )}
 
         {tab === 'leads' && <LeadsTab leads={leads} stages={stageList} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} />}
-        {tab === 'calendar' && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
-        {tab === 'payments' && <PaymentsTab data={data} />}
-        {tab === 'docs' && <DocsTab data={data} />}
-        {tab === 'apps' && <IntegrationsTab data={data} webhookToken={webhookToken} />}
+        {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
+        {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
+        {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
+        {tab === 'apps' && !isLocked('apps') && <IntegrationsTab data={data} webhookToken={webhookToken} />}
+        {isLocked(tab) && <LockedScreen label={tabs.find((t) => t.t === tab)?.label || 'This feature'} onLeads={() => setTab('leads')} waUrl={whatsappUrl(`Hello, I'd like to activate more features for ${data.business}.`)} />}
 
         <p className="mt-8 text-center text-xs text-brandDark/40">
           Updated {syncedAt ? new Date(syncedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'soon'} · Questions?{' '}
@@ -470,17 +476,34 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
 
       {/* Phone tab bar */}
       <nav className="sm:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-brandDark/10 grid grid-cols-6" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
-        {tabs.map((x) => (
-          <button key={x.t} type="button" onClick={() => setTab(x.t)} className={`relative py-2.5 text-[11px] font-bold flex flex-col items-center gap-0.5 ${tab === x.t ? 'text-brandDark' : 'text-brandDark/45'}`}>
+        {tabs.map((x) => { const lk = isLocked(x.t); return (
+          <button key={x.t} type="button" onClick={() => setTab(x.t)} className={`relative py-2.5 text-[11px] font-bold flex flex-col items-center gap-0.5 ${tab === x.t ? 'text-brandDark' : lk ? 'text-brandDark/30' : 'text-brandDark/45'}`}>
             <x.Icon className="w-5 h-5" strokeWidth={2.4} />
             {x.label}
-            {x.count ? <span className="absolute top-1.5 right-[22%] min-w-5 h-5 px-1 grid place-items-center rounded-full bg-brandYellow text-brandDark text-[11px]">{x.count}</span> : null}
+            {lk ? <span className="absolute top-1 right-[24%] w-4 h-4 grid place-items-center rounded-full bg-brandDark/10"><Lock className="w-2.5 h-2.5 text-brandDark/50" strokeWidth={2.8} /></span> : x.count ? <span className="absolute top-1.5 right-[22%] min-w-5 h-5 px-1 grid place-items-center rounded-full bg-brandYellow text-brandDark text-[11px]">{x.count}</span> : null}
             {tab === x.t && <span className="absolute top-0 inset-x-6 h-1 rounded-b bg-brandYellow" />}
           </button>
-        ))}
+        ); })}
       </nav>
 
       {pwOpen && <PasswordDialog onClose={() => setPwOpen(false)} />}
+    </div>
+  );
+}
+
+function LockedScreen({ label, onLeads, waUrl }: { label: string; onLeads: () => void; waUrl: string }) {
+  return (
+    <div className="grid grid-cols-1 gap-4">
+      <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-8 sm:p-12 text-center shadow-card">
+        <div className="mx-auto w-16 h-16 rounded-2xl bg-brandDark text-brandYellow grid place-items-center"><Lock className="w-8 h-8" strokeWidth={2.2} /></div>
+        <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-brandYellow/20 text-brandDark px-3 py-1 text-xs font-black uppercase tracking-wide">Coming soon</span>
+        <h2 className="mt-3 text-2xl font-black text-brandDark">{label}</h2>
+        <p className="mt-2 font-medium text-brandDark/55 max-w-sm mx-auto">We&apos;re setting this up for you. It will unlock here soon — for now, everything you need to handle your leads is ready.</p>
+        <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-2.5">
+          <button type="button" onClick={onLeads} className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-brandYellow text-brandDark font-black px-6 py-3 shadow-glow"><Target className="w-4 h-4" strokeWidth={2.6} /> Go to my leads</button>
+          <a href={waUrl} target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-white border-2 border-brandDark/15 text-brandDark/75 font-bold px-6 py-3"><MessageCircle className="w-4 h-4" strokeWidth={2.4} /> Ask Techinfigo</a>
+        </div>
+      </div>
     </div>
   );
 }
@@ -541,13 +564,14 @@ const WA_TEMPLATES = [
   { label: 'Still interested?', text: 'Hello! Are you still interested? We would love to help you. Let us know. 🙂' },
 ];
 
-function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string }) {
+function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string }) {
   const stageName = (l: PortalLead): string => l.stage || deriveStageName(l.status, stages);
   const [adding, setAdding] = useState(false);
   const [fromCall, setFromCall] = useState(false);
   const [nm, setNm] = useState('');
   const [ph, setPh] = useState('');
   const [nt, setNt] = useState('');
+  const [addr, setAddr] = useState('');
   // When the phone app passes a call number, open the Add-Lead popup pre-filled.
   useEffect(() => {
     if (prefillPhone) { setAdding(true); setPh(prefillPhone); setFromCall(true); }
@@ -555,8 +579,8 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
   const closeAdd = () => { setAdding(false); setFromCall(false); };
   const submitAdd = () => {
     if (!nm.trim() && !ph.trim()) return;
-    onAddLead(nm.trim(), ph.trim(), nt.trim());
-    setNm(''); setPh(''); setNt(''); setAdding(false); setFromCall(false);
+    onAddLead(nm.trim(), ph.trim(), nt.trim(), addr.trim());
+    setNm(''); setPh(''); setNt(''); setAddr(''); setAdding(false); setFromCall(false);
   };
   // Edit an existing lead's details.
   const [editId, setEditId] = useState<string | null>(null);
@@ -564,9 +588,10 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
   const [ePh, setEPh] = useState('');
   const [eCo, setECo] = useState('');
   const [eNt, setENt] = useState('');
+  const [eAddr, setEAddr] = useState('');
   const [ePr, setEPr] = useState<'Hot' | 'Warm' | 'Cold' | ''>('');
   const openEdit = (l: PortalLead) => {
-    setEditId(l.id); setENm(l.name || ''); setEPh(l.phone || ''); setECo(l.company || ''); setENt(l.note || ''); setEPr(l.priority || '');
+    setEditId(l.id); setENm(l.name || ''); setEPh(l.phone || ''); setECo(l.company || ''); setENt(l.note || ''); setEAddr(l.address || ''); setEPr(l.priority || '');
   };
 
   // WhatsApp quick-reply templates.
@@ -598,7 +623,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
   ) : null;
   const submitEdit = () => {
     if (!editId) return;
-    onEdit(editId, { name: eNm.trim(), phone: ePh.trim(), company: eCo.trim(), note: eNt.trim() });
+    onEdit(editId, { name: eNm.trim(), phone: ePh.trim(), company: eCo.trim(), note: eNt.trim(), address: eAddr.trim() });
     setEditId(null);
   };
   const editModal = editId ? (
@@ -613,6 +638,8 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
             <input value={eNm} onChange={(e) => setENm(e.target.value)} placeholder="Name" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Phone number</span>
             <input value={ePh} onChange={(e) => setEPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Area / City / Address <span className="font-medium text-brandDark/35">(optional)</span></span>
+            <input value={eAddr} onChange={(e) => setEAddr(e.target.value)} placeholder="e.g. Sanjay Place, Agra" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Brand / Business <span className="font-medium text-brandDark/35">(optional)</span></span>
             <input value={eCo} onChange={(e) => setECo(e.target.value)} placeholder="Company or brand" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
@@ -696,6 +723,8 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
             <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Caller's name" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Phone number</span>
             <input value={ph} onChange={(e) => setPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Area / City / Address <span className="font-medium text-brandDark/35">(optional)</span></span>
+            <input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="e.g. Kamla Nagar, Agra" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
             <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="e.g. wants 2BHK, budget 50L" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
         </div>
@@ -732,7 +761,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
   });
   const ql = q.trim().toLowerCase();
   const base = sorted.filter((l) => {
-    const okQ = !ql || (l.name || '').toLowerCase().includes(ql) || (l.company || '').toLowerCase().includes(ql) || (l.phone || '').toLowerCase().includes(ql) || (l.source || '').toLowerCase().includes(ql) || (l.email || '').toLowerCase().includes(ql);
+    const okQ = !ql || (l.name || '').toLowerCase().includes(ql) || (l.company || '').toLowerCase().includes(ql) || (l.phone || '').toLowerCase().includes(ql) || (l.source || '').toLowerCase().includes(ql) || (l.email || '').toLowerCase().includes(ql) || (l.address || '').toLowerCase().includes(ql);
     const okSrc = sourceF.size === 0 || (l.source ? sourceF.has(l.source) : false);
     const okPri = priF.size === 0 || (l.priority ? priF.has(l.priority) : false);
     const day = (l.at || '').slice(0, 10);
@@ -796,8 +825,8 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
   const clearFilters = () => { setStageF(new Set()); setSourceF(new Set()); setPriF(new Set()); setFromD(''); setToD(''); };
   const exportCsv = () => {
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const head = ['Name', 'Brand', 'Phone', 'Email', 'Source', 'Stage', 'Next follow-up', 'Added', 'Latest note'];
-    const rows = shown.map((l) => [l.name, l.company || '', l.phone || '', l.email || '', l.source || '', stageName(l), l.nextFollowUp || '', l.at || '', (l.activity && l.activity[0]?.note) || l.note || ''].map(esc).join(','));
+    const head = ['Name', 'Brand', 'Phone', 'Email', 'Area / Address', 'Source', 'Stage', 'Next follow-up', 'Added', 'Latest note'];
+    const rows = shown.map((l) => [l.name, l.company || '', l.phone || '', l.email || '', l.address || '', l.source || '', stageName(l), l.nextFollowUp || '', l.at || '', (l.activity && l.activity[0]?.note) || l.note || ''].map(esc).join(','));
     const csv = [head.map(esc).join(','), ...rows].join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a'); a.href = url; a.download = `leads-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
@@ -816,7 +845,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
         if (!name && !phone) continue;
         onAddLead(name, phone, note); count++;
       }
-      alert(`${count} lead${count === 1 ? '' : 's'} add ho gaye.\n(CSV format: Name, Phone, Note)`);
+      alert(`${count} lead${count === 1 ? '' : 's'} added.\n(CSV format: Name, Phone, Note)`);
     };
     reader.readAsText(file);
   };
@@ -863,7 +892,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
 
   if (leads.length === 0) {
     return (
-      <div className="grid gap-4">
+      <div className="grid grid-cols-1 gap-4">
         <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-8 text-center">
           <div className="mx-auto w-16 h-16 rounded-2xl bg-brandDark/5 grid place-items-center text-brandDark/40"><Target className="w-8 h-8" strokeWidth={2} /></div>
           <p className="mt-3 text-lg font-black">No leads yet</p>
@@ -876,7 +905,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
   }
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       {/* Toolbar: search · date range · filters · view toggle · import · export · add — like the CRM */}
       <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importCsv(f); if (e.target) e.target.value = ''; }} />
       <div className="flex flex-wrap items-center gap-2">
@@ -981,6 +1010,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
                 <div className="min-w-0 flex-1">
                   <button type="button" onClick={() => openEdit(l)} className="font-black text-[15px] leading-tight truncate text-left max-w-full">{l.priority ? `${PRIORITIES.find((p) => p.key === l.priority)?.emoji} ` : ''}{l.name}</button>
                   <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.company ? `${l.company} · ` : ''}{l.source || 'Enquiry'}{l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
+                  {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/55 truncate max-w-full"><MapPin className="w-3 h-3 shrink-0 text-brandDark/40" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
                 </div>
                 <StageSelect l={l} size="sm" />
               </div>
@@ -1039,6 +1069,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
                       <button type="button" onClick={() => openEdit(l)} title="Edit lead" className="font-black text-sm text-brandDark text-left hover:underline decoration-dotted underline-offset-2">{l.priority ? `${PRIORITIES.find((p) => p.key === l.priority)?.emoji} ` : ''}{l.name}</button>
                       {l.company && <p className="text-xs font-semibold text-brandDark/60">{l.company}</p>}
                       {l.phone && <p className="text-[11px] font-semibold text-brandDark/40 tabular-nums">{l.phone}</p>}
+                      {l.address && <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/45 max-w-[220px]"><MapPin className="w-3 h-3 shrink-0 text-brandDark/35" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
                       <p className="text-[10px] font-semibold text-brandDark/30">{l.at ? new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</p>
                     </td>
                     {/* Status */}
@@ -1130,6 +1161,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
                         <div key={l.id} draggable onDragStart={(e) => e.dataTransfer.setData('leadId', l.id)} className="rounded-xl bg-white border-2 border-brandDark/10 p-3 cursor-grab active:cursor-grabbing shadow-sm">
                           <button type="button" onClick={() => openEdit(l)} className="font-black text-sm truncate text-left max-w-full underline decoration-dotted decoration-brandDark/20 underline-offset-2">{l.name}</button>
                           {l.phone && <p className="text-xs font-semibold text-brandDark/50 tabular-nums">{l.phone}</p>}
+                          {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/45 max-w-full"><MapPin className="w-3 h-3 shrink-0 text-brandDark/35" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
                           <p className="text-[11px] font-semibold text-brandDark/40 mt-0.5">{l.source || 'Enquiry'}</p>
                           {fs ? <p className={`mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${fuTone(fs).pill}`}><Clock className="w-3 h-3" strokeWidth={2.4} /> {fs === 'today' ? 'Today' : fs === 'overdue' ? 'Overdue' : fuLabel(l.nextFollowUp)}</p> : needsStep(l) ? <button type="button" onClick={() => openFu(l)} className="mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 ring-1 ring-amber-300"><Clock className="w-3 h-3" strokeWidth={2.4} /> Set step</button> : null}
                           <div className="mt-2 flex gap-1.5">
@@ -1174,7 +1206,7 @@ function CalendarTab({ plans, todayKey, onAct }: { plans: PortalPlan[]; todayKey
   const doneCount = monthPlans.filter((p) => p.status === 'Done').length;
 
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       {/* Header */}
       <div>
         <h2 className="text-2xl font-black">Content calendar</h2>
@@ -1311,7 +1343,7 @@ function PaymentsTab({ data }: { data: PortalSnapshot }) {
     `upi://pay?pa=${encodeURIComponent(data.upiId)}&pn=${encodeURIComponent('Techinfigo')}&am=${amount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Invoice ${number}`)}`;
   const MODE_EMOJI: Record<string, string> = { UPI: '📲', 'Bank Transfer': '🏦', Cash: '💵', Cheque: '🧾', 'Credit Card': '💳', Other: '•' };
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <h2 className="text-2xl font-black">Finances</h2>
       {/* Summary */}
       <div className="grid grid-cols-3 gap-3">
@@ -1368,7 +1400,7 @@ function PaymentsTab({ data }: { data: PortalSnapshot }) {
 
 function DocsTab({ data }: { data: PortalSnapshot }) {
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <h2 className="text-2xl font-black">Documents</h2>
       {data.docs.length === 0 && <p className="rounded-3xl bg-white border-2 border-brandDark/10 p-6 text-center font-semibold text-brandDark/60">No documents yet. Proposals, agreements and reports will show here.</p>}
       <div className="grid gap-3">
@@ -1403,7 +1435,7 @@ function IntegrationsTab({ data, webhookToken }: { data: PortalSnapshot; webhook
     { name: 'WhatsApp Business', desc: 'Auto-reply and chat with leads in one place.', badge: 'W' },
   ];
   return (
-    <div className="grid gap-4">
+    <div className="grid grid-cols-1 gap-4">
       <div>
         <h2 className="text-xl sm:text-2xl font-black">Capture leads &amp; connect accounts</h2>
         <p className="text-sm font-medium text-brandDark/55">Send every enquiry from your website and ads straight into your Leads — automatically.</p>

@@ -21,8 +21,9 @@ export async function POST(request: Request) {
     const name = typeof nl.name === 'string' ? nl.name.trim().slice(0, 120) : '';
     const phone = typeof nl.phone === 'string' ? nl.phone.trim().slice(0, 20) : '';
     const note = typeof nl.note === 'string' ? nl.note.trim().slice(0, 500) : '';
+    const address = typeof nl.address === 'string' ? nl.address.trim().slice(0, 160) : '';
     if (!name && !phone) return NextResponse.json({ ok: false, error: 'Enter a name or phone number.' }, { status: 400, headers: H });
-    const ar = await clientAddLead(session.clientId, name, phone, note).catch((e) => { console.error('[portal add lead]', e); return 'bad' as const; });
+    const ar = await clientAddLead(session.clientId, name, phone, note, address).catch((e) => { console.error('[portal add lead]', e); return 'bad' as const; });
     return ar === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
       phone: typeof e.phone === 'string' ? e.phone.trim().slice(0, 20) : undefined,
       company: typeof e.company === 'string' ? e.company.trim().slice(0, 120) : undefined,
       note: typeof e.note === 'string' ? e.note.trim().slice(0, 500) : undefined,
+      address: typeof e.address === 'string' ? e.address.trim().slice(0, 160) : undefined,
     };
     const er = await clientEditLead(session.clientId, raw.leadId.slice(0, 80), fields).catch((e2) => { console.error('[portal edit lead]', e2); return 'bad' as const; });
     return er === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });

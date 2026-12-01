@@ -26,6 +26,7 @@ export type PortalLead = {
   company?: string;
   phone?: string;
   email?: string;
+  address?: string;            // area / city / address — where the lead is from
   source?: string;
   status: PortalLeadStatus;     // agency CRM roll-up status
   stage?: string;               // the client's own pipeline stage (per business type)
