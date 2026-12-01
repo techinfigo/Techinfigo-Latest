@@ -125,6 +125,18 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, priority }) }).catch(() => 0);
   };
 
+  // Tiny haptic tick on every tap — a real buzz inside the Android app (which has
+  // vibrate permission), a quiet no-op on phones/browsers that don't support it.
+  useEffect(() => {
+    const onTap = (e: Event) => {
+      const t = (e.target as HTMLElement | null)?.closest('button, a[href], [role="button"], select');
+      if (!t) return;
+      try { if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(7); } catch { /* ignore */ }
+    };
+    document.addEventListener('pointerdown', onTap, { passive: true });
+    return () => document.removeEventListener('pointerdown', onTap);
+  }, []);
+
   const onLeadFollowUp = async (id: string, fu: { next: string; type: string; note: string }) => {
     setLeads((ls) => ls.map((l) => {
       if (l.id !== id) return l;
