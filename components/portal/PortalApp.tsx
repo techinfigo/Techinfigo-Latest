@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus } from '../../lib/portal-types';
@@ -225,7 +225,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   ];
 
   return (
-    <div className="min-h-[100svh] bg-brandBg text-brandDark">
+    <div className="portal-root min-h-[100svh] bg-brandBg text-brandDark">
       <div className="flex">
         {/* Desktop sidebar */}
         <aside className="hidden sm:flex sticky top-0 h-screen w-60 shrink-0 flex-col bg-brandDark text-brandBg p-5">
@@ -850,17 +850,69 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
     reader.readAsText(file);
   };
   // Compact stage dropdown used in the list + mobile cards.
+  // Custom (not native) stage dropdown: branded trigger + a rounded menu with a
+  // colour dot per stage and the current one highlighted. Fixed-positioned so it
+  // is never clipped inside the table/card, and flips up near the screen bottom.
   const StageSelect = ({ l, size }: { l: PortalLead; size?: 'sm' }) => {
     const cur = stageName(l);
     const b = stageBadge(stages, cur);
+    const [open, setOpen] = useState(false);
+    const btnRef = useRef<HTMLButtonElement>(null);
+    const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
+    const place = () => {
+      const r = btnRef.current?.getBoundingClientRect();
+      if (!r) return;
+      const w = Math.max(r.width, 196);
+      const left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
+      const estH = stages.length * 42 + 14;
+      let top = r.bottom + 6;
+      if (top + estH > window.innerHeight - 8) top = Math.max(8, r.top - 6 - estH);
+      setPos({ top, left, width: w });
+    };
+    useEffect(() => {
+      if (!open) return;
+      place();
+      const close = () => setOpen(false);
+      window.addEventListener('scroll', close, true);
+      window.addEventListener('resize', close);
+      return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open]);
     return (
-      <select
-        value={cur}
-        onChange={(e) => onStage(l.id, e.target.value)}
-        className={`appearance-none cursor-pointer rounded-full border-2 border-transparent font-bold ${b.cls} ${size === 'sm' ? 'text-[11px] px-2.5 py-1' : 'text-xs px-3 py-1.5'}`}
-      >
-        {stages.map((s) => <option key={s.name} value={s.name} className="bg-white text-brandDark">{s.name}</option>)}
-      </select>
+      <>
+        <button
+          ref={btnRef}
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          className={`inline-flex items-center gap-1 cursor-pointer rounded-full border-2 border-transparent font-bold ${b.cls} ${size === 'sm' ? 'text-[11px] px-2.5 py-1' : 'text-xs px-3 py-1.5'}`}
+        >
+          <span className="truncate max-w-[130px]">{cur}</span>
+          <ChevronDown className={`w-3.5 h-3.5 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.6} />
+        </button>
+        {open && pos && (
+          <>
+            <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+            <div className="fixed z-50 rounded-2xl bg-white border-2 border-brandDark/10 shadow-3xl p-1.5 grid gap-0.5" style={{ top: pos.top, left: pos.left, width: pos.width }}>
+              {stages.map((s) => {
+                const sb = stageBadge(stages, s.name);
+                const active = s.name === cur;
+                return (
+                  <button
+                    key={s.name}
+                    type="button"
+                    onClick={() => { onStage(l.id, s.name); setOpen(false); }}
+                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-bold text-left transition ${active ? 'bg-brandDark text-white' : 'text-brandDark/75 hover:bg-brandDark/[0.06]'}`}
+                  >
+                    <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${sb.dot}`} />
+                    <span className="flex-1 truncate">{s.name}</span>
+                    {active && <Check className="w-4 h-4 shrink-0" strokeWidth={2.8} />}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </>
     );
   };
 

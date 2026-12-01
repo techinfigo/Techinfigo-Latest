@@ -718,3 +718,35 @@
 /* Service cards are solid white: give the picture panels a slightly stronger
    edge so they still stand out from the card. */
 .svc-scene-white .border-brandDark\/5 { border-color: rgba(0, 29, 33, 0.12); }
+
+/* ---------- Client portal: make taps feel responsive on phones ----------
+   Scoped to .portal-root and only on touch devices, so the desktop site and
+   hover behaviour stay exactly as they were. Buttons/links visibly press in
+   (shrink + slightly darken), the browser's grey tap-flash is removed, and
+   the ~300ms tap delay is dropped so taps react instantly. */
+@media (hover: none) and (pointer: coarse) {
+  .portal-root button,
+  .portal-root a[href],
+  .portal-root [role="button"],
+  .portal-root select,
+  .portal-root label {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  .portal-root button,
+  .portal-root a[href],
+  .portal-root [role="button"] {
+    transition: transform 0.12s ease, filter 0.12s ease;
+  }
+  .portal-root button:active,
+  .portal-root a[href]:active,
+  .portal-root [role="button"]:active {
+    transform: scale(0.95);
+    filter: brightness(0.93);
+  }
+}
+@media (hover: none) and (pointer: coarse) and (prefers-reduced-motion: reduce) {
+  .portal-root button:active,
+  .portal-root a[href]:active,
+  .portal-root [role="button"]:active { transform: none; }
+}
