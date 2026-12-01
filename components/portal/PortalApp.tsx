@@ -1339,12 +1339,17 @@ function LeadsTab({ leads, stages, businessType, onStage, onAddLead, onFollowUp,
 function CalendarTab({ plans, todayKey, onAct }: { plans: PortalPlan[]; todayKey: string; onAct: (id: string, patch: Partial<PortalPlan>) => void }) {
   const [month, setMonth] = useState(() => todayKey.slice(0, 7));
   const [filter, setFilter] = useState<'all' | 'approve'>(() => (plans.some(needsApproval) ? 'approve' : 'all'));
+  const [view, setView] = useState<'grid' | 'list'>('grid');
+  const [openDay, setOpenDay] = useState<string | null>(null);
   const [y, m] = month.split('-').map(Number);
   const label = new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   const shift = (n: number) => {
     const d = new Date(y, m - 1 + n, 1);
     setMonth(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`);
+    setOpenDay(null);
   };
+  // Colour each content piece by its status, for the grid + legend.
+  const statusColor = (p: PortalPlan) => (p.status === 'Done' ? 'bg-emerald-500' : needsApproval(p) ? 'bg-amber-500' : p.status === 'Approved' ? 'bg-sky-500' : 'bg-brandDark/35');
   const list = useMemo(
     () =>
       (filter === 'approve' ? plans.filter(needsApproval) : plans.filter((p) => p.date.startsWith(month))).sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99'))),
@@ -1388,16 +1393,22 @@ function CalendarTab({ plans, todayKey, onAct }: { plans: PortalPlan[]; todayKey
         </div>
         {carriedIn > 0 && <p className="mt-3 inline-flex items-start gap-1.5 text-xs font-semibold text-brandBg/75"><Plus className="w-3.5 h-3.5 mt-0.5 shrink-0 text-brandYellow" strokeWidth={2.6} /> {carriedIn} piece{carriedIn > 1 ? 's' : ''} carried over from last month, added to this month&apos;s count.</p>}
         {leftCount > 0 && <p className="mt-1.5 inline-flex items-start gap-1.5 text-xs font-semibold text-amber-200"><Clock className="w-3.5 h-3.5 mt-0.5 shrink-0" strokeWidth={2.6} /> {leftCount} not posted yet — {leftCount > 1 ? 'these carry' : 'this carries'} into next month, so you never lose content you&apos;ve paid for.</p>}
-        {waitingCount > 0 && <button type="button" onClick={() => setFilter('approve')} className="mt-3 w-full rounded-xl bg-brandYellow text-brandDark text-sm font-black py-2.5 inline-flex items-center justify-center gap-1.5"><Clock className="w-4 h-4" strokeWidth={2.6} /> {waitingCount} waiting for your approval</button>}
+        {waitingCount > 0 && <button type="button" onClick={() => { setView('list'); setFilter('approve'); }} className="mt-3 w-full rounded-xl bg-brandYellow text-brandDark text-sm font-black py-2.5 inline-flex items-center justify-center gap-1.5"><Clock className="w-4 h-4" strokeWidth={2.6} /> {waitingCount} waiting for your approval</button>}
       </div>
 
-      {/* Controls: filter toggle + month nav */}
-      <div className="flex items-center gap-2">
+      {/* Controls: Calendar / List view toggle · (list filter) · month nav */}
+      <div className="flex items-center gap-2 flex-wrap">
         <div className="flex bg-white border-2 border-brandDark/10 rounded-2xl p-1">
-          <button type="button" onClick={() => setFilter('approve')} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold transition ${filter === 'approve' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Need OK{waitingCount > 0 ? ` ${waitingCount}` : ''}</button>
-          <button type="button" onClick={() => setFilter('all')} className={`rounded-xl px-3.5 py-1.5 text-sm font-bold transition ${filter === 'all' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>All</button>
+          <button type="button" onClick={() => setView('grid')} className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-bold transition ${view === 'grid' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}><Calendar className="w-3.5 h-3.5" strokeWidth={2.4} /> Calendar</button>
+          <button type="button" onClick={() => setView('list')} className={`rounded-xl px-3.5 py-1.5 text-sm font-bold transition ${view === 'list' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>List</button>
         </div>
-        {filter === 'all' && (
+        {view === 'list' && (
+          <div className="flex bg-white border-2 border-brandDark/10 rounded-2xl p-1">
+            <button type="button" onClick={() => setFilter('all')} className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${filter === 'all' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>All</button>
+            <button type="button" onClick={() => setFilter('approve')} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold transition ${filter === 'approve' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Need OK{waitingCount > 0 ? ` ${waitingCount}` : ''}</button>
+          </div>
+        )}
+        {(view === 'grid' || filter === 'all') && (
           <div className="ml-auto flex items-center gap-1">
             <button type="button" onClick={() => shift(-1)} className="w-9 h-9 rounded-xl bg-white border-2 border-brandDark/10 font-black" aria-label="Previous month">‹</button>
             <span className="font-black text-sm text-brandDark text-center min-w-[112px]">{label}</span>
@@ -1405,15 +1416,88 @@ function CalendarTab({ plans, todayKey, onAct }: { plans: PortalPlan[]; todayKey
           </div>
         )}
       </div>
-      {list.length === 0 && (
-        <p className="rounded-3xl bg-white border-2 border-brandDark/10 p-6 text-center font-semibold text-brandDark/60">
-          {filter === 'approve' ? '🎉 Nothing waiting. All caught up!' : 'Nothing planned this month yet.'}
-        </p>
+
+      {view === 'grid' ? (
+        <MonthGrid month={month} monthPlans={monthPlans} todayKey={todayKey} statusColor={statusColor} onOpenDay={setOpenDay} />
+      ) : (
+        <>
+          {list.length === 0 && (
+            <p className="rounded-3xl bg-white border-2 border-brandDark/10 p-6 text-center font-semibold text-brandDark/60">
+              {filter === 'approve' ? '🎉 Nothing waiting. All caught up!' : 'Nothing planned this month yet.'}
+            </p>
+          )}
+          <div className="grid gap-3">
+            {list.map((p) => (
+              <PlanCard key={p.id} p={p} todayKey={todayKey} onAct={onAct} />
+            ))}
+          </div>
+        </>
       )}
-      <div className="grid gap-3">
-        {list.map((p) => (
-          <PlanCard key={p.id} p={p} todayKey={todayKey} onAct={onAct} />
-        ))}
+
+      {/* Day detail popup */}
+      {openDay && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setOpenDay(null)}>
+          <div className="w-full sm:max-w-md bg-brandBg rounded-t-3xl sm:rounded-3xl p-4 shadow-2xl max-h-[82vh] overflow-y-auto" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+            <div className="flex items-center justify-between mb-3">
+              <h3 className="text-base font-black text-brandDark">{new Date(openDay).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
+              <button type="button" onClick={() => setOpenDay(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+            </div>
+            <div className="grid gap-3">
+              {monthPlans.filter((p) => p.date === openDay).map((p) => <PlanCard key={p.id} p={p} todayKey={todayKey} onAct={onAct} />)}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// A real month grid: every date of the month, with its content shown as
+// colour-coded chips (desktop) or dots (mobile). Tapping a day opens its posts.
+function MonthGrid({ month, monthPlans, todayKey, statusColor, onOpenDay }: { month: string; monthPlans: PortalPlan[]; todayKey: string; statusColor: (p: PortalPlan) => string; onOpenDay: (dateKey: string) => void }) {
+  const [yy, mm] = month.split('-').map(Number);
+  const firstDow = new Date(yy, mm - 1, 1).getDay();
+  const daysInMonth = new Date(yy, mm, 0).getDate();
+  const byDay: Record<number, PortalPlan[]> = {};
+  for (const p of monthPlans) { const dd = Number(p.date.slice(8, 10)); (byDay[dd] ||= []).push(p); }
+  const cells: (number | null)[] = [...Array(firstDow).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
+  const dows = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+  return (
+    <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-2.5 sm:p-4 shadow-card">
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1">
+        {dows.map((d, i) => <div key={i} className="text-center text-[10px] sm:text-xs font-black uppercase tracking-wide text-brandDark/35 py-1">{d}</div>)}
+      </div>
+      <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
+        {cells.map((d, i) => {
+          if (d === null) return <div key={i} />;
+          const key = `${month}-${pad(d)}`;
+          const items = byDay[d] || [];
+          const isToday = key === todayKey;
+          return (
+            <button key={i} type="button" disabled={!items.length} onClick={() => items.length && onOpenDay(key)} className={`min-h-[50px] sm:min-h-[88px] rounded-lg sm:rounded-xl border p-1 sm:p-1.5 flex flex-col text-left transition ${isToday ? 'border-brandYellow bg-brandYellow/10' : 'border-brandDark/[0.08] bg-white'} ${items.length ? 'hover:border-brandDark/25 cursor-pointer' : 'opacity-50'}`}>
+              <span className={`text-[10px] sm:text-xs font-bold ${isToday ? 'text-brandDark' : 'text-brandDark/45'}`}>{d}</span>
+              {items.length > 0 && (
+                <div className="mt-auto">
+                  <div className="hidden sm:grid gap-0.5">
+                    {items.slice(0, 3).map((p) => <span key={p.id} className={`truncate rounded px-1 py-0.5 text-[9px] font-bold text-white ${statusColor(p)}`}>{p.title}</span>)}
+                    {items.length > 3 && <span className="text-[9px] font-bold text-brandDark/40 px-1">+{items.length - 3} more</span>}
+                  </div>
+                  <div className="flex sm:hidden flex-wrap gap-0.5">
+                    {items.slice(0, 4).map((p) => <span key={p.id} className={`h-1.5 w-1.5 rounded-full ${statusColor(p)}`} />)}
+                    {items.length > 4 && <span className="text-[8px] font-bold text-brandDark/40">+{items.length - 4}</span>}
+                  </div>
+                </div>
+              )}
+            </button>
+          );
+        })}
+      </div>
+      {/* Legend */}
+      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] sm:text-[11px] font-bold text-brandDark/55">
+        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Published</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-sky-500" /> Scheduled</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" /> Need OK</span>
+        <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-brandDark/35" /> Planned</span>
       </div>
     </div>
   );
