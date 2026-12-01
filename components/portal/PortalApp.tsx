@@ -723,7 +723,7 @@ function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, 
   };
   const waSheet = waFor ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setWaFor(null)}>
-      <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
+      <div className="w-full sm:max-w-md max-h-[90svh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-lg font-black text-brandDark truncate">WhatsApp {waFor.name}</h3>
           <button type="button" onClick={() => setWaFor(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold shrink-0">✕</button>
@@ -747,7 +747,7 @@ function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, 
   };
   const editModal = editId ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setEditId(null)}>
-      <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
+      <div className="w-full sm:max-w-md max-h-[90svh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-lg font-black text-brandDark">Edit lead</h3>
           <button type="button" onClick={() => setEditId(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
@@ -835,7 +835,7 @@ function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, 
 
   const addModal = adding ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={closeAdd}>
-      <div className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
+      <div className="w-full sm:max-w-md max-h-[90svh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
         <div className="flex items-center justify-between mb-3">
           <h3 className="text-lg font-black text-brandDark">{fromCall ? '📞 New lead from call' : 'Add new lead'}</h3>
           <button type="button" onClick={closeAdd} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
