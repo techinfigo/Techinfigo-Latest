@@ -33,6 +33,8 @@ export function demoSnapshot(): PortalSnapshot {
       { id: 'd9', name: 'Deepak Yadav', phone: '9333445566', address: 'Khandari, Agra', source: 'WhatsApp', status: 'New Lead', stage: 'Enquiry', note: 'New enquiry today', at: iso(0, 11, 15) },
     ],
     plans: [
+      { id: 'p0', date: dayKey(-7), kind: 'Reel', title: 'November festive offer reel', platforms: ['Instagram', 'Facebook'], status: 'Approved' },
+      { id: 'p6', date: dayKey(0), kind: 'Post', title: 'December launch post', platforms: ['Instagram'], status: 'Done' },
       { id: 'p1', date: dayKey(-2), kind: 'Reel', title: 'Diwali smile-makeover offer', platforms: ['Instagram', 'Facebook'], status: 'Done' },
       { id: 'p2', date: dayKey(0), kind: 'Post', title: 'Patient testimonial — Imran', platforms: ['Instagram'], status: 'Making', previewUrl: 'https://www.canva.com/' },
       { id: 'p3', date: dayKey(1), kind: 'Story', title: 'Before / after — teeth whitening', platforms: ['Instagram'], status: 'Approved' },
