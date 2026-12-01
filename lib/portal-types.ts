@@ -35,6 +35,7 @@ export type PortalLead = {
   nextFollowUp?: string;        // ISO datetime of the next planned call/visit
   activity?: PortalFollowUp[];  // recent logged activity, newest first
   priority?: 'Hot' | 'Warm' | 'Cold';  // how likely to convert — set by the client
+  owner?: string;                       // team member assigned to this lead
   details?: Record<string, string>;    // business-specific fields (per lead template)
 };
 

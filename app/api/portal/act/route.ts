@@ -62,6 +62,7 @@ export async function POST(request: Request) {
       company: typeof e.company === 'string' ? e.company.trim().slice(0, 120) : undefined,
       note: typeof e.note === 'string' ? e.note.trim().slice(0, 500) : undefined,
       address: typeof e.address === 'string' ? e.address.trim().slice(0, 160) : undefined,
+      owner: typeof e.owner === 'string' ? e.owner.trim().slice(0, 80) : undefined,
       details: e.details !== undefined ? parseDetails(e.details) : undefined,
     };
     const er = await clientEditLead(session.clientId, raw.leadId.slice(0, 80), fields).catch((e2) => { console.error('[portal edit lead]', e2); return 'bad' as const; });

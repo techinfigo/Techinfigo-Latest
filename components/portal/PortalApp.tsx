@@ -63,7 +63,7 @@ function badge(p: PortalPlan): { text: string; cls: string } {
   return { text: '🗓️ Planned', cls: 'bg-brandDark/5 text-brandDark/70' };
 }
 
-export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[] }) {
+export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [] }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[] }) {
   const [tab, setTab] = useState<Tab>('leads');
   const [plans, setPlans] = useState<PortalPlan[]>(data.plans);
   const [menu, setMenu] = useState(false);
@@ -116,7 +116,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     }).catch(() => 0);
   };
 
-  const onEditLead = async (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; details?: Record<string, string> }) => {
+  const onEditLead = async (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => {
     const clean = fields.details ? cleanDetails(fields.details) : undefined;
     setLeads((ls) => ls.map((l) => (l.id === id ? {
       ...l,
@@ -125,6 +125,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       ...(fields.company !== undefined ? { company: fields.company } : {}),
       ...(fields.note !== undefined ? { note: fields.note } : {}),
       ...(fields.address !== undefined ? { address: fields.address } : {}),
+      ...(fields.owner !== undefined ? { owner: fields.owner || undefined } : {}),
       ...(clean ? { details: clean, ...(clean.email ? { email: clean.email } : {}), ...(clean.source ? { source: clean.source } : {}) } : {}),
     } : l)));
     await fetch('/api/portal/act', {
@@ -483,7 +484,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </div>
         )}
 
-        {tab === 'leads' && <LeadsTab leads={leads} stages={stageList} businessType={businessType} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} />}
+        {tab === 'leads' && <LeadsTab leads={leads} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} />}
         {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
@@ -652,7 +653,7 @@ const WA_TEMPLATES = [
   { label: 'Still interested?', text: 'Hello! Are you still interested? We would love to help you. Let us know. 🙂' },
 ];
 
-function LeadsTab({ leads, stages, businessType, onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; businessType?: string; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string }) {
+function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; businessType?: string; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string }) {
   const stageName = (l: PortalLead): string => l.stage || deriveStageName(l.status, stages);
   const tmpl = leadTemplate(businessType);
   const [adding, setAdding] = useState(false);
@@ -679,10 +680,11 @@ function LeadsTab({ leads, stages, businessType, onStage, onAddLead, onFollowUp,
   const [eCo, setECo] = useState('');
   const [eNt, setENt] = useState('');
   const [eAddr, setEAddr] = useState('');
+  const [eOwner, setEOwner] = useState('');
   const [ePr, setEPr] = useState<'Hot' | 'Warm' | 'Cold' | ''>('');
   const [eDetails, setEDetails] = useState<Record<string, string>>({});
   const openEdit = (l: PortalLead) => {
-    setEditId(l.id); setENm(l.name || ''); setEPh(l.phone || ''); setECo(l.company || ''); setENt(l.note || ''); setEAddr(l.address || ''); setEPr(l.priority || '');
+    setEditId(l.id); setENm(l.name || ''); setEPh(l.phone || ''); setECo(l.company || ''); setENt(l.note || ''); setEAddr(l.address || ''); setEOwner(l.owner || ''); setEPr(l.priority || '');
     setEDetails({ ...(l.details || {}), ...(l.email && !l.details?.email ? { email: l.email } : {}), ...(l.source && !l.details?.source && tmpl.some((f) => f.key === 'source') ? { source: l.source } : {}) });
   };
 
@@ -715,7 +717,7 @@ function LeadsTab({ leads, stages, businessType, onStage, onAddLead, onFollowUp,
   ) : null;
   const submitEdit = () => {
     if (!editId) return;
-    onEdit(editId, { name: eNm.trim(), phone: ePh.trim(), company: eCo.trim(), note: eNt.trim(), address: eAddr.trim(), details: eDetails });
+    onEdit(editId, { name: eNm.trim(), phone: ePh.trim(), company: eCo.trim(), note: eNt.trim(), address: eAddr.trim(), owner: eOwner.trim(), details: eDetails });
     setEditId(null);
   };
   const editModal = editId ? (
@@ -734,6 +736,12 @@ function LeadsTab({ leads, stages, businessType, onStage, onAddLead, onFollowUp,
             <input value={eAddr} onChange={(e) => setEAddr(e.target.value)} placeholder="e.g. Sanjay Place, Agra" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Brand / Business <span className="font-medium text-brandDark/35">(optional)</span></span>
             <input value={eCo} onChange={(e) => setECo(e.target.value)} placeholder="Company or brand" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+          <div className="grid gap-1">
+            <span className="text-xs font-bold text-brandDark/50">Owner / Assigned to <span className="font-medium text-brandDark/35">(optional)</span></span>
+            {team.length > 0
+              ? <FieldPicker value={eOwner} placeholder="Unassigned" options={team} onChange={setEOwner} />
+              : <input value={eOwner} onChange={(e) => setEOwner(e.target.value)} placeholder="Who is handling this lead?" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" />}
+          </div>
           <DetailsSection fields={tmpl} values={eDetails} setValues={setEDetails} startOpen={Object.values(eDetails).some((v) => (v || '').trim())} />
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
             <input value={eNt} onChange={(e) => setENt(e.target.value)} placeholder="Any note" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
@@ -919,8 +927,8 @@ function LeadsTab({ leads, stages, businessType, onStage, onAddLead, onFollowUp,
   const clearFilters = () => { setStageF(new Set()); setSourceF(new Set()); setPriF(new Set()); setFromD(''); setToD(''); };
   const exportCsv = () => {
     const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const head = ['Name', 'Brand', 'Phone', 'Email', 'Area / Address', 'Source', 'Stage', 'Next follow-up', 'Added', 'Latest note'];
-    const rows = shown.map((l) => [l.name, l.company || '', l.phone || '', l.email || '', l.address || '', l.source || '', stageName(l), l.nextFollowUp || '', l.at || '', (l.activity && l.activity[0]?.note) || l.note || ''].map(esc).join(','));
+    const head = ['Name', 'Brand', 'Phone', 'Email', 'Area / Address', 'Source', 'Owner', 'Stage', 'Next follow-up', 'Added', 'Latest note'];
+    const rows = shown.map((l) => [l.name, l.company || '', l.phone || '', l.email || '', l.address || '', l.source || '', l.owner || '', stageName(l), l.nextFollowUp || '', l.at || '', (l.activity && l.activity[0]?.note) || l.note || ''].map(esc).join(','));
     const csv = [head.map(esc).join(','), ...rows].join('\n');
     const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
     const a = document.createElement('a'); a.href = url; a.download = `leads-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
@@ -1158,6 +1166,7 @@ function LeadsTab({ leads, stages, businessType, onStage, onAddLead, onFollowUp,
                   <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.company ? `${l.company} · ` : ''}{l.source || 'Enquiry'}{l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
                   {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/55 truncate max-w-full"><MapPin className="w-3 h-3 shrink-0 text-brandDark/40" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
                   {leadDetailSummary(l.details, businessType) && <p className="mt-0.5 text-[11px] font-bold text-brandDark/70 truncate">{leadDetailSummary(l.details, businessType)}</p>}
+                  {l.owner && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/55"><span className="grid place-items-center w-4 h-4 rounded-full bg-brandDark/10 text-[8px] font-black text-brandDark/60">{l.owner.charAt(0).toUpperCase()}</span> {l.owner}</p>}
                 </div>
                 <StageSelect l={l} size="sm" />
               </div>
@@ -1186,8 +1195,8 @@ function LeadsTab({ leads, stages, businessType, onStage, onAddLead, onFollowUp,
       </ul>
 
       {/* Desktop: CRM-style table */}
-      <div className="hidden md:block overflow-hidden rounded-2xl border-2 border-brandDark/10 bg-white shadow-card">
-        <table className="min-w-full">
+      <div className="hidden md:block overflow-x-auto rounded-2xl border-2 border-brandDark/10 bg-white shadow-card">
+        <table className="w-full min-w-[920px]">
           <thead className="bg-brandDark/[0.03] border-b-2 border-brandDark/10">
             <tr className="text-left text-[11px] font-black uppercase tracking-wider text-brandDark/45">
               <th className="px-4 py-3">Name &amp; Brand</th>
@@ -1195,6 +1204,7 @@ function LeadsTab({ leads, stages, businessType, onStage, onAddLead, onFollowUp,
               <th className="px-4 py-3">Latest activity</th>
               <th className="px-4 py-3">Next follow-up</th>
               <th className="px-4 py-3">Source</th>
+              <th className="px-4 py-3">Owner</th>
               <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
@@ -1251,6 +1261,12 @@ function LeadsTab({ leads, stages, businessType, onStage, onAddLead, onFollowUp,
                     </td>
                     {/* Source */}
                     <td className="px-4 py-3 text-sm font-semibold text-brandDark/70 whitespace-nowrap">{l.source || 'Enquiry'}</td>
+                    {/* Owner */}
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      {l.owner
+                        ? <span className="inline-flex items-center gap-1.5 text-sm font-bold text-brandDark/75"><span className="grid place-items-center w-6 h-6 rounded-full bg-brandDark/10 text-[10px] font-black text-brandDark/60">{l.owner.charAt(0).toUpperCase()}</span><span className="truncate max-w-[110px]">{l.owner}</span></span>
+                        : <span className="text-brandDark/25 text-sm">—</span>}
+                    </td>
                     {/* Actions */}
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1.5">
@@ -1263,7 +1279,7 @@ function LeadsTab({ leads, stages, businessType, onStage, onAddLead, onFollowUp,
                   </tr>
                   {fuFor === l.id && (
                     <tr className={rowBg}>
-                      <td colSpan={6} className="px-4 pb-3 pt-0">{fuEditor(l.id)}</td>
+                      <td colSpan={7} className="px-4 pb-3 pt-0">{fuEditor(l.id)}</td>
                     </tr>
                   )}
                 </React.Fragment>

@@ -24,10 +24,10 @@ export const viewport = { themeColor: '#001d21' };
 export default async function Page({ searchParams }: { searchParams: Promise<{ demo?: string }> }) {
   // /portal?demo=1 — preview the portal fully populated, no login, fake data only.
   if ((await searchParams).demo === '1') {
-    return <PortalApp data={demoSnapshot()} syncedAt={Date.now()} webhookToken="demo-token-example" businessType={DEMO_BUSINESS_TYPE} stages={stagesForType(DEMO_BUSINESS_TYPE)} />;
+    return <PortalApp data={demoSnapshot()} syncedAt={Date.now()} webhookToken="demo-token-example" businessType={DEMO_BUSINESS_TYPE} stages={stagesForType(DEMO_BUSINESS_TYPE)} team={['Dr. Anjali', 'Riya (front desk)', 'Sahil (sales)']} />;
   }
   const token = (await cookies()).get(PORTAL_COOKIE)?.value;
   const session = isCrmConfigured() ? await readPortal(token) : null;
   if (!session) return <PortalLogin />;
-  return <PortalApp data={session.snapshot} syncedAt={session.syncedAt} webhookToken={session.webhookToken} businessType={session.businessType} stages={session.stages} />;
+  return <PortalApp data={session.snapshot} syncedAt={session.syncedAt} webhookToken={session.webhookToken} businessType={session.businessType} stages={session.stages} team={session.team} />;
 }

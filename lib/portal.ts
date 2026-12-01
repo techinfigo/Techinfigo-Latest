@@ -114,6 +114,7 @@ export function cleanSnapshot(raw: unknown): PortalSnapshot {
         ...(str(l.email, 120) ? { email: str(l.email, 120) } : {}),
         ...(str(l.address, 160) ? { address: str(l.address, 160) } : {}),
         ...(Object.keys(detailsMap(l.details)).length ? { details: detailsMap(l.details) } : {}),
+        ...(str(l.owner, 80) ? { owner: str(l.owner, 80) } : {}),
         ...(str(l.source, 40) ? { source: str(l.source, 40) } : {}),
         status: normalizeStage(l.status),
         ...(str(l.note, 500) ? { note: str(l.note, 500) } : {}),
@@ -162,7 +163,7 @@ export const portalCookie = {
   maxAge: SESSION_DAYS * 86400,
 };
 
-export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[] };
+export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[] };
 
 /** The signed-in client's portal, or null (bad/expired cookie, access switched off, password changed). */
 export async function readPortal(token: string | undefined): Promise<PortalSession | null> {
@@ -186,7 +187,11 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     const leadStages = (snap.get('leadStages') || {}) as Record<string, string>;
     const leadPriority = (snap.get('leadPriority') || {}) as Record<string, string>;
     const leadDetails = (snap.get('leadDetails') || {}) as Record<string, unknown>;
+    const leadOwner = (snap.get('leadOwner') || {}) as Record<string, string>;
+    // The client's team member names — used as the "Owner / Assigned to" options.
+    const members = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string }>) : [];
     const snapshot = cleanSnapshot(snap.get('snapshot'));
+    const team = members.map((mem) => String(mem?.name || '').trim()).filter(Boolean).slice(0, 20);
     const valid = new Set(stages.map((s) => s.name));
     for (const l of snapshot.leads) {
       const saved = leadStages[l.id];
@@ -195,8 +200,10 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
       if (pr === 'Hot' || pr === 'Warm' || pr === 'Cold') l.priority = pr;
       const d = detailsMap(leadDetails[l.id]);
       if (Object.keys(d).length) l.details = { ...(l.details || {}), ...d };
+      const ow = str(leadOwner[l.id], 80);
+      if (ow) l.owner = ow;
     }
-    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages };
+    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team };
   } catch {
     return null;
   }
@@ -402,7 +409,7 @@ export async function clientSetPriority(clientId: string, leadId: string, priori
 }
 
 /** Client edits a lead's details (name / phone / brand / note). Syncs to the CRM. */
-export async function clientEditLead(clientId: string, leadId: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; details?: Record<string, string> }): Promise<'ok' | 'bad'> {
+export async function clientEditLead(clientId: string, leadId: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const hasDetails = fields.details !== undefined;
   const d = hasDetails ? detailsMap(fields.details as Record<string, string>) : {};
@@ -417,10 +424,12 @@ export async function clientEditLead(clientId: string, leadId: string, fields: {
     if (typeof fields.company === 'string') l.company = fields.company;
     if (typeof fields.note === 'string') l.note = fields.note;
     if (typeof fields.address === 'string') l.address = fields.address;
+    if (typeof fields.owner === 'string') l.owner = fields.owner;
     if (hasDetails) { l.details = d; if (d.email) l.email = d.email; if (d.source) l.source = d.source; }
     const owner = String(snap.get('uid') || '');
     const upd: Record<string, unknown> = { snapshot: s };
     if (hasDetails) upd[`leadDetails.${leadId}`] = d;
+    if (typeof fields.owner === 'string') upd[`leadOwner.${leadId}`] = fields.owner.slice(0, 80);
     tx.update(ref, upd);
     const act: Record<string, unknown> = { uid: owner, clientId, leadId, leadEdit: true, at: Date.now() };
     if (typeof fields.name === 'string') act.leadName = fields.name;
@@ -428,6 +437,7 @@ export async function clientEditLead(clientId: string, leadId: string, fields: {
     if (typeof fields.company === 'string') act.leadCompany = fields.company;
     if (typeof fields.note === 'string') act.leadNote = fields.note;
     if (typeof fields.address === 'string') act.leadAddress = fields.address;
+    if (typeof fields.owner === 'string') act.leadOwner = fields.owner.slice(0, 80);
     if (hasDetails) act.leadDetails = d;
     tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), act);
     return true;
