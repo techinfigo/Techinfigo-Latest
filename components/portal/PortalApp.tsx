@@ -75,6 +75,10 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     } catch { /* ignore */ }
   }, []);
   const toggleTheme = () => setTheme((t) => { const n = t === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('portal-theme', n); } catch { /* ignore */ } return n; });
+  // Collapse the desktop sidebar to an icon-only rail (remembered per device).
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => { try { if (localStorage.getItem('portal-nav') === 'mini') setCollapsed(true); } catch { /* ignore */ } }, []);
+  const toggleCollapsed = () => setCollapsed((c) => { const n = !c; try { localStorage.setItem('portal-nav', n ? 'mini' : 'full'); } catch { /* ignore */ } return n; });
   const [plans, setPlans] = useState<PortalPlan[]>(data.plans);
   const [menu, setMenu] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);
@@ -265,39 +269,48 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     <div className={`portal-root min-h-[100svh] bg-brandBg text-brandDark${theme === 'dark' ? ' portal-dark' : ''}`} style={theme === 'dark' ? ({ '--color-brandDark': '#eaf1ef' } as React.CSSProperties) : undefined}>
       <div className="flex">
         {/* Desktop sidebar */}
-        <aside className="hidden sm:flex sticky top-0 h-screen w-60 shrink-0 flex-col bg-brandDark text-brandBg p-5">
-          <div className="flex items-center gap-2.5">
+        <aside className={`hidden sm:flex sticky top-0 h-screen shrink-0 flex-col bg-brandDark text-brandBg transition-[width] ${collapsed ? 'w-[72px] px-2.5 py-5 items-center' : 'w-60 p-5'}`}>
+          <div className={collapsed ? 'grid gap-2 justify-items-center' : 'flex items-center gap-2.5'}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/proposal-logo.png" alt="" width={36} height={36} className="w-9 h-9 rounded-xl bg-brandSurface ring-1 ring-brandBg/10 p-1.5" />
-            <div className="min-w-0">
-              <p className="font-black text-sm leading-tight truncate">{data.business || 'Your dashboard'}</p>
-              <p className="text-[11px] font-semibold text-brandBg/40 leading-tight">by Techinfigo</p>
-            </div>
+            <img src="/proposal-logo.png" alt="" width={36} height={36} className="w-9 h-9 rounded-xl bg-brandSurface ring-1 ring-brandBg/10 p-1.5 shrink-0" />
+            {!collapsed && (
+              <div className="min-w-0">
+                <p className="font-black text-sm leading-tight truncate">{data.business || 'Your dashboard'}</p>
+                <p className="text-[11px] font-semibold text-brandBg/40 leading-tight">by Techinfigo</p>
+              </div>
+            )}
+            <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} className={`${collapsed ? '' : 'ml-auto'} w-7 h-7 rounded-lg bg-brandBg/10 hover:bg-brandBg/20 text-brandBg grid place-items-center shrink-0 text-sm font-black`}>{collapsed ? '»' : '«'}</button>
           </div>
-          <nav className="mt-7 grid gap-1">
+          <nav className="mt-7 grid gap-1 w-full">
             {tabs.map((x) => { const lk = isLocked(x.t); return (
-              <button key={x.t} type="button" onClick={() => setTab(x.t)} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold transition ${tab === x.t ? 'bg-brandYellow text-brandDark' : lk ? 'text-brandBg/35 hover:bg-brandBg/5' : 'text-brandBg/70 hover:bg-brandBg/10'}`}>
-                <x.Icon className="w-[18px] h-[18px]" strokeWidth={2.4} />{x.label}
-                {lk ? <Lock className="ml-auto w-3.5 h-3.5 opacity-70" strokeWidth={2.6} /> : x.count ? <span className={`ml-auto inline-grid place-items-center min-w-5 h-5 px-1 rounded-full text-[11px] ${tab === x.t ? 'bg-brandDark text-brandYellow' : 'bg-brandYellow text-brandDark'}`}>{x.count}</span> : null}
+              <button key={x.t} type="button" onClick={() => setTab(x.t)} title={collapsed ? x.label : undefined} className={`relative flex items-center ${collapsed ? 'justify-center px-0' : 'gap-3 px-3'} py-2.5 rounded-xl text-sm font-bold transition ${tab === x.t ? 'bg-brandYellow text-brandDark' : lk ? 'text-brandBg/35 hover:bg-brandBg/5' : 'text-brandBg/70 hover:bg-brandBg/10'}`}>
+                <x.Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={2.4} />
+                {!collapsed && x.label}
+                {!collapsed && (lk ? <Lock className="ml-auto w-3.5 h-3.5 opacity-70" strokeWidth={2.6} /> : x.count ? <span className={`ml-auto inline-grid place-items-center min-w-5 h-5 px-1 rounded-full text-[11px] ${tab === x.t ? 'bg-brandDark text-brandYellow' : 'bg-brandYellow text-brandDark'}`}>{x.count}</span> : null)}
+                {collapsed && lk && <Lock className="absolute top-1 right-1 w-2.5 h-2.5 opacity-60" strokeWidth={2.8} />}
+                {collapsed && !lk && x.count ? <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-brandYellow" /> : null}
               </button>
             ); })}
           </nav>
-          <div className="mt-auto grid gap-3">
-            {!alertsOn && (
+          <div className="mt-auto grid gap-3 w-full">
+            {!alertsOn && !collapsed && (
               <div className="rounded-2xl bg-brandSurface/70 ring-1 ring-brandBg/10 p-3.5">
                 <p className="flex items-center gap-1.5 text-xs font-bold text-brandYellow"><Bell className="w-3.5 h-3.5" strokeWidth={2.4} /> Lead alerts</p>
                 <p className="text-[11px] text-brandBg/50 mt-1 leading-snug">Get a phone buzz the second a new lead arrives.</p>
                 <button type="button" disabled={alertsBusy} onClick={enableAlerts} className="mt-2.5 w-full rounded-lg bg-brandYellow text-brandDark text-xs font-black py-2 disabled:opacity-50">{alertsBusy ? 'Turning on…' : 'Turn on'}</button>
               </div>
             )}
-            {alertsOn && <p className="flex items-center gap-1.5 rounded-xl bg-brandSurface/70 px-3 py-2 text-xs font-bold text-emerald-400"><Bell className="w-3.5 h-3.5" strokeWidth={2.4} /> Lead alerts on</p>}
-            <div className="relative flex items-center gap-2 border-t border-brandBg/10 pt-3">
-              <div className="w-9 h-9 rounded-full bg-brandYellow text-brandDark grid place-items-center font-black">{(data.person || data.business || 'C').charAt(0).toUpperCase()}</div>
-              <p className="min-w-0 flex-1 text-xs font-bold truncate">{data.person || data.business}</p>
+            {!alertsOn && collapsed && (
+              <button type="button" disabled={alertsBusy} onClick={enableAlerts} title="Turn on lead alerts" className="mx-auto w-9 h-9 rounded-xl bg-brandSurface/70 ring-1 ring-brandBg/10 text-brandYellow grid place-items-center"><Bell className="w-4 h-4" strokeWidth={2.4} /></button>
+            )}
+            {alertsOn && !collapsed && <p className="flex items-center gap-1.5 rounded-xl bg-brandSurface/70 px-3 py-2 text-xs font-bold text-emerald-400"><Bell className="w-3.5 h-3.5" strokeWidth={2.4} /> Lead alerts on</p>}
+            <div className={`relative border-t border-brandBg/10 pt-3 ${collapsed ? 'grid gap-2 justify-items-center' : 'flex items-center gap-2'}`}>
+              <div className="w-9 h-9 rounded-full bg-brandYellow text-brandDark grid place-items-center font-black shrink-0">{(data.person || data.business || 'C').charAt(0).toUpperCase()}</div>
+              {!collapsed && <p className="min-w-0 flex-1 text-xs font-bold truncate">{data.person || data.business}</p>}
               <button type="button" onClick={toggleTheme} aria-label="Switch light / dark mode" className="w-7 h-7 rounded-full bg-brandBg/10 text-brandBg grid place-items-center shrink-0">{theme === 'dark' ? <Sun className="w-3.5 h-3.5" strokeWidth={2.4} /> : <Moon className="w-3.5 h-3.5" strokeWidth={2.4} />}</button>
-              <button type="button" onClick={() => setMenu((m) => !m)} className="text-brandBg/50 hover:text-brandBg px-1 text-lg leading-none" aria-label="Account menu">⋯</button>
+              <button type="button" onClick={() => setMenu((m) => !m)} className={`text-brandBg/50 hover:text-brandBg leading-none shrink-0 ${collapsed ? 'w-7 h-7 rounded-full bg-brandBg/10 grid place-items-center text-sm' : 'px-1 text-lg'}`} aria-label="Account menu">⋯</button>
               {menu && (
-                <div className="absolute bottom-12 right-0 w-52 rounded-2xl bg-brandSurface ring-1 ring-brandBg/10 shadow-3xl p-2 text-sm font-semibold grid gap-0.5">
+                <div className={`absolute z-30 w-52 rounded-2xl bg-brandSurface ring-1 ring-brandBg/10 shadow-3xl p-2 text-sm font-semibold grid gap-0.5 ${collapsed ? 'bottom-0 left-full ml-2' : 'bottom-12 right-0'}`}>
                   <button type="button" onClick={() => { setPwOpen(true); setMenu(false); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandBg/10">🔑 Change password</button>
                   <a href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-xl hover:bg-brandBg/10">💬 WhatsApp Techinfigo</a>
                   <button type="button" onClick={logout} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandBg/10 text-red-400">↩️ Log out</button>
