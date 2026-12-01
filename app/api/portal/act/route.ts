@@ -8,6 +8,18 @@ import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clie
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
+/** Sanitise the business-template field values from the client. */
+function parseDetails(v: unknown): Record<string, string> {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, val] of Object.entries(v as Record<string, unknown>).slice(0, 25)) {
+    const key = String(k).slice(0, 40);
+    const value = typeof val === 'string' ? val.trim().slice(0, 200) : '';
+    if (key && value) out[key] = value;
+  }
+  return out;
+}
+
 export async function POST(request: Request) {
   const H = { 'Cache-Control': 'no-store' };
   const session = await readPortal((await cookies()).get(PORTAL_COOKIE)?.value);
@@ -22,8 +34,9 @@ export async function POST(request: Request) {
     const phone = typeof nl.phone === 'string' ? nl.phone.trim().slice(0, 20) : '';
     const note = typeof nl.note === 'string' ? nl.note.trim().slice(0, 500) : '';
     const address = typeof nl.address === 'string' ? nl.address.trim().slice(0, 160) : '';
+    const details = parseDetails(nl.details);
     if (!name && !phone) return NextResponse.json({ ok: false, error: 'Enter a name or phone number.' }, { status: 400, headers: H });
-    const ar = await clientAddLead(session.clientId, name, phone, note, address).catch((e) => { console.error('[portal add lead]', e); return 'bad' as const; });
+    const ar = await clientAddLead(session.clientId, name, phone, note, address, details).catch((e) => { console.error('[portal add lead]', e); return 'bad' as const; });
     return ar === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
@@ -49,6 +62,7 @@ export async function POST(request: Request) {
       company: typeof e.company === 'string' ? e.company.trim().slice(0, 120) : undefined,
       note: typeof e.note === 'string' ? e.note.trim().slice(0, 500) : undefined,
       address: typeof e.address === 'string' ? e.address.trim().slice(0, 160) : undefined,
+      details: e.details !== undefined ? parseDetails(e.details) : undefined,
     };
     const er = await clientEditLead(session.clientId, raw.leadId.slice(0, 80), fields).catch((e2) => { console.error('[portal edit lead]', e2); return 'bad' as const; });
     return er === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });

@@ -35,7 +35,61 @@ export type PortalLead = {
   nextFollowUp?: string;        // ISO datetime of the next planned call/visit
   activity?: PortalFollowUp[];  // recent logged activity, newest first
   priority?: 'Hot' | 'Warm' | 'Cold';  // how likely to convert — set by the client
+  details?: Record<string, string>;    // business-specific fields (per lead template)
 };
+
+/* -------- Per-business lead-form templates (extra fields + suggestions) -------- */
+export type LeadFieldKind = 'text' | 'number' | 'date' | 'select' | 'chips';
+export type LeadField = { key: string; label: string; kind: LeadFieldKind; placeholder?: string; options?: string[] };
+export const LEAD_SOURCES = ['Website', 'Call', 'Walk-in', 'Meta Ads', 'Google', 'IndiaMART', 'JustDial', 'WhatsApp', 'Referral', 'Other'];
+// Only three templates for now; every other business type falls back to 'general'.
+export const LEAD_TEMPLATES: Record<string, LeadField[]> = {
+  general: [
+    { key: 'service', label: 'Interested in', kind: 'text', placeholder: "e.g. what they're looking for" },
+    { key: 'budget', label: 'Budget', kind: 'text', placeholder: 'e.g. their budget' },
+    { key: 'email', label: 'Email', kind: 'text', placeholder: 'name@email.com' },
+    { key: 'source', label: 'Source', kind: 'select', options: LEAD_SOURCES },
+  ],
+  clinic: [
+    { key: 'treatment', label: 'Treatment interested', kind: 'select', options: ['Teeth cleaning', 'Braces', 'Root canal', 'Teeth whitening', 'Implant', 'Skin treatment', 'Hair treatment', 'Consultation', 'Other'] },
+    { key: 'appointment', label: 'Appointment date & time', kind: 'date' },
+    { key: 'budget', label: 'Budget', kind: 'text', placeholder: 'e.g. ₹8,000' },
+    { key: 'age', label: 'Age', kind: 'number', placeholder: 'optional' },
+    { key: 'email', label: 'Email', kind: 'text', placeholder: 'name@email.com' },
+    { key: 'source', label: 'Source', kind: 'select', options: LEAD_SOURCES },
+  ],
+  realestate: [
+    { key: 'intent', label: 'Looking to', kind: 'chips', options: ['Buy', 'Rent'] },
+    { key: 'ptype', label: 'Property type', kind: 'select', options: ['Flat', 'Plot', 'Villa', 'Shop', 'Office', 'Commercial'] },
+    { key: 'bhk', label: 'BHK', kind: 'chips', options: ['1', '2', '3', '4+'] },
+    { key: 'budget', label: 'Budget', kind: 'text', placeholder: 'e.g. ₹50 Lakh' },
+    { key: 'location', label: 'Preferred location', kind: 'text', placeholder: 'e.g. Sikandra, Kamla Nagar' },
+    { key: 'possession', label: 'Possession', kind: 'chips', options: ['Ready', 'Under construction'] },
+    { key: 'source', label: 'Source', kind: 'select', options: LEAD_SOURCES },
+  ],
+};
+export function leadTemplate(businessType?: string): LeadField[] {
+  return LEAD_TEMPLATES[businessType || 'general'] || LEAD_TEMPLATES.general;
+}
+// The fields worth showing as a one-line summary on the lead card, per template.
+export const DETAIL_HIGHLIGHTS: Record<string, string[]> = {
+  general: ['service', 'budget'],
+  clinic: ['treatment', 'appointment', 'budget'],
+  realestate: ['bhk', 'intent', 'ptype', 'budget', 'location'],
+};
+export function leadDetailSummary(details: Record<string, string> | undefined, businessType?: string): string {
+  if (!details) return '';
+  const keys = DETAIL_HIGHLIGHTS[businessType || 'general'] || DETAIL_HIGHLIGHTS.general;
+  const parts: string[] = [];
+  for (const k of keys) {
+    const v = (details[k] || '').trim();
+    if (!v) continue;
+    if (k === 'bhk') parts.push(`${v}BHK`);
+    else if (k === 'appointment') { const d = new Date(v); parts.push(isNaN(d.getTime()) ? v : `Appt ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`); }
+    else parts.push(v);
+  }
+  return parts.join(' · ');
+}
 /* -------- Per-business pipelines: each client picks stages that fit them -------- */
 export type PortalStage = { name: string; kind: 'open' | 'won' | 'lost' };
 export const BUSINESS_TEMPLATES: Record<string, { label: string; stages: PortalStage[] }> = {

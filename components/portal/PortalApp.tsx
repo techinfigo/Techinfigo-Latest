@@ -3,8 +3,8 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
-import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage } from '../../lib/portal-types';
-import { stagesForType, deriveStageName, stageToStatus } from '../../lib/portal-types';
+import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField } from '../../lib/portal-types';
+import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary } from '../../lib/portal-types';
 
 /**
  * The client's dashboard: this month at a glance, the content calendar with
@@ -17,6 +17,17 @@ type Tab = 'home' | 'leads' | 'calendar' | 'payments' | 'docs' | 'apps';
 // To open another tab later, just add it here (e.g. add 'calendar').
 const OPEN_TABS: Tab[] = ['leads'];
 const isLocked = (t: Tab) => !OPEN_TABS.includes(t);
+
+// Trim/limit the business-template field values before saving.
+function cleanDetails(d: Record<string, string>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(d || {})) {
+    const key = String(k).slice(0, 40);
+    const val = String(v ?? '').trim().slice(0, 200);
+    if (key && val) out[key] = val;
+  }
+  return out;
+}
 
 const EMOJI: Record<string, string> = { Post: '🖼️', Reel: '🎬', Story: '📱', Ad: '📢', Shoot: '📸', Meeting: '🤝', Other: '📌' };
 const CONTENT = ['Post', 'Reel', 'Story', 'Ad'];
@@ -94,17 +105,19 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planId: id, action: 'approve' }) }).catch(() => 0);
   };
 
-  const onAddLead = async (name: string, phone: string, note: string, address = '') => {
+  const onAddLead = async (name: string, phone: string, note: string, address = '', details: Record<string, string> = {}) => {
     const tempId = `plead-${Date.now()}`;
-    setLeads((ls) => [{ id: tempId, name: name || 'Lead', phone, source: 'Added by you', status: 'New Lead', note, ...(address ? { address } : {}), at: new Date().toISOString() }, ...ls]);
+    const clean = cleanDetails(details);
+    setLeads((ls) => [{ id: tempId, name: name || 'Lead', phone, source: clean.source || 'Added by you', email: clean.email, status: 'New Lead', note, ...(address ? { address } : {}), ...(Object.keys(clean).length ? { details: clean } : {}), at: new Date().toISOString() }, ...ls]);
     await fetch('/api/portal/act', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newLead: { name, phone, note, address } }),
+      body: JSON.stringify({ newLead: { name, phone, note, address, details: clean } }),
     }).catch(() => 0);
   };
 
-  const onEditLead = async (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string }) => {
+  const onEditLead = async (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; details?: Record<string, string> }) => {
+    const clean = fields.details ? cleanDetails(fields.details) : undefined;
     setLeads((ls) => ls.map((l) => (l.id === id ? {
       ...l,
       ...(fields.name !== undefined ? { name: fields.name } : {}),
@@ -112,11 +125,12 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       ...(fields.company !== undefined ? { company: fields.company } : {}),
       ...(fields.note !== undefined ? { note: fields.note } : {}),
       ...(fields.address !== undefined ? { address: fields.address } : {}),
+      ...(clean ? { details: clean, ...(clean.email ? { email: clean.email } : {}), ...(clean.source ? { source: clean.source } : {}) } : {}),
     } : l)));
     await fetch('/api/portal/act', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ leadId: id, edit: fields }),
+      body: JSON.stringify({ leadId: id, edit: { ...fields, details: clean } }),
     }).catch(() => 0);
   };
 
@@ -469,7 +483,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </div>
         )}
 
-        {tab === 'leads' && <LeadsTab leads={leads} stages={stageList} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} />}
+        {tab === 'leads' && <LeadsTab leads={leads} stages={stageList} businessType={businessType} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} />}
         {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
@@ -499,6 +513,68 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       </nav>
 
       {pwOpen && <PasswordDialog onClose={() => setPwOpen(false)} />}
+    </div>
+  );
+}
+
+// A branded (non-native) dropdown for a form field's options.
+function FieldPicker({ value, placeholder, options, onChange }: { value: string; placeholder: string; options: string[]; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="relative">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold text-left">
+        <span className={value ? 'text-brandDark' : 'text-brandDark/35'}>{value || placeholder}</span>
+        <ChevronDown className={`w-4 h-4 shrink-0 text-brandDark/40 transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.4} />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute z-50 mt-1 w-full max-h-56 overflow-y-auto rounded-xl bg-white border-2 border-brandDark/10 shadow-3xl p-1.5 grid gap-0.5">
+            {options.map((o) => (
+              <button key={o} type="button" onClick={() => { onChange(value === o ? '' : o); setOpen(false); }} className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-bold text-left transition ${value === o ? 'bg-brandDark text-white' : 'text-brandDark/75 hover:bg-brandDark/[0.06]'}`}>
+                <span className="truncate">{o}</span>{value === o && <Check className="w-4 h-4 shrink-0" strokeWidth={2.8} />}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// The expandable "More details" section whose fields come from the client's
+// business template (clinic / real estate / general).
+function DetailsSection({ fields, values, setValues, startOpen }: { fields: LeadField[]; values: Record<string, string>; setValues: (v: Record<string, string>) => void; startOpen?: boolean }) {
+  const [open, setOpen] = useState(!!startOpen);
+  const set = (k: string, v: string) => setValues({ ...values, [k]: v });
+  if (!fields.length) return null;
+  const filled = fields.filter((f) => (values[f.key] || '').trim()).length;
+  return (
+    <div className="rounded-xl border-2 border-brandDark/10 overflow-hidden">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between px-3 py-2.5 text-sm font-bold text-brandDark/70 bg-brandDark/[0.02]">
+        <span className="inline-flex items-center gap-1.5"><SlidersHorizontal className="w-4 h-4" strokeWidth={2.4} /> More details{filled ? <span className="ml-1 rounded-full bg-brandYellow/30 text-brandDark text-[11px] px-1.5">{filled}</span> : <span className="font-medium text-brandDark/35">(optional)</span>}</span>
+        <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.4} />
+      </button>
+      {open && (
+        <div className="px-3 pt-2.5 pb-3 grid gap-2.5 border-t-2 border-brandDark/[0.06]">
+          {fields.map((f) => (
+            <label key={f.key} className="grid gap-1">
+              <span className="text-xs font-bold text-brandDark/50">{f.label}</span>
+              {f.kind === 'chips' ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {(f.options || []).map((o) => (
+                    <button key={o} type="button" onClick={() => set(f.key, values[f.key] === o ? '' : o)} className={`rounded-full border-2 px-3 py-1.5 text-sm font-bold ${values[f.key] === o ? 'bg-brandDark text-white border-brandDark' : 'bg-white text-brandDark/60 border-brandDark/10'}`}>{o}</button>
+                  ))}
+                </div>
+              ) : f.kind === 'select' ? (
+                <FieldPicker value={values[f.key] || ''} placeholder={`Select ${f.label.toLowerCase()}`} options={f.options || []} onChange={(v) => set(f.key, v)} />
+              ) : (
+                <input value={values[f.key] || ''} onChange={(e) => set(f.key, e.target.value)} type={f.kind === 'date' ? 'datetime-local' : f.kind === 'number' ? 'number' : 'text'} inputMode={f.kind === 'number' ? 'numeric' : undefined} placeholder={f.placeholder} className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" />
+              )}
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -576,14 +652,16 @@ const WA_TEMPLATES = [
   { label: 'Still interested?', text: 'Hello! Are you still interested? We would love to help you. Let us know. 🙂' },
 ];
 
-function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string }) {
+function LeadsTab({ leads, stages, businessType, onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; businessType?: string; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string }) {
   const stageName = (l: PortalLead): string => l.stage || deriveStageName(l.status, stages);
+  const tmpl = leadTemplate(businessType);
   const [adding, setAdding] = useState(false);
   const [fromCall, setFromCall] = useState(false);
   const [nm, setNm] = useState('');
   const [ph, setPh] = useState('');
   const [nt, setNt] = useState('');
   const [addr, setAddr] = useState('');
+  const [addDetails, setAddDetails] = useState<Record<string, string>>({});
   // When the phone app passes a call number, open the Add-Lead popup pre-filled.
   useEffect(() => {
     if (prefillPhone) { setAdding(true); setPh(prefillPhone); setFromCall(true); }
@@ -591,8 +669,8 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
   const closeAdd = () => { setAdding(false); setFromCall(false); };
   const submitAdd = () => {
     if (!nm.trim() && !ph.trim()) return;
-    onAddLead(nm.trim(), ph.trim(), nt.trim(), addr.trim());
-    setNm(''); setPh(''); setNt(''); setAddr(''); setAdding(false); setFromCall(false);
+    onAddLead(nm.trim(), ph.trim(), nt.trim(), addr.trim(), addDetails);
+    setNm(''); setPh(''); setNt(''); setAddr(''); setAddDetails({}); setAdding(false); setFromCall(false);
   };
   // Edit an existing lead's details.
   const [editId, setEditId] = useState<string | null>(null);
@@ -602,8 +680,10 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
   const [eNt, setENt] = useState('');
   const [eAddr, setEAddr] = useState('');
   const [ePr, setEPr] = useState<'Hot' | 'Warm' | 'Cold' | ''>('');
+  const [eDetails, setEDetails] = useState<Record<string, string>>({});
   const openEdit = (l: PortalLead) => {
     setEditId(l.id); setENm(l.name || ''); setEPh(l.phone || ''); setECo(l.company || ''); setENt(l.note || ''); setEAddr(l.address || ''); setEPr(l.priority || '');
+    setEDetails({ ...(l.details || {}), ...(l.email && !l.details?.email ? { email: l.email } : {}), ...(l.source && !l.details?.source && tmpl.some((f) => f.key === 'source') ? { source: l.source } : {}) });
   };
 
   // WhatsApp quick-reply templates.
@@ -635,7 +715,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
   ) : null;
   const submitEdit = () => {
     if (!editId) return;
-    onEdit(editId, { name: eNm.trim(), phone: ePh.trim(), company: eCo.trim(), note: eNt.trim(), address: eAddr.trim() });
+    onEdit(editId, { name: eNm.trim(), phone: ePh.trim(), company: eCo.trim(), note: eNt.trim(), address: eAddr.trim(), details: eDetails });
     setEditId(null);
   };
   const editModal = editId ? (
@@ -654,6 +734,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
             <input value={eAddr} onChange={(e) => setEAddr(e.target.value)} placeholder="e.g. Sanjay Place, Agra" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Brand / Business <span className="font-medium text-brandDark/35">(optional)</span></span>
             <input value={eCo} onChange={(e) => setECo(e.target.value)} placeholder="Company or brand" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+          <DetailsSection fields={tmpl} values={eDetails} setValues={setEDetails} startOpen={Object.values(eDetails).some((v) => (v || '').trim())} />
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
             <input value={eNt} onChange={(e) => setENt(e.target.value)} placeholder="Any note" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
           <div className="grid gap-1">
@@ -737,6 +818,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
             <input value={ph} onChange={(e) => setPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Area / City / Address <span className="font-medium text-brandDark/35">(optional)</span></span>
             <input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="e.g. Kamla Nagar, Agra" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+          <DetailsSection fields={tmpl} values={addDetails} setValues={setAddDetails} />
           <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
             <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="e.g. wants 2BHK, budget 50L" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
         </div>
@@ -1075,6 +1157,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
                   <button type="button" onClick={() => openEdit(l)} className="font-black text-[15px] leading-tight truncate text-left max-w-full">{l.priority ? `${PRIORITIES.find((p) => p.key === l.priority)?.emoji} ` : ''}{l.name}</button>
                   <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.company ? `${l.company} · ` : ''}{l.source || 'Enquiry'}{l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
                   {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/55 truncate max-w-full"><MapPin className="w-3 h-3 shrink-0 text-brandDark/40" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
+                  {leadDetailSummary(l.details, businessType) && <p className="mt-0.5 text-[11px] font-bold text-brandDark/70 truncate">{leadDetailSummary(l.details, businessType)}</p>}
                 </div>
                 <StageSelect l={l} size="sm" />
               </div>
@@ -1134,6 +1217,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
                       {l.company && <p className="text-xs font-semibold text-brandDark/60">{l.company}</p>}
                       {l.phone && <p className="text-[11px] font-semibold text-brandDark/40 tabular-nums">{l.phone}</p>}
                       {l.address && <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/45 max-w-[220px]"><MapPin className="w-3 h-3 shrink-0 text-brandDark/35" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
+                      {leadDetailSummary(l.details, businessType) && <p className="text-[11px] font-bold text-brandDark/60 max-w-[220px] truncate">{leadDetailSummary(l.details, businessType)}</p>}
                       <p className="text-[10px] font-semibold text-brandDark/30">{l.at ? new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</p>
                     </td>
                     {/* Status */}
@@ -1226,6 +1310,7 @@ function LeadsTab({ leads, stages, onStage, onAddLead, onFollowUp, onEdit, onPri
                           <button type="button" onClick={() => openEdit(l)} className="font-black text-sm truncate text-left max-w-full underline decoration-dotted decoration-brandDark/20 underline-offset-2">{l.name}</button>
                           {l.phone && <p className="text-xs font-semibold text-brandDark/50 tabular-nums">{l.phone}</p>}
                           {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/45 max-w-full"><MapPin className="w-3 h-3 shrink-0 text-brandDark/35" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
+                          {leadDetailSummary(l.details, businessType) && <p className="mt-0.5 text-[11px] font-bold text-brandDark/60 truncate">{leadDetailSummary(l.details, businessType)}</p>}
                           <p className="text-[11px] font-semibold text-brandDark/40 mt-0.5">{l.source || 'Enquiry'}</p>
                           {fs ? <p className={`mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${fuTone(fs).pill}`}><Clock className="w-3 h-3" strokeWidth={2.4} /> {fs === 'today' ? 'Today' : fs === 'overdue' ? 'Overdue' : fuLabel(l.nextFollowUp)}</p> : needsStep(l) ? <button type="button" onClick={() => openFu(l)} className="mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 ring-1 ring-amber-300"><Clock className="w-3 h-3" strokeWidth={2.4} /> Set step</button> : null}
                           <div className="mt-2 flex gap-1.5">
