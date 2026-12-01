@@ -546,16 +546,35 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
 // A branded (non-native) dropdown for a form field's options.
 function FieldPicker({ value, placeholder, options, onChange }: { value: string; placeholder: string; options: string[]; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
+  const place = () => {
+    const r = btnRef.current?.getBoundingClientRect();
+    if (!r) return;
+    const estH = Math.min(options.length * 42 + 12, 232);
+    let top = r.bottom + 4;
+    if (top + estH > window.innerHeight - 8) top = Math.max(8, r.top - 4 - estH);
+    setPos({ top, left: r.left, width: r.width });
+  };
+  useEffect(() => {
+    if (!open) return;
+    place();
+    const close = () => setOpen(false);
+    window.addEventListener('scroll', close, true);
+    window.addEventListener('resize', close);
+    return () => { window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
   return (
-    <div className="relative">
-      <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold text-left">
+    <>
+      <button ref={btnRef} type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold text-left">
         <span className={value ? 'text-brandDark' : 'text-brandDark/35'}>{value || placeholder}</span>
         <ChevronDown className={`w-4 h-4 shrink-0 text-brandDark/40 transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.4} />
       </button>
-      {open && (
+      {open && pos && (
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute z-50 mt-1 w-full max-h-56 overflow-y-auto rounded-xl bg-white border-2 border-brandDark/10 shadow-3xl p-1.5 grid gap-0.5">
+          <div className="fixed inset-0 z-[60]" onClick={() => setOpen(false)} />
+          <div className="fixed z-[61] max-h-60 overflow-y-auto nice-scroll rounded-xl bg-white border-2 border-brandDark/10 shadow-3xl p-1.5 grid gap-0.5" style={{ top: pos.top, left: pos.left, width: pos.width }}>
             {options.map((o) => (
               <button key={o} type="button" onClick={() => { onChange(value === o ? '' : o); setOpen(false); }} className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-bold text-left transition ${value === o ? 'bg-brandDark text-white' : 'text-brandDark/75 hover:bg-brandDark/[0.06]'}`}>
                 <span className="truncate">{o}</span>{value === o && <Check className="w-4 h-4 shrink-0" strokeWidth={2.8} />}
@@ -564,7 +583,7 @@ function FieldPicker({ value, placeholder, options, onChange }: { value: string;
           </div>
         </>
       )}
-    </div>
+    </>
   );
 }
 
@@ -582,9 +601,9 @@ function DetailsSection({ fields, values, setValues, startOpen }: { fields: Lead
         <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.4} />
       </button>
       {open && (
-        <div className="px-3 pt-2.5 pb-3 grid gap-2.5 border-t-2 border-brandDark/[0.06]">
+        <div className="px-3 pt-2.5 pb-3 grid gap-x-4 gap-2.5 sm:grid-cols-2 border-t-2 border-brandDark/[0.06]">
           {fields.map((f) => (
-            <label key={f.key} className="grid gap-1">
+            <label key={f.key} className="grid gap-1 content-start">
               <span className="text-xs font-bold text-brandDark/50">{f.label}</span>
               {f.kind === 'chips' ? (
                 <div className="flex flex-wrap gap-1.5">
@@ -747,39 +766,41 @@ function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, 
   };
   const editModal = editId ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setEditId(null)}>
-      <div className="w-full sm:max-w-md max-h-[90svh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
-        <div className="flex items-center justify-between mb-3">
+      <div className="w-full sm:max-w-2xl max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-brandDark/10 shrink-0">
           <h3 className="text-lg font-black text-brandDark">Edit lead</h3>
           <button type="button" onClick={() => setEditId(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
         </div>
-        <div className="grid gap-2.5">
-          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Name</span>
-            <input value={eNm} onChange={(e) => setENm(e.target.value)} placeholder="Name" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Phone number</span>
-            <input value={ePh} onChange={(e) => setEPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Area / City / Address <span className="font-medium text-brandDark/35">(optional)</span></span>
-            <input value={eAddr} onChange={(e) => setEAddr(e.target.value)} placeholder="e.g. Sanjay Place, Agra" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Brand / Business <span className="font-medium text-brandDark/35">(optional)</span></span>
-            <input value={eCo} onChange={(e) => setECo(e.target.value)} placeholder="Company or brand" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-          <div className="grid gap-1">
-            <span className="text-xs font-bold text-brandDark/50">Owner / Assigned to <span className="font-medium text-brandDark/35">(optional)</span></span>
-            {team.length > 0
-              ? <FieldPicker value={eOwner} placeholder="Unassigned" options={team} onChange={setEOwner} />
-              : <input value={eOwner} onChange={(e) => setEOwner(e.target.value)} placeholder="Who is handling this lead?" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" />}
-          </div>
-          <DetailsSection fields={tmpl} values={eDetails} setValues={setEDetails} startOpen={Object.values(eDetails).some((v) => (v || '').trim())} />
-          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
-            <input value={eNt} onChange={(e) => setENt(e.target.value)} placeholder="Any note" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
-          <div className="grid gap-1">
-            <span className="text-xs font-bold text-brandDark/50">Priority</span>
-            <div className="flex gap-2">
-              {PRIORITIES.map((p) => (
-                <button key={p.key} type="button" onClick={() => { const nv = ePr === p.key ? '' : p.key; setEPr(nv); if (editId) onPriority(editId, nv); }} className={`flex-1 rounded-xl border-2 px-2 py-2 text-sm font-bold ${ePr === p.key ? `${p.chip} border-transparent ring-2 ring-offset-1 ring-brandDark/20` : 'bg-white border-brandDark/10 text-brandDark/50'}`}>{p.emoji} {p.key}</button>
-              ))}
+        <div className="nice-scroll overflow-y-auto px-5 py-4">
+          <div className="grid gap-x-4 gap-2.5 sm:grid-cols-2">
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Name</span>
+              <input value={eNm} onChange={(e) => setENm(e.target.value)} placeholder="Name" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Phone number</span>
+              <input value={ePh} onChange={(e) => setEPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Area / City / Address <span className="font-medium text-brandDark/35">(optional)</span></span>
+              <input value={eAddr} onChange={(e) => setEAddr(e.target.value)} placeholder="e.g. Sanjay Place, Agra" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Brand / Business <span className="font-medium text-brandDark/35">(optional)</span></span>
+              <input value={eCo} onChange={(e) => setECo(e.target.value)} placeholder="Company or brand" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <div className="grid gap-1 content-start">
+              <span className="text-xs font-bold text-brandDark/50">Owner / Assigned to <span className="font-medium text-brandDark/35">(optional)</span></span>
+              {team.length > 0
+                ? <FieldPicker value={eOwner} placeholder="Unassigned" options={team} onChange={setEOwner} />
+                : <input value={eOwner} onChange={(e) => setEOwner(e.target.value)} placeholder="Who is handling this lead?" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" />}
+            </div>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
+              <input value={eNt} onChange={(e) => setENt(e.target.value)} placeholder="Any note" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+            <div className="sm:col-span-2"><DetailsSection fields={tmpl} values={eDetails} setValues={setEDetails} startOpen={Object.values(eDetails).some((v) => (v || '').trim())} /></div>
+            <div className="grid gap-1 sm:col-span-2">
+              <span className="text-xs font-bold text-brandDark/50">Priority</span>
+              <div className="flex gap-2">
+                {PRIORITIES.map((p) => (
+                  <button key={p.key} type="button" onClick={() => { const nv = ePr === p.key ? '' : p.key; setEPr(nv); if (editId) onPriority(editId, nv); }} className={`flex-1 rounded-xl border-2 px-2 py-2 text-sm font-bold ${ePr === p.key ? `${p.chip} border-transparent ring-2 ring-offset-1 ring-brandDark/20` : 'bg-white border-brandDark/10 text-brandDark/50'}`}>{p.emoji} {p.key}</button>
+                ))}
+              </div>
             </div>
           </div>
         </div>
-        <div className="mt-4 flex gap-2">
+        <div className="flex gap-2 px-5 py-4 border-t border-brandDark/10 shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
           <button type="button" onClick={submitEdit} className="flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 py-3">Save changes</button>
           <button type="button" onClick={() => setEditId(null)} className="rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold px-5 py-3">Cancel</button>
         </div>
@@ -835,27 +856,29 @@ function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, 
 
   const addModal = adding ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={closeAdd}>
-      <div className="w-full sm:max-w-md max-h-[90svh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
-        <div className="flex items-center justify-between mb-3">
+      <div className="w-full sm:max-w-2xl max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-brandDark/10 shrink-0">
           <h3 className="text-lg font-black text-brandDark">{fromCall ? '📞 New lead from call' : 'Add new lead'}</h3>
           <button type="button" onClick={closeAdd} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
         </div>
-        <button type="button" onClick={startVoice} className={`mb-3 w-full inline-flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-black transition ${voice === 'listening' ? 'bg-rose-500 text-white animate-pulse' : voice === 'thinking' ? 'bg-brandDark/70 text-brandYellow' : 'bg-brandDark text-brandYellow'}`}>
-          <Mic className="w-4 h-4" strokeWidth={2.4} /> {voice === 'listening' ? 'Listening… tap to stop' : voice === 'thinking' ? 'Reading what you said…' : 'Speak the details'}
-        </button>
-        {voiceMsg && <p className="mb-2 -mt-1 text-xs font-semibold text-amber-700">{voiceMsg}</p>}
-        <div className="grid gap-2.5">
-          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Name</span>
-            <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Caller's name" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Phone number</span>
-            <input value={ph} onChange={(e) => setPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Area / City / Address <span className="font-medium text-brandDark/35">(optional)</span></span>
-            <input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="e.g. Kamla Nagar, Agra" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-          <DetailsSection fields={tmpl} values={addDetails} setValues={setAddDetails} />
-          <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
-            <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="e.g. wants 2BHK, budget 50L" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+        <div className="nice-scroll overflow-y-auto px-5 py-4">
+          <button type="button" onClick={startVoice} className={`mb-3 w-full inline-flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-black transition ${voice === 'listening' ? 'bg-rose-500 text-white animate-pulse' : voice === 'thinking' ? 'bg-brandDark/70 text-brandYellow' : 'bg-brandDark text-brandYellow'}`}>
+            <Mic className="w-4 h-4" strokeWidth={2.4} /> {voice === 'listening' ? 'Listening… tap to stop' : voice === 'thinking' ? 'Reading what you said…' : 'Speak the details'}
+          </button>
+          {voiceMsg && <p className="mb-2 -mt-1 text-xs font-semibold text-amber-700">{voiceMsg}</p>}
+          <div className="grid gap-x-4 gap-2.5 sm:grid-cols-2">
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Name</span>
+              <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Caller's name" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Phone number</span>
+              <input value={ph} onChange={(e) => setPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Area / City / Address <span className="font-medium text-brandDark/35">(optional)</span></span>
+              <input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="e.g. Kamla Nagar, Agra" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
+              <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="e.g. wants 2BHK, budget 50L" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+            <div className="sm:col-span-2"><DetailsSection fields={tmpl} values={addDetails} setValues={setAddDetails} /></div>
+          </div>
         </div>
-        <div className="mt-4 flex gap-2">
+        <div className="flex gap-2 px-5 py-4 border-t border-brandDark/10 shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
           <button type="button" onClick={submitAdd} className="flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 py-3">Save lead</button>
           <button type="button" onClick={closeAdd} className="rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold px-5 py-3">Cancel</button>
         </div>
