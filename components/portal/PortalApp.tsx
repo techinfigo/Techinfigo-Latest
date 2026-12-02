@@ -52,6 +52,31 @@ const timeAgo = (iso?: string) => {
   if (mins >= 1) return `${mins} min ago`;
   return 'just now';
 };
+// Auto lead temperature — how likely this lead is to convert, worked out from
+// its stage, follow-up timing and recent activity. Used only as a suggestion
+// (the client's own Hot/Warm/Cold always wins); it never changes saved data.
+export function leadTemp(l: PortalLead): 'Hot' | 'Warm' | 'Cold' {
+  const open = l.status !== 'Closed Won' && l.status !== 'Closed Lost';
+  if (!open) return 'Cold';
+  const now = Date.now();
+  const sameDay = (ms: number) => { const d = new Date(ms), n = new Date(); return d.getFullYear() === n.getFullYear() && d.getMonth() === n.getMonth() && d.getDate() === n.getDate(); };
+  const nf = l.nextFollowUp ? new Date(l.nextFollowUp).getTime() : 0;
+  const overdueOrToday = nf > 0 && (nf < now || sameDay(nf));
+  const lastAct = l.activity && l.activity[0]?.at ? new Date(l.activity[0].at).getTime() : 0;
+  const recentAct = lastAct > 0 && now - lastAct < 2 * 86400000;
+  const ageDays = l.at ? Math.floor((now - new Date(l.at).getTime()) / 86400000) : 0;
+  const freshNew = l.status === 'New Lead' && (!l.activity || l.activity.length === 0) && ageDays <= 1;
+  if (overdueOrToday || l.status === 'Negotiation' || l.status === 'Proposal Sent' || recentAct || freshNew) return 'Hot';
+  const stale = ageDays >= 14 && (!l.activity || l.activity.length === 0) && !l.nextFollowUp;
+  if (stale) return 'Cold';
+  return 'Warm';
+}
+export const TEMP_STYLE: Record<'Hot' | 'Warm' | 'Cold', { emoji: string; chip: string }> = {
+  Hot: { emoji: '🔥', chip: 'bg-rose-100 text-rose-700' },
+  Warm: { emoji: '🌤️', chip: 'bg-amber-100 text-amber-800' },
+  Cold: { emoji: '❄️', chip: 'bg-sky-100 text-sky-700' },
+};
+
 export const needsApproval = (p: PortalPlan) => isContent(p.kind) && (p.status === 'Making' || p.status === 'Idea') && !p.changeRequested && !!p.previewUrl;
 
 function badge(p: PortalPlan): { text: string; cls: string } {
@@ -797,6 +822,7 @@ function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, 
           <div className="nice-scroll overflow-y-auto px-5 py-4 grid gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-brandDark/5 px-3 py-1 text-xs font-black text-brandDark/70">{l.status}</span>
+              {(() => { const t = (l.priority || leadTemp(l)) as 'Hot' | 'Warm' | 'Cold'; const st = TEMP_STYLE[t]; return <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-black ${st.chip}`} title={l.priority ? 'You set this' : 'Suggested by Techinfigo'}>{st.emoji} {t}{l.priority ? '' : ' · likely'}</span>; })()}
               {l.owner && <span className="inline-flex items-center gap-1.5 rounded-full bg-brandDark/5 px-3 py-1 text-xs font-bold text-brandDark/70"><span className="grid place-items-center w-4 h-4 rounded-full bg-brandDark/10 text-[8px] font-black">{l.owner.charAt(0).toUpperCase()}</span>{l.owner}</span>}
             </div>
             <dl className="grid gap-2">
