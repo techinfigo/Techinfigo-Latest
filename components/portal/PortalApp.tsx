@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary } from '../../lib/portal-types';
@@ -1113,6 +1113,56 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       </div>
     </div>
   ) : null;
+
+  // Convert More — Lost-lead revival: leads gone quiet 30+ days, worth re-contacting.
+  const [reviveOpen, setReviveOpen] = useState(false);
+  const lastTouch = (l: PortalLead) => { const t = [l.at, ...(l.activity || []).map((a) => a.at)].filter(Boolean).map((s) => new Date(s as string).getTime()); return t.length ? Math.max(...t) : 0; };
+  const reviveList = leads
+    .filter((l) => {
+      if (l.status === 'Closed Won') return false;
+      const t = lastTouch(l); if (!t) return false;
+      if (Math.floor((Date.now() - t) / 86400000) < 30) return false;
+      if (l.nextFollowUp && new Date(l.nextFollowUp).getTime() > Date.now()) return false;
+      return true;
+    })
+    .map((l) => ({ l, days: Math.floor((Date.now() - lastTouch(l)) / 86400000) }))
+    .sort((a, b) => b.days - a.days);
+  const reviveModal = reviveOpen ? (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setReviveOpen(false)}>
+      <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-brandDark/10 shrink-0">
+          <div>
+            <h3 className="text-lg font-black text-brandDark">♻️ Revive — {reviveList.length}</h3>
+            <p className="text-xs font-semibold text-brandDark/50">Gone quiet 30+ days. One message can bring them back.</p>
+          </div>
+          <button type="button" onClick={() => setReviveOpen(false)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+        </div>
+        <div className="nice-scroll overflow-y-auto px-5 py-4">
+          {reviveList.length === 0 ? (
+            <p className="text-sm font-semibold text-brandDark/50 text-center py-6">Nothing to revive — every lead is fresh. 🎉</p>
+          ) : (
+            <ul className="grid gap-1.5">
+              {reviveList.map(({ l, days }) => {
+                const digits = (l.phone || '').replace(/[^0-9]/g, '');
+                const lost = l.status === 'Closed Lost';
+                return (
+                  <li key={l.id} className="flex items-center gap-2 rounded-xl bg-white border border-brandDark/10 px-3 py-2">
+                    <button type="button" onClick={() => { setReviveOpen(false); setViewLead(l); }} className="min-w-0 flex-1 text-left">
+                      <p className="text-sm font-black text-brandDark truncate">{l.name}</p>
+                      <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.source || 'Enquiry'}{l.phone ? ` · ${l.phone}` : ''}</p>
+                    </button>
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${lost ? 'bg-brandDark/5 text-brandDark/60' : days >= 60 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}`}>{lost ? 'Lost — retry' : `${days}d quiet`}</span>
+                    {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
+                    {digits && <button type="button" onClick={() => { setReviveOpen(false); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
+    </div>
+  ) : null;
   const fuLabel = (s?: string) => (s ? new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + (new Date(s).getHours() ? ', ' + new Date(s).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '') : '');
   const toLocalInput = (iso?: string) => {
     if (!iso) return '';
@@ -1347,6 +1397,10 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
           <button type="button" onClick={() => setView('list')} className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${view === 'list' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>List</button>
           <button type="button" onClick={() => setView('pipeline')} className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${view === 'pipeline' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>Pipeline</button>
         </div>
+        {/* Revive quiet leads */}
+        {reviveList.length > 0 && (
+          <button type="button" onClick={() => setReviveOpen(true)} title="Revive quiet leads" className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3 sm:px-3.5 py-2.5 text-sm"><RotateCcw className="w-4 h-4" strokeWidth={2.2} /><span className="hidden sm:inline">Revive</span><span className="grid place-items-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black">{reviveList.length}</span></button>
+        )}
         {/* This week report */}
         <button type="button" onClick={() => setReportOpen(true)} title="This week's report" className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3 sm:px-3.5 py-2.5 text-sm"><BarChart3 className="w-4 h-4" strokeWidth={2.2} /><span className="hidden sm:inline">This week</span></button>
         {/* Import / Export */}
@@ -1360,6 +1414,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       {waSheet}
       {detailsModal}
       {reportModal}
+      {reviveModal}
       {/* KPI strip */}
       <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x lg:grid lg:grid-cols-4 lg:gap-3 lg:overflow-visible">
         <KpiCard n={leads.length} label="Total leads" />
