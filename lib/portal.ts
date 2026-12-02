@@ -1,5 +1,6 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
+import { FieldValue } from 'firebase-admin/firestore';
 import { crmDb } from './crm';
 import { send, type CrmUser } from './crm-push';
 
@@ -191,6 +192,9 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     // The client's team member names — used as the "Owner / Assigned to" options.
     const members = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string }>) : [];
     const snapshot = cleanSnapshot(snap.get('snapshot'));
+    // Leads deleted in the CRM are tombstoned so they never show here again.
+    const deleted = new Set<string>(((snap.get('deletedLeads') as string[]) || []).map(String));
+    if (deleted.size) snapshot.leads = snapshot.leads.filter((l) => !deleted.has(l.id));
     const team = members.map((mem) => String(mem?.name || '').trim()).filter(Boolean).slice(0, 20);
     const valid = new Set(stages.map((s) => s.name));
     for (const l of snapshot.leads) {
@@ -554,6 +558,7 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
   const snap = await ref.get();
   if (!snap.exists || snap.get('uid') !== user.uid) return false;
   const s = cleanSnapshot(raw);
+  const deleted = new Set<string>(((snap.get('deletedLeads') as string[]) || []).map(String));
   const pending = await crmDb().collection(PORTAL_ACTIONS).where('clientId', '==', clientId).get();
   for (const a of pending.docs.sort((x, y) => Number(x.get('at')) - Number(y.get('at')))) {
     const p = s.plans.find((x) => x.id === a.get('planId'));
@@ -571,7 +576,7 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
     // Only resurrect a client-added lead while it's still fresh (not yet pulled
     // into the CRM). An older leadNew that's missing from the snapshot was
     // already imported and then deleted — don't bring it back.
-    if (!l && a.get('leadNew') && Date.now() - Number(a.get('at') || 0) < 30 * 60 * 1000) {
+    if (!l && a.get('leadNew') && !deleted.has(String(a.get('leadId'))) && Date.now() - Number(a.get('at') || 0) < 30 * 60 * 1000) {
       l = { id: String(a.get('leadId')), name: String(a.get('leadName') || 'Lead'), phone: String(a.get('leadPhone') || ''), source: 'Added by you', status: 'New Lead', ...(String(a.get('leadAddress') || '') ? { address: String(a.get('leadAddress')) } : {}), at: new Date(Number(a.get('at')) || Date.now()).toISOString() };
       s.leads.unshift(l);
     }
@@ -590,7 +595,24 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
       if (l.status === 'New Lead') l.status = 'Contacted';
     }
   }
+  if (deleted.size) s.leads = s.leads.filter((l) => !deleted.has(l.id));
   await ref.update({ snapshot: s, syncedAt: Date.now() });
+  return true;
+}
+
+/**
+ * Lead(s) deleted in the CRM: drop them from the client's snapshot now and
+ * tombstone the ids so no later sync or pending action can bring them back.
+ */
+export async function markLeadsDeleted(user: CrmUser, clientId: string, leadIds: unknown): Promise<boolean> {
+  const ids = (Array.isArray(leadIds) ? leadIds : [leadIds]).map((x) => String(x || '')).filter(Boolean).slice(0, 100);
+  if (!ids.length) return false;
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists || snap.get('uid') !== user.uid) return false;
+  const s = cleanSnapshot(snap.get('snapshot'));
+  s.leads = s.leads.filter((l) => !ids.includes(l.id));
+  await ref.update({ snapshot: s, deletedLeads: FieldValue.arrayUnion(...ids), syncedAt: Date.now() });
   return true;
 }
 
