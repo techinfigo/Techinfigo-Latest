@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
-import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField } from '../../lib/portal-types';
+import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary } from '../../lib/portal-types';
 
 /**
@@ -544,7 +544,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </div>
         )}
 
-        {tab === 'leads' && <LeadsTab leads={leads} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} />}
+        {tab === 'leads' && <LeadsTab leads={leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} />}
         {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
@@ -732,7 +732,7 @@ const WA_TEMPLATES = [
   { label: 'Still interested?', text: 'Hello! Are you still interested? We would love to help you. Let us know. 🙂' },
 ];
 
-function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone }: { leads: PortalLead[]; stages: PortalStage[]; businessType?: string; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string }) {
+function LeadsTab({ leads, invoices = [], business = '', stages, businessType, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string }) {
   const stageName = (l: PortalLead): string => l.stage || deriveStageName(l.status, stages);
   const tmpl = leadTemplate(businessType);
   const [adding, setAdding] = useState(false);
@@ -1061,6 +1061,58 @@ function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, 
     return null;
   };
   const callQueue = shown.map((l) => ({ l, r: callReason(l) })).filter((x): x is { l: PortalLead; r: NonNullable<ReturnType<typeof callReason>> } => !!x.r).sort((a, b) => b.r.score - a.r.score).slice(0, 6);
+
+  // Convert More — weekly owner report (last 7 days), built from existing data.
+  const [reportOpen, setReportOpen] = useState(false);
+  const wkFrom = Date.now() - 7 * 86400000;
+  const inWk = (iso?: string) => !!iso && new Date(iso).getTime() >= wkFrom;
+  const wkNew = leads.filter((l) => inWk(l.at));
+  const wkActs = leads.reduce((n, l) => n + (l.activity || []).filter((a) => inWk(a.at)).length, 0);
+  const wkWorked = leads.filter((l) => (l.activity || []).some((a) => inWk(a.at))).length;
+  const wkWon = leads.filter((l) => l.status === 'Closed Won').length;
+  const wkConvRate = leads.length ? Math.round((wkWon / leads.length) * 100) : 0;
+  const wkAttention = leads.filter((l) => callReason(l)).length;
+  const wkMoney = invoices.filter((i) => i.paidDate && inWk(i.paidDate)).reduce((s, i) => s + (i.paid || 0), 0);
+  const wkPending = invoices.reduce((s, i) => s + Math.max(0, i.due), 0);
+  const wkTopSource = (() => { const m: Record<string, number> = {}; wkNew.forEach((l) => { const s = l.source || 'Other'; m[s] = (m[s] || 0) + 1; }); const e = Object.entries(m).sort((a, b) => b[1] - a[1])[0]; return e ? `${e[0]} (${e[1]})` : '—'; })();
+  const wkRange = `${new Date(wkFrom).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} – ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
+  const reportText = `📊 Weekly report — ${business || 'Your business'}\n${wkRange}\n\n🆕 New leads: ${wkNew.length}\n📞 Follow-ups done: ${wkActs}\n👥 Leads worked: ${wkWorked}\n⏰ Need attention now: ${wkAttention}\n✅ Converted (total): ${wkWon} (${wkConvRate}%)\n💰 Collected this week: ${inr(wkMoney)}\n🧾 Payment pending: ${inr(wkPending)}\n📍 Top source: ${wkTopSource}\n\n— powered by Techinfigo`;
+  const RTile = ({ n, label, tone }: { n: React.ReactNode; label: string; tone?: 'yellow' | 'emerald' | 'rose' }) => (
+    <div className={`rounded-2xl border-2 p-3 ${tone === 'yellow' ? 'bg-brandYellow/10 border-brandYellow/40' : tone === 'emerald' ? 'bg-emerald-50 border-emerald-200' : tone === 'rose' ? 'bg-rose-50 border-rose-200' : 'bg-white border-brandDark/10'}`}>
+      <p className="text-2xl font-black text-brandDark leading-none">{n}</p>
+      <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-brandDark/45">{label}</p>
+    </div>
+  );
+  const reportModal = reportOpen ? (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setReportOpen(false)}>
+      <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-brandDark/10 shrink-0">
+          <div>
+            <h3 className="text-lg font-black text-brandDark">📊 This week</h3>
+            <p className="text-xs font-semibold text-brandDark/50">{wkRange}</p>
+          </div>
+          <button type="button" onClick={() => setReportOpen(false)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+        </div>
+        <div className="nice-scroll overflow-y-auto px-5 py-4 grid gap-3">
+          <div className="grid grid-cols-2 gap-2.5">
+            <RTile n={wkNew.length} label="New leads" tone="yellow" />
+            <RTile n={wkActs} label="Follow-ups done" />
+            <RTile n={wkWorked} label="Leads worked" />
+            <RTile n={wkAttention} label="Need attention now" tone={wkAttention > 0 ? 'rose' : undefined} />
+            <RTile n={wkWon} label={`Converted · ${wkConvRate}%`} tone="emerald" />
+            <RTile n={inr(wkMoney)} label="Collected this week" />
+          </div>
+          <div className="rounded-xl bg-brandDark/[0.03] border border-brandDark/[0.06] px-3 py-2.5 text-sm font-semibold text-brandDark/70">
+            <span className="text-brandDark/45">Top source:</span> {wkTopSource}<span className="mx-1.5 text-brandDark/20">·</span><span className="text-brandDark/45">Pending payment:</span> {inr(wkPending)}
+          </div>
+          <p className="text-[11px] font-semibold text-brandDark/40">New leads, follow-ups and converted are counted from your own activity. Send this to the owner in one tap.</p>
+        </div>
+        <div className="flex items-center gap-2 px-5 py-3 border-t border-brandDark/10 shrink-0">
+          <button type="button" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(reportText)}`, '_blank', 'noopener')} className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 text-white text-sm font-black px-4 py-3"><MessageCircle className="w-4 h-4" strokeWidth={2.4} /> Send on WhatsApp</button>
+        </div>
+      </div>
+    </div>
+  ) : null;
   const fuLabel = (s?: string) => (s ? new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + (new Date(s).getHours() ? ', ' + new Date(s).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '') : '');
   const toLocalInput = (iso?: string) => {
     if (!iso) return '';
@@ -1295,6 +1347,8 @@ function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, 
           <button type="button" onClick={() => setView('list')} className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${view === 'list' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>List</button>
           <button type="button" onClick={() => setView('pipeline')} className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${view === 'pipeline' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>Pipeline</button>
         </div>
+        {/* This week report */}
+        <button type="button" onClick={() => setReportOpen(true)} title="This week's report" className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3 sm:px-3.5 py-2.5 text-sm"><BarChart3 className="w-4 h-4" strokeWidth={2.2} /><span className="hidden sm:inline">This week</span></button>
         {/* Import / Export */}
         <button type="button" onClick={() => fileRef.current?.click()} title="Import leads from CSV" className="hidden sm:inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3.5 py-2.5 text-sm"><Upload className="w-4 h-4" strokeWidth={2.2} /> Import</button>
         <button type="button" onClick={exportCsv} title="Export leads to CSV" className="hidden sm:inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3.5 py-2.5 text-sm"><Download className="w-4 h-4" strokeWidth={2.2} /> Export</button>
@@ -1305,6 +1359,7 @@ function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, 
       {editModal}
       {waSheet}
       {detailsModal}
+      {reportModal}
       {/* KPI strip */}
       <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x lg:grid lg:grid-cols-4 lg:gap-3 lg:overflow-visible">
         <KpiCard n={leads.length} label="Total leads" />
