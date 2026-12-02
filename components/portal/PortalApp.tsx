@@ -79,6 +79,16 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => { try { if (localStorage.getItem('portal-nav') === 'mini') setCollapsed(true); } catch { /* ignore */ } }, []);
   const toggleCollapsed = () => setCollapsed((c) => { const n = !c; try { localStorage.setItem('portal-nav', n ? 'mini' : 'full'); } catch { /* ignore */ } return n; });
+  // Hand this client's lead-webhook token to the Android app (when the portal
+  // runs inside it), so the app can post captured WhatsApp/Google leads straight
+  // into this client's CRM — even when the app is in the background.
+  useEffect(() => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const w = window as any;
+      if (webhookToken && w.AndroidLead && typeof w.AndroidLead.setToken === 'function') w.AndroidLead.setToken(webhookToken);
+    } catch { /* ignore */ }
+  }, [webhookToken]);
   const [plans, setPlans] = useState<PortalPlan[]>(data.plans);
   const [menu, setMenu] = useState(false);
   const [pwOpen, setPwOpen] = useState(false);

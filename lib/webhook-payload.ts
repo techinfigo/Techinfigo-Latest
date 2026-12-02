@@ -96,7 +96,7 @@ const ALIASES = {
 const IGNORE = new Set([
   'token', 'key', 'googlekey', 'apikey', 'secret', 'code', 'status', 'formid', 'postid', 'formname', 'pageurl',
   'referer', 'referrer', 'useragent', 'remoteip', 'ip', 'time', 'date', 'timestamp', 'createdat', 'id', 'uniqueid',
-  'istest', 'test', 'credit', 'uniquequeryid', 'querytype', 'querytime', 'gotcha', 'honeypot', 'recaptcha', 'grecaptcharesponse', 'action', 'nonce',
+  'istest', 'test', 'credit', 'uniquequeryid', 'querytype', 'querytime', 'gotcha', 'honeypot', 'recaptcha', 'grecaptcharesponse', 'action', 'nonce', 'source', 'leadsource',
 ]);
 
 type Kind = keyof typeof ALIASES;

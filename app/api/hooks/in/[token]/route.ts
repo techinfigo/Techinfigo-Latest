@@ -45,6 +45,10 @@ async function handle(request: Request, token: string) {
 
   const pairs = await readPayload(request);
   const { found, name, answers, isTest } = pick(pairs);
+  // Optional explicit source (e.g. the app sends source=Google for GMB WhatsApp leads).
+  const explicitSource = pairs
+    .find((p) => ['source', 'leadsource'].includes(p.key.toLowerCase().replace(/[^a-z0-9]/g, '')))
+    ?.value.trim().slice(0, 40);
 
   // A plain visit to the link (some tools check it before saving) stores nothing.
   if (!found.phone && !found.email && !found.name && !found.firstName) {
@@ -54,7 +58,7 @@ async function handle(request: Request, token: string) {
   try {
     await intakeExternalLead({
       source: 'webhook',
-      sourceName: connection.name,
+      sourceName: explicitSource || connection.name,
       statsKey: connection.id,
       clientId: connection.clientId ?? null,
       name,
