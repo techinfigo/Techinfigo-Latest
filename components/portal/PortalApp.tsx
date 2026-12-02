@@ -1585,7 +1585,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
 
       {/* Desktop: CRM-style table */}
       <div className="hidden md:block overflow-x-auto rounded-2xl border-2 border-brandDark/10 bg-white shadow-card">
-        <table className="w-full min-w-[920px]">
+        <table className="w-full min-w-[1040px]">
           <thead className="bg-brandDark/[0.03] border-b-2 border-brandDark/10">
             <tr className="text-left text-[11px] font-black uppercase tracking-wider text-brandDark/45">
               <th className="px-4 py-3">Name &amp; Brand</th>
@@ -1594,7 +1594,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
               <th className="px-4 py-3">Next follow-up</th>
               <th className="px-4 py-3">Source</th>
               <th className="px-4 py-3">Owner</th>
-              <th className="px-4 py-3 text-right">Actions</th>
+              <th className="px-4 py-3 text-right min-w-[210px]">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-brandDark/5">
@@ -1623,20 +1623,20 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                     {/* Status */}
                     <td className="px-4 py-3"><StageSelect l={l} size="sm" /></td>
                     {/* Latest activity */}
-                    <td className="px-4 py-3">
-                      {last ? (
-                        <div className="max-w-[260px]">
-                          <div className="flex items-center gap-1.5 text-[11px] font-bold text-brandDark/70">
-                            <ActIcon className="w-3.5 h-3.5" strokeWidth={2.4} />
-                            <span>{last.type}</span>
-                            <span className="rounded bg-brandDark/5 px-1.5 py-0.5 text-[10px] font-semibold text-brandDark/45">{timeAgo(last.at)}</span>
-                          </div>
-                          <div className="mt-1 rounded-lg bg-brandDark/[0.03] border border-brandDark/[0.06] px-2 py-1.5">
-                            <p className="line-clamp-2 text-xs italic text-brandDark/70" title={last.note}>&ldquo;{last.note}&rdquo;</p>
+                    <td className="px-4 py-3 max-w-[280px]">
+                      {(last || l.note) ? (
+                        <div className="flex flex-col gap-1.5 max-w-[260px]">
+                          {last && (
+                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-brandDark/70">
+                              <ActIcon className="w-3.5 h-3.5 shrink-0" strokeWidth={2.4} />
+                              <span className="truncate">{last.type}</span>
+                              <span className="shrink-0 rounded border border-brandDark/10 bg-brandDark/5 px-1 py-0.5 text-[9px] font-semibold text-brandDark/45">{timeAgo(last.at)}</span>
+                            </div>
+                          )}
+                          <div className="rounded-lg bg-brandDark/[0.03] border border-brandDark/[0.08] px-2 py-1.5 shadow-sm">
+                            <p className="line-clamp-2 leading-relaxed text-xs font-semibold italic text-brandDark/75" title={last ? last.note : l.note}>&ldquo;{(last ? last.note : l.note) || 'No comment'}&rdquo;</p>
                           </div>
                         </div>
-                      ) : l.note ? (
-                        <p className="max-w-[240px] truncate text-xs italic text-brandDark/55" title={l.note}>&ldquo;{l.note}&rdquo;</p>
                       ) : <span className="text-brandDark/30 text-xs italic">No activity logged</span>}
                     </td>
                     {/* Next follow-up */}
@@ -1659,12 +1659,12 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                     </td>
                     {/* Actions */}
                     <td className="px-4 py-3">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-                        {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
-                        {l.email && <a href={`mailto:${l.email}`} title="Email" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Mail className="w-4 h-4 text-sky-600" strokeWidth={2.4} /></a>}
-                        <button type="button" onClick={() => setViewLead(l)} title="View details" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Eye className="w-4 h-4 text-brandDark/70" strokeWidth={2.4} /></button>
-                        <button type="button" onClick={() => openFu(l)} title="Log / Follow-up" className={`grid place-items-center h-8 w-8 rounded-lg border transition ${fuFor === l.id ? 'bg-brandDark border-brandDark' : 'border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10'}`}><PenLine className={`w-4 h-4 ${fuFor === l.id ? 'text-white' : 'text-violet-600'}`} strokeWidth={2.4} /></button>
+                      <div className="flex items-center justify-end gap-1.5 flex-nowrap">
+                        <button type="button" onClick={() => setViewLead(l)} title="View details" className="grid place-items-center p-1.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-slate-100 transition shadow-sm"><Eye className="w-3.5 h-3.5 text-brandDark" strokeWidth={2.4} /></button>
+                        {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center p-1.5 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 transition shadow-sm"><Phone className="w-3.5 h-3.5 text-blue-600" strokeWidth={2.4} /></a>}
+                        {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center p-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 transition shadow-sm"><MessageCircle className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2.4} /></button>}
+                        {l.email && <a href={`mailto:${l.email}`} title="Email" className="grid place-items-center p-1.5 rounded-lg border border-pink-200 bg-pink-50/70 hover:bg-pink-100 transition shadow-sm"><Mail className="w-3.5 h-3.5 text-pink-600" strokeWidth={2.4} /></a>}
+                        <button type="button" onClick={() => openFu(l)} title="Log / Follow-up" className={`grid place-items-center p-1.5 rounded-lg border transition shadow-sm ${fuFor === l.id ? 'bg-brandDark border-brandDark' : 'border-purple-200 bg-purple-50/70 hover:bg-purple-100'}`}><PenLine className={`w-3.5 h-3.5 ${fuFor === l.id ? 'text-white' : 'text-purple-600'}`} strokeWidth={2.4} /></button>
                       </div>
                     </td>
                   </tr>
