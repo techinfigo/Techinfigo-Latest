@@ -568,7 +568,10 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
   }
   for (const a of pending.docs.filter((d) => d.get('leadId')).sort((x, y) => Number(x.get('at')) - Number(y.get('at')))) {
     let l = s.leads.find((x) => x.id === a.get('leadId'));
-    if (!l && a.get('leadNew')) {
+    // Only resurrect a client-added lead while it's still fresh (not yet pulled
+    // into the CRM). An older leadNew that's missing from the snapshot was
+    // already imported and then deleted — don't bring it back.
+    if (!l && a.get('leadNew') && Date.now() - Number(a.get('at') || 0) < 30 * 60 * 1000) {
       l = { id: String(a.get('leadId')), name: String(a.get('leadName') || 'Lead'), phone: String(a.get('leadPhone') || ''), source: 'Added by you', status: 'New Lead', ...(String(a.get('leadAddress') || '') ? { address: String(a.get('leadAddress')) } : {}), at: new Date(Number(a.get('at')) || Date.now()).toISOString() };
       s.leads.unshift(l);
     }
