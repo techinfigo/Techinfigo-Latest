@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary } from '../../lib/portal-types';
@@ -1163,6 +1163,78 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       </div>
     </div>
   ) : null;
+
+  // Convert More — Performance: team leaderboard (2+ members) or a solo scorecard.
+  const [perfOpen, setPerfOpen] = useState(false);
+  const isTeam = team.length >= 2;
+  const memberStats = team
+    .map((name) => {
+      const mine = leads.filter((l) => (l.owner || '') === name);
+      const won = mine.filter((l) => l.status === 'Closed Won').length;
+      const acts = mine.reduce((n, l) => n + (l.activity || []).filter((a) => inWk(a.at)).length, 0);
+      return { name, count: mine.length, won, acts, rate: mine.length ? Math.round((won / mine.length) * 100) : 0 };
+    })
+    .sort((a, b) => b.won - a.won || b.acts - a.acts || b.count - a.count);
+  const wk2From = Date.now() - 14 * 86400000;
+  const inPrev = (iso?: string) => { if (!iso) return false; const t = new Date(iso).getTime(); return t >= wk2From && t < wkFrom; };
+  const pNewPrev = leads.filter((l) => inPrev(l.at)).length;
+  const pActsPrev = leads.reduce((n, l) => n + (l.activity || []).filter((a) => inPrev(a.at)).length, 0);
+  const pWorkedPrev = leads.filter((l) => (l.activity || []).some((a) => inPrev(a.at))).length;
+  const PerfTile = ({ now, prev, label }: { now: number; prev: number; label: string }) => {
+    const d = now - prev;
+    return (
+      <div className="rounded-2xl border-2 border-brandDark/10 bg-white p-3">
+        <p className="text-2xl font-black text-brandDark leading-none">{now}</p>
+        <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-brandDark/45">{label}</p>
+        <p className={`mt-1 text-[11px] font-black ${d > 0 ? 'text-emerald-600' : d < 0 ? 'text-rose-500' : 'text-brandDark/35'}`}>{d > 0 ? `▲ ${d}` : d < 0 ? `▼ ${Math.abs(d)}` : '— same'} <span className="font-semibold text-brandDark/35">vs last wk</span></p>
+      </div>
+    );
+  };
+  const perfModal = perfOpen ? (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setPerfOpen(false)}>
+      <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-brandDark/10 shrink-0">
+          <div>
+            <h3 className="text-lg font-black text-brandDark">🏆 {isTeam ? 'Team scoreboard' : 'My performance'}</h3>
+            <p className="text-xs font-semibold text-brandDark/50">{isTeam ? "This week's activity + overall conversions" : `This week vs last week (${wkRange})`}</p>
+          </div>
+          <button type="button" onClick={() => setPerfOpen(false)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+        </div>
+        <div className="nice-scroll overflow-y-auto px-5 py-4 grid gap-3">
+          {isTeam ? (
+            <ul className="grid gap-1.5">
+              {memberStats.map((m, i) => (
+                <li key={m.name} className="flex items-center gap-3 rounded-xl bg-white border border-brandDark/10 px-3 py-2.5">
+                  <span className="grid place-items-center h-8 w-8 rounded-full bg-brandDark/5 text-sm font-black text-brandDark/70 shrink-0">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-black text-brandDark truncate">{m.name}</p>
+                    <p className="text-[11px] font-semibold text-brandDark/45">{m.count} leads · {m.rate}% won</p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="text-sm font-black text-emerald-600">{m.won} won</p>
+                    <p className="text-[11px] font-semibold text-brandDark/45">{m.acts} this week</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <>
+              <div className="grid grid-cols-3 gap-2.5">
+                <PerfTile now={wkNew.length} prev={pNewPrev} label="New leads" />
+                <PerfTile now={wkActs} prev={pActsPrev} label="Follow-ups" />
+                <PerfTile now={wkWorked} prev={pWorkedPrev} label="Leads worked" />
+              </div>
+              <div className="rounded-xl bg-brandDark/[0.03] border border-brandDark/[0.06] px-3 py-2.5 text-sm font-semibold text-brandDark/70">
+                <span className="text-brandDark/45">Converted so far:</span> {wkWon} <span className="text-brandDark/35">({wkConvRate}%)</span>
+              </div>
+              <p className="text-[11px] font-semibold text-brandDark/40">Beat last week. Small steps every week add up to more sales.</p>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   const fuLabel = (s?: string) => (s ? new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + (new Date(s).getHours() ? ', ' + new Date(s).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '') : '');
   const toLocalInput = (iso?: string) => {
     if (!iso) return '';
@@ -1401,6 +1473,8 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
         {reviveList.length > 0 && (
           <button type="button" onClick={() => setReviveOpen(true)} title="Revive quiet leads" className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3 sm:px-3.5 py-2.5 text-sm"><RotateCcw className="w-4 h-4" strokeWidth={2.2} /><span className="hidden sm:inline">Revive</span><span className="grid place-items-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black">{reviveList.length}</span></button>
         )}
+        {/* Performance: team scoreboard or solo scorecard */}
+        <button type="button" onClick={() => setPerfOpen(true)} title={isTeam ? 'Team scoreboard' : 'My performance'} className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3 sm:px-3.5 py-2.5 text-sm"><Trophy className="w-4 h-4" strokeWidth={2.2} /><span className="hidden sm:inline">{isTeam ? 'Team' : 'My score'}</span></button>
         {/* This week report */}
         <button type="button" onClick={() => setReportOpen(true)} title="This week's report" className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3 sm:px-3.5 py-2.5 text-sm"><BarChart3 className="w-4 h-4" strokeWidth={2.2} /><span className="hidden sm:inline">This week</span></button>
         {/* Import / Export */}
@@ -1415,6 +1489,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       {detailsModal}
       {reportModal}
       {reviveModal}
+      {perfModal}
       {/* KPI strip */}
       <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x lg:grid lg:grid-cols-4 lg:gap-3 lg:overflow-visible">
         <KpiCard n={leads.length} label="Total leads" />
