@@ -1047,7 +1047,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
 
   // A live "Today" badge on leads that came in today — so fresh leads stand out.
   const TodayTag = ({ at }: { at?: string }) => (!isSameDay(at) ? null : (
-    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black px-2 py-0.5 shrink-0" title="Came in today">
+    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black px-2 py-0.5 shrink-0 animate-pulse" title="Came in today">
       <span className="relative flex h-1.5 w-1.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" /><span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" /></span>
       Today
     </span>
