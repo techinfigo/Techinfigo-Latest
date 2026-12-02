@@ -1044,6 +1044,23 @@ function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, 
         : { pill: 'bg-brandDark/[0.06] text-brandDark/60', accent: 'border-l-transparent', row: 'hover:bg-brandYellow/[0.05]', card: 'border-brandDark/10' };
   const isOpenLead = (l: PortalLead) => l.status !== 'Closed Won' && l.status !== 'Closed Lost';
   const needsStep = (l: PortalLead) => isOpenLead(l) && !l.nextFollowUp;
+
+  // Convert More — "Call first": who needs contacting right now, most urgent on top.
+  const callReason = (l: PortalLead): { score: number; label: string; tone: string } | null => {
+    if (!isOpenLead(l)) return null;
+    const fs = fuState(l);
+    if (fs === 'overdue') return { score: 1000 + daysAgo(l.nextFollowUp), label: 'Follow-up overdue', tone: 'bg-rose-100 text-rose-700' };
+    if (fs === 'today') return { score: 900, label: 'Follow-up today', tone: 'bg-amber-100 text-amber-800' };
+    const noAct = !l.activity || l.activity.length === 0;
+    if (l.status === 'New Lead' && noAct) {
+      const hrs = l.at ? Math.floor((Date.now() - new Date(l.at).getTime()) / 3600000) : 999;
+      if (hrs <= 1) return { score: 950, label: 'New — call now', tone: 'bg-rose-100 text-rose-700' };
+      return { score: 820 - Math.min(daysAgo(l.at) * 5, 200), label: 'New — not called yet', tone: 'bg-amber-100 text-amber-800' };
+    }
+    if (needsStep(l)) return { score: 500, label: 'Set next step', tone: 'bg-brandDark/5 text-brandDark/60' };
+    return null;
+  };
+  const callQueue = shown.map((l) => ({ l, r: callReason(l) })).filter((x): x is { l: PortalLead; r: NonNullable<ReturnType<typeof callReason>> } => !!x.r).sort((a, b) => b.r.score - a.r.score).slice(0, 6);
   const fuLabel = (s?: string) => (s ? new Date(s).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + (new Date(s).getHours() ? ', ' + new Date(s).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '') : '');
   const toLocalInput = (iso?: string) => {
     if (!iso) return '';
@@ -1303,6 +1320,33 @@ function LeadsTab({ leads, stages, businessType, team = [], onStage, onAddLead, 
       )}
       {view === 'list' && (
       <>
+      {callQueue.length > 0 && (
+        <div className="rounded-2xl border-2 border-brandYellow/40 bg-brandYellow/[0.07] p-3 sm:p-4">
+          <div className="flex items-center gap-2.5 mb-2.5">
+            <span className="grid place-items-center h-8 w-8 rounded-xl bg-brandYellow text-brandDark shrink-0"><Phone className="w-4 h-4" strokeWidth={2.6} /></span>
+            <div className="min-w-0">
+              <p className="text-sm font-black text-brandDark leading-tight">Call these first — {callQueue.length}</p>
+              <p className="text-[11px] font-semibold text-brandDark/55">Most urgent on top. Fastest reply wins the customer.</p>
+            </div>
+          </div>
+          <ul className="grid gap-1.5">
+            {callQueue.map(({ l, r }) => {
+              const digits = (l.phone || '').replace(/[^0-9]/g, '');
+              return (
+                <li key={l.id} className="flex items-center gap-2 rounded-xl bg-white border border-brandDark/10 px-3 py-2">
+                  <button type="button" onClick={() => setViewLead(l)} className="min-w-0 flex-1 text-left">
+                    <p className="text-sm font-black text-brandDark truncate">{l.name}</p>
+                    <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.source || 'Enquiry'}{l.phone ? ` · ${l.phone}` : ''}</p>
+                  </button>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${r.tone}`}>{r.label}</span>
+                  {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
+                  {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
       <ul className="md:hidden grid gap-3">
         {shown.map((l) => {
           const digits = (l.phone || '').replace(/[^0-9]/g, '');
