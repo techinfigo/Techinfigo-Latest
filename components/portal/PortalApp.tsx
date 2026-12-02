@@ -1045,6 +1045,14 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   const isOpenLead = (l: PortalLead) => l.status !== 'Closed Won' && l.status !== 'Closed Lost';
   const needsStep = (l: PortalLead) => isOpenLead(l) && !l.nextFollowUp;
 
+  // A live "Today" badge on leads that came in today — so fresh leads stand out.
+  const TodayTag = ({ at }: { at?: string }) => (!isSameDay(at) ? null : (
+    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 text-emerald-700 text-[10px] font-black px-2 py-0.5 shrink-0" title="Came in today">
+      <span className="relative flex h-1.5 w-1.5"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" /><span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-500" /></span>
+      Today
+    </span>
+  ));
+
   // Convert More — "Call first": who needs contacting right now, most urgent on top.
   const callReason = (l: PortalLead): { score: number; label: string; tone: string } | null => {
     if (!isOpenLead(l)) return null;
@@ -1543,6 +1551,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                 <div className="min-w-0 flex-1">
                   <button type="button" onClick={() => openEdit(l)} className="font-black text-[15px] leading-tight truncate text-left max-w-full">{l.priority ? `${PRIORITIES.find((p) => p.key === l.priority)?.emoji} ` : ''}{l.name}</button>
                   <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.company ? `${l.company} · ` : ''}{l.source || 'Enquiry'}{l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
+                  <div className="mt-1 empty:hidden"><TodayTag at={l.at} /></div>
                   {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/55 truncate max-w-full"><MapPin className="w-3 h-3 shrink-0 text-brandDark/40" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
                   {leadDetailSummary(l.details, businessType) && <p className="mt-0.5 text-[11px] font-bold text-brandDark/70 truncate">{leadDetailSummary(l.details, businessType)}</p>}
                   {l.owner && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/55"><span className="grid place-items-center w-4 h-4 rounded-full bg-brandDark/10 text-[8px] font-black text-brandDark/60">{l.owner.charAt(0).toUpperCase()}</span> {l.owner}</p>}
@@ -1609,6 +1618,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                       {l.address && <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/45 max-w-[220px]"><MapPin className="w-3 h-3 shrink-0 text-brandDark/35" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
                       {leadDetailSummary(l.details, businessType) && <p className="text-[11px] font-bold text-brandDark/60 max-w-[220px] truncate">{leadDetailSummary(l.details, businessType)}</p>}
                       <p className="text-[10px] font-semibold text-brandDark/30">{l.at ? new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</p>
+                      <div className="mt-1 empty:hidden"><TodayTag at={l.at} /></div>
                     </td>
                     {/* Status */}
                     <td className="px-4 py-3"><StageSelect l={l} size="sm" /></td>
