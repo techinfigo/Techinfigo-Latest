@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary } from '../../lib/portal-types';
@@ -102,6 +102,9 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     } catch { /* ignore */ }
   }, []);
   const toggleTheme = () => setTheme((t) => { const n = t === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('portal-theme', n); } catch { /* ignore */ } return n; });
+  // Pull the latest from the CRM (leads, calendar, payments) by reloading the portal.
+  const [refreshing, setRefreshing] = useState(false);
+  const refresh = () => { setRefreshing(true); try { window.location.reload(); } catch { setRefreshing(false); } };
   // Collapse the desktop sidebar to an icon-only rail (remembered per device).
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => { try { if (localStorage.getItem('portal-nav') === 'mini') setCollapsed(true); } catch { /* ignore */ } }, []);
@@ -344,6 +347,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
             <div className={`relative border-t border-brandBg/10 pt-3 ${collapsed ? 'grid gap-2 justify-items-center' : 'flex items-center gap-2'}`}>
               <div className="w-9 h-9 rounded-full bg-brandYellow text-brandDark grid place-items-center font-black shrink-0">{(data.person || data.business || 'C').charAt(0).toUpperCase()}</div>
               {!collapsed && <p className="min-w-0 flex-1 text-xs font-bold truncate">{data.person || data.business}</p>}
+              <button type="button" onClick={refresh} aria-label="Refresh" title="Refresh — get the latest" className="w-7 h-7 rounded-full bg-brandBg/10 text-brandBg grid place-items-center shrink-0"><RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} strokeWidth={2.4} /></button>
               <button type="button" onClick={toggleTheme} aria-label="Switch light / dark mode" className="w-7 h-7 rounded-full bg-brandBg/10 text-brandBg grid place-items-center shrink-0">{theme === 'dark' ? <Sun className="w-3.5 h-3.5" strokeWidth={2.4} /> : <Moon className="w-3.5 h-3.5" strokeWidth={2.4} />}</button>
               <button type="button" onClick={() => setMenu((m) => !m)} className={`text-brandBg/50 hover:text-brandBg leading-none shrink-0 ${collapsed ? 'w-7 h-7 rounded-full bg-brandBg/10 grid place-items-center text-sm' : 'px-1 text-lg'}`} aria-label="Account menu">⋯</button>
               {menu && (
@@ -368,7 +372,8 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                 <p className="font-black text-sm leading-tight truncate">{data.business || 'Your dashboard'}</p>
                 <p className="text-[11px] font-semibold text-brandBg/45 leading-tight">by Techinfigo</p>
               </div>
-              <button type="button" onClick={toggleTheme} aria-label="Switch light / dark mode" className="ml-auto w-9 h-9 rounded-full bg-brandBg/10 text-brandBg grid place-items-center">{theme === 'dark' ? <Sun className="w-4 h-4" strokeWidth={2.4} /> : <Moon className="w-4 h-4" strokeWidth={2.4} />}</button>
+              <button type="button" onClick={refresh} aria-label="Refresh" title="Refresh — get the latest" className="ml-auto w-9 h-9 rounded-full bg-brandBg/10 text-brandBg grid place-items-center"><RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} strokeWidth={2.4} /></button>
+              <button type="button" onClick={toggleTheme} aria-label="Switch light / dark mode" className="w-9 h-9 rounded-full bg-brandBg/10 text-brandBg grid place-items-center">{theme === 'dark' ? <Sun className="w-4 h-4" strokeWidth={2.4} /> : <Moon className="w-4 h-4" strokeWidth={2.4} />}</button>
               <div className="relative">
                 <button type="button" onClick={() => setMenu((m) => !m)} className="w-9 h-9 rounded-full bg-brandYellow text-brandDark font-black" aria-label="Account menu">{(data.person || data.business || 'C').charAt(0).toUpperCase()}</button>
                 {menu && (
