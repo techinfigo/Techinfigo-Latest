@@ -164,7 +164,7 @@ export const portalCookie = {
   maxAge: SESSION_DAYS * 86400,
 };
 
-export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[] };
+export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[] };
 
 /** The signed-in client's portal, or null (bad/expired cookie, access switched off, password changed). */
 export async function readPortal(token: string | undefined): Promise<PortalSession | null> {
@@ -196,6 +196,8 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     const deleted = new Set<string>(((snap.get('deletedLeads') as string[]) || []).map(String));
     if (deleted.size) snapshot.leads = snapshot.leads.filter((l) => !deleted.has(l.id));
     const team = members.map((mem) => String(mem?.name || '').trim()).filter(Boolean).slice(0, 20);
+    // Which portal tabs the CRM has unlocked for this client (Leads is always on).
+    const features = Array.isArray(snap.get('features')) ? (snap.get('features') as unknown[]).map((f) => String(f)) : ['leads'];
     const valid = new Set(stages.map((s) => s.name));
     for (const l of snapshot.leads) {
       const saved = leadStages[l.id];
@@ -207,7 +209,7 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
       const ow = str(leadOwner[l.id], 80);
       if (ow) l.owner = ow;
     }
-    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team };
+    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features };
   } catch {
     return null;
   }
@@ -481,7 +483,7 @@ export async function clientAddLead(clientId: string, name: string, phone: strin
 /* ---------------------------------------------------------- CRM (owner) */
 
 export type PortalTeamMember = { name: string; phone: string };
-export type PortalSetup = { clientId: string; enabled: boolean; phone: string; syncedAt: number; hasPassword: boolean; team?: PortalTeamMember[] };
+export type PortalSetup = { clientId: string; enabled: boolean; phone: string; syncedAt: number; hasPassword: boolean; team?: PortalTeamMember[]; features?: string[] };
 
 /** Agency adds / updates / removes a client's portal team (each staff logs in with own number + password). */
 export async function setPortalTeam(user: CrmUser, raw: Record<string, unknown>): Promise<{ team: PortalTeamMember[] } | string> {
@@ -616,11 +618,23 @@ export async function markLeadsDeleted(user: CrmUser, clientId: string, leadIds:
   return true;
 }
 
+/** Which portal tabs are unlocked for a client (set from the CRM). Leads is always on. */
+const PORTAL_FEATURES = ['leads', 'home', 'calendar', 'payments', 'docs', 'apps'];
+export async function setPortalFeatures(user: CrmUser, clientId: string, features: unknown): Promise<boolean> {
+  const list = Array.from(new Set((Array.isArray(features) ? features : []).map((f) => String(f)).filter((f) => PORTAL_FEATURES.includes(f))));
+  if (!list.includes('leads')) list.unshift('leads');
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists || snap.get('uid') !== user.uid) return false;
+  await ref.update({ features: list });
+  return true;
+}
+
 export async function portalStatus(user: CrmUser): Promise<PortalSetup[]> {
   const docs = await crmDb().collection(PORTALS).where('uid', '==', user.uid).get();
   return docs.docs.map((d) => {
     const members = Array.isArray(d.get('members')) ? (d.get('members') as Array<{ name?: string; phone?: string }>) : [];
-    return { clientId: d.id, enabled: !!d.get('enabled'), phone: String(d.get('phone') || ''), syncedAt: Number(d.get('syncedAt') || 0), hasPassword: !!d.get('passHash'), team: members.map((m) => ({ name: String(m?.name || ''), phone: String(m?.phone || '') })) };
+    return { clientId: d.id, enabled: !!d.get('enabled'), phone: String(d.get('phone') || ''), syncedAt: Number(d.get('syncedAt') || 0), hasPassword: !!d.get('passHash'), team: members.map((m) => ({ name: String(m?.name || ''), phone: String(m?.phone || '') })), features: Array.isArray(d.get('features')) ? (d.get('features') as unknown[]).map((f) => String(f)) : ['leads'] };
   });
 }
 

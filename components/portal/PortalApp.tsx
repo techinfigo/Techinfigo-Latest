@@ -13,10 +13,9 @@ import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetail
  */
 
 type Tab = 'home' | 'leads' | 'calendar' | 'payments' | 'docs' | 'apps';
-// Features that are live for clients today. Everything else shows a "Coming soon" lock.
-// To open another tab later, just add it here (e.g. add 'calendar').
-const OPEN_TABS: Tab[] = ['leads'];
-const isLocked = (t: Tab) => !OPEN_TABS.includes(t);
+// Which tabs are unlocked is set per client in the CRM (Portal tab). Leads is
+// always on; anything not in the client's list shows a "Coming soon" lock.
+const DEFAULT_OPEN_TABS: Tab[] = ['leads'];
 
 // Trim/limit the business-template field values before saving.
 function cleanDetails(d: Record<string, string>): Record<string, string> {
@@ -88,7 +87,10 @@ function badge(p: PortalPlan): { text: string; cls: string } {
   return { text: '🗓️ Planned', cls: 'bg-brandDark/5 text-brandDark/70' };
 }
 
-export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [] }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[] }) {
+export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[] }) {
+  // Leads is always available; the rest come from the client's CRM settings.
+  const unlocked: Tab[] = (openTabs && openTabs.length ? (openTabs as Tab[]) : DEFAULT_OPEN_TABS);
+  const isLocked = (t: Tab) => t !== 'leads' && !unlocked.includes(t);
   const [tab, setTab] = useState<Tab>('leads');
   // Light / dark theme — remembered per device, defaults to the phone's setting.
   const [theme, setTheme] = useState<'light' | 'dark'>('light');

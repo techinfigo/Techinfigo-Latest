@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, isClientId, markLeadsDeleted, portalStatus, pullActions, setPortalTeam, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, isClientId, markLeadsDeleted, portalStatus, pullActions, setPortalFeatures, setPortalTeam, setupPortal, syncPortal } from '../../../lib/portal';
 
 /**
  * Client portal, CRM side (another domain: CORS; signed in with the CRM
@@ -65,6 +65,9 @@ export async function POST(request: Request) {
         if (!isClientId(body.clientId)) return bad('Bad client.');
         await markLeadsDeleted(user, body.clientId, body.leadIds ?? body.leadId);
         return NextResponse.json({ ok: true }, { headers });
+      case 'features':
+        if (!isClientId(body.clientId)) return bad('Bad client.');
+        return (await setPortalFeatures(user, body.clientId, body.features)) ? NextResponse.json({ ok: true }, { headers }) : bad('No portal for this client.', 404);
       case 'status':
         return NextResponse.json({ ok: true, portals: await portalStatus(user) }, { headers });
       case 'pull':
