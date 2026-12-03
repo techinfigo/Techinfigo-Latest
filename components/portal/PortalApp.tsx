@@ -987,6 +987,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
     </div>
   ) : null;
   const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
   const [view, setView] = useState<'list' | 'pipeline'>('list');
   const [dragOver, setDragOver] = useState<string | null>(null);
   const [stageF, setStageF] = useState<Set<string>>(new Set());
@@ -1021,6 +1022,13 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   });
   const searched = base; // pipeline shows all stages (filtered by search/source/date)
   const shown = stageF.size === 0 ? base : base.filter((l) => stageF.has(stageName(l)));
+  // Show 20 leads per page.
+  const PAGE_SIZE = 20;
+  const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const curPage = Math.min(Math.max(1, page), pageCount);
+  const paged = shown.slice((curPage - 1) * PAGE_SIZE, curPage * PAGE_SIZE);
+  const stageFKey = Array.from(stageF).sort().join(',');
+  useEffect(() => { setPage(1); }, [q, stageFKey]);
   const newCount = leads.filter((l) => l.status === 'New Lead').length;
   const wonCount = leads.filter((l) => l.status === 'Closed Won').length;
   const daysAgo = (at?: string) => (at ? Math.floor((Date.now() - new Date(at).getTime()) / 86400000) : 0);
@@ -1550,7 +1558,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
         </div>
       )}
       <ul className="md:hidden grid gap-3">
-        {shown.map((l) => {
+        {paged.map((l) => {
           const digits = (l.phone || '').replace(/[^0-9]/g, '');
           const fs = fuState(l);
           const last = l.activity && l.activity[0];
@@ -1607,7 +1615,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
             </tr>
           </thead>
           <tbody className="divide-y divide-brandDark/5">
-            {shown.map((l) => {
+            {paged.map((l) => {
               const digits = (l.phone || '').replace(/[^0-9]/g, '');
               const wa = digits.length === 10 ? '91' + digits : digits;
               const fs = fuState(l);
@@ -1688,6 +1696,17 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
           </tbody>
         </table>
       </div>
+
+      {shown.length > PAGE_SIZE && (
+        <div className="flex items-center justify-between gap-3 mt-3 px-1 flex-wrap">
+          <p className="text-xs font-semibold text-brandDark/50">Showing {(curPage - 1) * PAGE_SIZE + 1}–{Math.min(curPage * PAGE_SIZE, shown.length)} of {shown.length}</p>
+          <div className="flex items-center gap-1.5">
+            <button type="button" disabled={curPage <= 1} onClick={() => setPage(curPage - 1)} className="rounded-lg border-2 border-brandDark/10 bg-white px-3 py-1.5 text-sm font-bold text-brandDark/70 hover:bg-brandDark/[0.04] disabled:opacity-40 disabled:cursor-not-allowed">Prev</button>
+            <span className="px-1 text-xs font-bold text-brandDark/60">Page {curPage} / {pageCount}</span>
+            <button type="button" disabled={curPage >= pageCount} onClick={() => setPage(curPage + 1)} className="rounded-lg border-2 border-brandDark/10 bg-white px-3 py-1.5 text-sm font-bold text-brandDark/70 hover:bg-brandDark/[0.04] disabled:opacity-40 disabled:cursor-not-allowed">Next</button>
+          </div>
+        </div>
+      )}
 
       {shown.length === 0 && (
         <div className="rounded-2xl bg-white border-2 border-dashed border-brandDark/15 p-8 text-center text-sm font-semibold text-brandDark/50">
