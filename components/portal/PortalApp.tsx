@@ -1056,6 +1056,8 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   // Convert More — "Call first": who needs contacting right now, most urgent on top.
   const callReason = (l: PortalLead): { score: number; label: string; tone: string } | null => {
     if (!isOpenLead(l)) return null;
+    // Already contacted today → rest it for the day so it doesn't keep sitting on top.
+    if (l.activity && l.activity[0]?.at && isSameDay(l.activity[0].at)) return null;
     const fs = fuState(l);
     if (fs === 'overdue') return { score: 1000 + daysAgo(l.nextFollowUp), label: 'Follow-up overdue', tone: 'bg-rose-100 text-rose-700' };
     if (fs === 'today') return { score: 900, label: 'Follow-up today', tone: 'bg-amber-100 text-amber-800' };
@@ -1065,10 +1067,15 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       if (hrs <= 1) return { score: 950, label: 'New — call now', tone: 'bg-rose-100 text-rose-700' };
       return { score: 820 - Math.min(daysAgo(l.at) * 5, 200), label: 'New — not called yet', tone: 'bg-amber-100 text-amber-800' };
     }
-    if (needsStep(l)) return { score: 500, label: 'Set next step', tone: 'bg-brandDark/5 text-brandDark/60' };
     return null;
   };
   const callQueue = shown.map((l) => ({ l, r: callReason(l) })).filter((x): x is { l: PortalLead; r: NonNullable<ReturnType<typeof callReason>> } => !!x.r).sort((a, b) => b.r.score - a.r.score).slice(0, 6);
+  // Tapping Call/WhatsApp in the "Call these first" list records the contact,
+  // which moves a New lead to Contacted so it drops off the list (what the
+  // client expects: "I called them, so it's handled now").
+  const markReached = (l: PortalLead, kind: 'call' | 'wa') => {
+    onFollowUp(l.id, { next: '', type: kind === 'call' ? 'Call' : 'WhatsApp', note: kind === 'call' ? 'Called (from call list)' : 'Messaged on WhatsApp (from call list)' });
+  };
 
   // Convert More — weekly owner report (last 7 days), built from existing data.
   const [reportOpen, setReportOpen] = useState(false);
@@ -1519,7 +1526,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
             <span className="grid place-items-center h-8 w-8 rounded-xl bg-brandYellow text-brandDark shrink-0"><Phone className="w-4 h-4" strokeWidth={2.6} /></span>
             <div className="min-w-0">
               <p className="text-sm font-black text-brandDark leading-tight">Call these first — {callQueue.length}</p>
-              <p className="text-[11px] font-semibold text-brandDark/55">Most urgent on top. Fastest reply wins the customer.</p>
+              <p className="text-[11px] font-semibold text-brandDark/55">Most urgent on top. Tap Call or WhatsApp — once you contact them, they leave this list.</p>
             </div>
           </div>
           <ul className="grid gap-1.5">
@@ -1532,8 +1539,8 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                     <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.source || 'Enquiry'}{l.phone ? ` · ${l.phone}` : ''}</p>
                   </button>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${r.tone}`}>{r.label}</span>
-                  {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-                  {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
+                  {l.phone && <a href={`tel:${l.phone}`} onClick={() => markReached(l, 'call')} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
+                  {digits && <button type="button" onClick={() => { markReached(l, 'wa'); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
                 </li>
               );
             })}
