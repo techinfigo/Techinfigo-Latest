@@ -81,6 +81,8 @@ const ALIASES = {
   phone: [
     'phone', 'phonenumber', 'phoneno', 'mobile', 'mobilenumber', 'mobileno', 'contact', 'contactnumber', 'contactno',
     'whatsapp', 'whatsappnumber', 'sendermobile', 'senderphone', 'tel', 'telephone', 'cell', 'number',
+    // Contact Form 7 / common default field names
+    'yourphone', 'yourmobile', 'yournumber', 'yourtel', 'yourcontact', 'yourwhatsapp',
   ],
   email: ['email', 'emailaddress', 'youremail', 'senderemail', 'workemail', 'mail', 'emailid'],
   company: ['company', 'companyname', 'business', 'businessname', 'brand', 'brandname', 'organisation', 'organization', 'sendercompany', 'firm', 'shopname', 'storename'],
