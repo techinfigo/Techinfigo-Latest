@@ -1070,6 +1070,8 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
     return null;
   };
   const callQueue = shown.map((l) => ({ l, r: callReason(l) })).filter((x): x is { l: PortalLead; r: NonNullable<ReturnType<typeof callReason>> } => !!x.r).sort((a, b) => b.r.score - a.r.score).slice(0, 6);
+  // Hidden for now — we'll revisit how "Call these first" should work. Flip to true to restore.
+  const SHOW_CALL_FIRST = false;
   // Tapping Call/WhatsApp in the "Call these first" list records the contact,
   // which moves a New lead to Contacted so it drops off the list (what the
   // client expects: "I called them, so it's handled now").
@@ -1520,7 +1522,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       )}
       {view === 'list' && (
       <>
-      {callQueue.length > 0 && (
+      {SHOW_CALL_FIRST && callQueue.length > 0 && (
         <div className="rounded-2xl border-2 border-brandYellow/40 bg-brandYellow/[0.07] p-3 sm:p-4">
           <div className="flex items-center gap-2.5 mb-2.5">
             <span className="grid place-items-center h-8 w-8 rounded-xl bg-brandYellow text-brandDark shrink-0"><Phone className="w-4 h-4" strokeWidth={2.6} /></span>
