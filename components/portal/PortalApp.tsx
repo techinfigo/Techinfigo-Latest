@@ -1418,13 +1418,13 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
               </div>
             </div>
             <div>
-              <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">What happened?</p>
+              <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">What was discussed? (conversation)</p>
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {fuOutcomes.map((o) => (
-                  <button key={o} type="button" onClick={() => setFuNote(o)} className={`rounded-full px-3 py-1 text-xs font-bold border-2 transition ${fuNote === o ? 'bg-brandYellow/30 border-brandYellow text-brandDark' : 'bg-brandYellow/10 border-brandYellow/40 text-brandDark/70 hover:bg-brandYellow/20'}`}>{o}</button>
+                  <button key={o} type="button" onClick={() => setFuNote((n) => n.trim() ? `${n} · ${o}` : o)} className="rounded-full px-3 py-1 text-xs font-bold border-2 transition bg-brandYellow/10 border-brandYellow/40 text-brandDark/70 hover:bg-brandYellow/25">{o}</button>
                 ))}
               </div>
-              <input value={fuNote} onChange={(e) => setFuNote(e.target.value)} placeholder="Type a note, or tap a quick reply above" className="w-full rounded-lg border-2 border-brandDark/10 px-3 py-2.5 text-sm" />
+              <textarea value={fuNote} onChange={(e) => setFuNote(e.target.value)} rows={3} placeholder="Write what the customer said and what you talked about, e.g. 'Called — wants price for 2 units, will decide by Monday, asked for GST bill'" className="w-full rounded-lg border-2 border-brandDark/10 px-3 py-2.5 text-sm resize-y" />
             </div>
             <div>
               <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">Remind me on (pick date &amp; time)</p>
