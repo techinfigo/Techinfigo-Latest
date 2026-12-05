@@ -87,7 +87,7 @@ function badge(p: PortalPlan): { text: string; cls: string } {
   return { text: '🗓️ Planned', cls: 'bg-brandDark/5 text-brandDark/70' };
 }
 
-export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[] }) {
+export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string }) {
   // Leads is always available; the rest come from the client's CRM settings.
   const unlocked: Tab[] = (openTabs && openTabs.length ? (openTabs as Tab[]) : DEFAULT_OPEN_TABS);
   const isLocked = (t: Tab) => t !== 'leads' && !unlocked.includes(t);
@@ -211,10 +211,9 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       if (l.id !== id) return l;
       const next = { ...l };
       if (fu.next) next.nextFollowUp = fu.next;
-      if (fu.note) {
-        next.activity = [{ type: fu.type || 'Other', note: fu.note, at: new Date().toISOString() }, ...(l.activity || [])].slice(0, 20);
-        if (next.status === 'New Lead') next.status = 'Contacted';
-      }
+      // Every save logs one entry (so the history/count is honest).
+      next.activity = [{ type: fu.type || 'Other', note: fu.note, at: new Date().toISOString(), ...(me ? { by: me } : {}) }, ...(l.activity || [])].slice(0, 50);
+      if (next.status === 'New Lead') next.status = 'Contacted';
       return next;
     }));
     await fetch('/api/portal/act', {
@@ -859,7 +858,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
             {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
             {digits && <button type="button" onClick={() => { setViewLead(null); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
             {l.email && <a href={`mailto:${l.email}`} title="Email" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Mail className="w-4 h-4 text-sky-600" strokeWidth={2.4} /></a>}
-            <button type="button" onClick={() => { setViewLead(null); openFu(l); }} className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-brandDark/15 text-brandDark/70 text-sm font-bold px-3 h-10"><Clock className="w-4 h-4" strokeWidth={2.4} /> Follow-up</button>
+            <button type="button" onClick={() => { setViewLead(null); openFu(l); }} className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-brandDark/15 text-brandDark/70 text-sm font-bold px-3 h-10"><Clock className="w-4 h-4" strokeWidth={2.4} /> Follow-up{(l.activity?.length || 0) > 0 ? <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brandDark text-white text-[10px] font-black">{l.activity!.length}</span> : null}</button>
             <button type="button" onClick={() => { setViewLead(null); openEdit(l); }} className="inline-flex items-center gap-1.5 rounded-xl bg-brandDark text-white text-sm font-bold px-3 h-10"><PenLine className="w-4 h-4" strokeWidth={2.4} /> Edit</button>
           </div>
         </div>
@@ -1276,21 +1275,15 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
   };
   const openFu = (l: PortalLead) => {
-    if (fuFor === l.id) { setFuFor(null); return; }
     setFuFor(l.id); setFuType('Call'); setFuNote(''); setFuNext(toLocalInput(l.nextFollowUp));
-  };
-  const quickNext = (days: number, hour: number) => {
-    const d = new Date();
-    d.setDate(d.getDate() + days);
-    d.setHours(hour, 0, 0, 0);
-    setFuNext(toLocalInput(d.toISOString()));
   };
   const saveFu = (id: string) => {
     if (!fuNote.trim() && !fuNext) { setFuFor(null); return; }
     onFollowUp(id, { next: fuNext ? new Date(fuNext).toISOString() : '', type: fuType, note: fuNote.trim() });
     setFuFor(null);
   };
-  const actTypes = ['Call', 'WhatsApp', 'Visit', 'Other'];
+  const actTypes = ['Call', 'WhatsApp', 'Other'];
+  const fuOutcomes = ['Interested', 'Not now', 'No answer', 'Wrong number'];
   const sourceList = Array.from(new Set(leads.map((l) => l.source).filter(Boolean))) as string[];
   const activeFilters = stageF.size + sourceF.size + priF.size + (fromD || toD ? 1 : 0);
   const toggleStage = (s: string) => setStageF((prev) => { const n = new Set(prev); if (n.has(s)) n.delete(s); else n.add(s); return n; });
@@ -1390,31 +1383,80 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
     );
   };
 
-  // Shared follow-up / activity editor (used in the table, cards and pipeline).
-  const fuEditor = (id: string) => (
-    <div className="rounded-xl bg-brandBg/60 border-2 border-brandDark/10 p-3 grid gap-2.5">
-      <div className="flex flex-wrap gap-1.5">
-        {actTypes.map((t) => (
-          <button key={t} type="button" onClick={() => setFuType(t)} className={`rounded-full px-3 py-1 text-xs font-bold border-2 transition ${fuType === t ? 'bg-brandDark text-white border-brandDark' : 'bg-white text-brandDark/60 border-brandDark/10'}`}>{t}</button>
-        ))}
-      </div>
-      <input value={fuNote} onChange={(e) => setFuNote(e.target.value)} placeholder="What happened? e.g. Called — interested, wants price" className="rounded-lg border-2 border-brandDark/10 px-3 py-2 text-sm" />
-      <div className="flex flex-wrap items-center gap-1.5">
-        <label className="text-xs font-bold text-brandDark/50 mr-0.5">Remind me:</label>
-        {([['Today 6pm', 0, 18], ['Tomorrow', 1, 10], ['In 3 days', 3, 10], ['Next week', 7, 10]] as [string, number, number][]).map(([lbl, d, h]) => (
-          <button key={lbl} type="button" onClick={() => quickNext(d, h)} className="rounded-full bg-white border-2 border-brandDark/10 px-2.5 py-1 text-xs font-bold text-brandDark/70 hover:border-brandYellow">{lbl}</button>
-        ))}
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <label className="text-xs font-bold text-brandDark/50">Next follow-up:</label>
-        <input type="datetime-local" value={fuNext} onChange={(e) => setFuNext(e.target.value)} className="rounded-lg border-2 border-brandDark/10 px-3 py-1.5 text-sm font-semibold" />
-        <div className="ml-auto flex gap-2">
-          <button type="button" onClick={() => setFuFor(null)} className="rounded-lg bg-brandDark/5 text-brandDark/60 text-sm font-bold px-3 py-1.5">Cancel</button>
-          <button type="button" onClick={() => saveFu(id)} className="rounded-lg bg-brandDark text-white text-sm font-bold px-4 py-1.5">Save</button>
+  // Follow-up popup: log what happened + set a custom reminder, and see the history.
+  const fuModal = (() => {
+    if (!fuFor) return null;
+    const l = leads.find((x) => x.id === fuFor);
+    if (!l) return null;
+    const digits = (l.phone || '').replace(/[^0-9]/g, '');
+    const history = l.activity || [];
+    const lastAt = history[0]?.at;
+    return (
+      <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setFuFor(null)}>
+        <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+          {/* Header: who + quick contact */}
+          <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-brandDark/10 shrink-0">
+            <div className="min-w-0">
+              <h3 className="text-lg font-black text-brandDark truncate">{l.name}</h3>
+              <p className="text-xs font-semibold text-brandDark/50 truncate">{l.phone || 'No phone'}{history.length ? ` · ${history.length} follow-up${history.length > 1 ? 's' : ''} done` : ''}{lastAt ? ` · last ${timeAgo(lastAt)}` : ''}</p>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-9 w-9 rounded-xl border border-brandDark/10 bg-brandDark/[0.05]"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
+              {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-9 w-9 rounded-xl border border-brandDark/10 bg-brandDark/[0.05]"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
+              <button type="button" onClick={() => setFuFor(null)} aria-label="Close" className="w-9 h-9 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+            </div>
+          </div>
+          {/* Body */}
+          <div className="nice-scroll overflow-y-auto px-5 py-4 grid gap-4">
+            <div>
+              <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">What did you do?</p>
+              <div className="flex flex-wrap gap-1.5">
+                {actTypes.map((t) => (
+                  <button key={t} type="button" onClick={() => setFuType(t)} className={`rounded-full px-4 py-1.5 text-sm font-bold border-2 transition ${fuType === t ? 'bg-brandDark text-white border-brandDark' : 'bg-white text-brandDark/60 border-brandDark/10'}`}>{t}</button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">What happened?</p>
+              <div className="flex flex-wrap gap-1.5 mb-2">
+                {fuOutcomes.map((o) => (
+                  <button key={o} type="button" onClick={() => setFuNote(o)} className={`rounded-full px-3 py-1 text-xs font-bold border-2 transition ${fuNote === o ? 'bg-brandYellow/30 border-brandYellow text-brandDark' : 'bg-brandYellow/10 border-brandYellow/40 text-brandDark/70 hover:bg-brandYellow/20'}`}>{o}</button>
+                ))}
+              </div>
+              <input value={fuNote} onChange={(e) => setFuNote(e.target.value)} placeholder="Type a note, or tap a quick reply above" className="w-full rounded-lg border-2 border-brandDark/10 px-3 py-2.5 text-sm" />
+            </div>
+            <div>
+              <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">Remind me on (pick date &amp; time)</p>
+              <input type="datetime-local" value={fuNext} onChange={(e) => setFuNext(e.target.value)} className="w-full rounded-lg border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" />
+              {fuNext && <button type="button" onClick={() => setFuNext('')} className="mt-1 text-xs font-bold text-brandDark/40">Clear reminder</button>}
+            </div>
+            {history.length > 0 && (
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">Follow-up history ({history.length})</p>
+                <ul className="grid gap-1.5">
+                  {history.map((a, i) => (
+                    <li key={i} className="rounded-xl bg-brandDark/[0.03] border border-brandDark/[0.06] px-3 py-2">
+                      <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-bold text-brandDark/70">
+                        <span>{a.type}</span>
+                        {a.at && <span className="rounded bg-brandDark/5 px-1.5 py-0.5 text-[10px] font-semibold text-brandDark/45">{timeAgo(a.at)}</span>}
+                        {a.by && <span className="rounded bg-brandDark/5 px-1.5 py-0.5 text-[10px] font-semibold text-brandDark/45">by {a.by}</span>}
+                      </div>
+                      {a.note && <p className="mt-0.5 text-xs text-brandDark/70">{a.note}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+          {/* Footer */}
+          <div className="flex items-center gap-2 px-5 py-3 border-t border-brandDark/10 shrink-0">
+            <button type="button" onClick={() => setFuFor(null)} className="rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold px-4 h-11">Cancel</button>
+            <button type="button" onClick={() => saveFu(l.id)} className="ml-auto flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 h-11">Save follow-up</button>
+          </div>
         </div>
       </div>
-    </div>
-  );
+    );
+  })();
 
   if (leads.length === 0) {
     return (
@@ -1519,6 +1561,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       {editModal}
       {waSheet}
       {detailsModal}
+      {fuModal}
       {reportModal}
       {reviveModal}
       {perfModal}
@@ -1599,9 +1642,8 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                 {l.email && <a href={`mailto:${l.email}`} aria-label="Email" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Mail className="w-4 h-4 text-sky-600" strokeWidth={2.4} /></a>}
                 <button type="button" onClick={() => setViewLead(l)} aria-label="View details" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Eye className="w-4 h-4 text-brandDark/70" strokeWidth={2.4} /></button>
                 <button type="button" onClick={() => openEdit(l)} aria-label="Edit lead" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><PenLine className="w-4 h-4 text-violet-600" strokeWidth={2.4} /></button>
-                <button type="button" onClick={() => openFu(l)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-white border-2 border-brandDark/15 text-brandDark/70 text-xs font-bold px-3 h-9"><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Follow-up</button>
+                <button type="button" onClick={() => openFu(l)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-white border-2 border-brandDark/15 text-brandDark/70 text-xs font-bold px-3 h-9"><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Follow-up{(l.activity?.length || 0) > 0 ? <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brandDark text-white text-[10px] font-black">{l.activity!.length}</span> : null}</button>
               </div>
-              {fuFor === l.id && <div className="mt-2.5">{fuEditor(l.id)}</div>}
             </li>
           );
         })}
@@ -1692,11 +1734,6 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                       </div>
                     </td>
                   </tr>
-                  {fuFor === l.id && (
-                    <tr className={rowBg}>
-                      <td colSpan={7} className="px-4 pb-3 pt-0">{fuEditor(l.id)}</td>
-                    </tr>
-                  )}
                 </React.Fragment>
               );
             })}
@@ -1760,7 +1797,6 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                             {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-7 w-7 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><MessageCircle className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2.4} /></button>}
                             <button type="button" onClick={() => openFu(l)} title="Log / Follow-up" className="grid place-items-center h-7 w-7 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><PenLine className="w-3.5 h-3.5 text-violet-600" strokeWidth={2.4} /></button>
                           </div>
-                          {fuFor === l.id && <div className="mt-2">{fuEditor(l.id)}</div>}
                         </div>
                       );
                     })}

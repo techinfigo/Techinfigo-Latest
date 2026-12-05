@@ -83,7 +83,7 @@ export async function POST(request: Request) {
     const type = typeof fu.type === 'string' ? fu.type.slice(0, 20) : '';
     const note = typeof fu.note === 'string' ? fu.note.trim().slice(0, 500) : '';
     if (!next && !note) return NextResponse.json({ ok: false, error: 'Bad request.' }, { status: 400, headers: H });
-    const fr = await clientLeadFollowUp(session.clientId, leadId, next, type, note).catch((e) => {
+    const fr = await clientLeadFollowUp(session.clientId, leadId, next, type, note, session.memberName || '').catch((e) => {
       console.error('[portal lead followup]', e);
       return 'bad' as const;
     });

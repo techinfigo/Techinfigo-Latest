@@ -125,7 +125,7 @@ export function cleanSnapshot(raw: unknown): PortalSnapshot {
           ? {
               activity: (l.activity as Record<string, unknown>[])
                 .slice(0, 20)
-                .map((a) => ({ type: str(a.type, 20) || 'Other', note: str(a.note, 500), at: str(a.at, 40) }))
+                .map((a) => ({ type: str(a.type, 20) || 'Other', note: str(a.note, 500), at: str(a.at, 40), ...(str(a.by, 80) ? { by: str(a.by, 80) } : {}) }))
                 .filter((a) => a.note || a.at),
             }
           : {}),
@@ -146,8 +146,8 @@ function sessionKey(): Uint8Array {
   return createHash('sha256').update(`techinfigo-client-portal:${secret}`).digest();
 }
 
-export async function makeSession(clientId: string, passVersion: number): Promise<string> {
-  return new SignJWT({ pv: passVersion })
+export async function makeSession(clientId: string, passVersion: number, member?: string): Promise<string> {
+  return new SignJWT({ pv: passVersion, ...(member ? { mn: member.slice(0, 80) } : {}) })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(clientId)
     .setAudience('client-portal')
@@ -164,7 +164,7 @@ export const portalCookie = {
   maxAge: SESSION_DAYS * 86400,
 };
 
-export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[] };
+export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string };
 
 /** The signed-in client's portal, or null (bad/expired cookie, access switched off, password changed). */
 export async function readPortal(token: string | undefined): Promise<PortalSession | null> {
@@ -189,6 +189,8 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     const leadPriority = (snap.get('leadPriority') || {}) as Record<string, string>;
     const leadDetails = (snap.get('leadDetails') || {}) as Record<string, unknown>;
     const leadOwner = (snap.get('leadOwner') || {}) as Record<string, string>;
+    // Durable follow-up log, kept outside the CRM snapshot so a resync never wipes it.
+    const leadFollowUps = (snap.get('leadFollowUps') || {}) as Record<string, Array<{ type?: string; note?: string; at?: string; by?: string }>>;
     // The client's team member names — used as the "Owner / Assigned to" options.
     const members = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string }>) : [];
     const snapshot = cleanSnapshot(snap.get('snapshot'));
@@ -208,8 +210,20 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
       if (Object.keys(d).length) l.details = { ...(l.details || {}), ...d };
       const ow = str(leadOwner[l.id], 80);
       if (ow) l.owner = ow;
+      // Merge the durable portal follow-up log with any CRM-side activity (newest first, de-duped).
+      const durable = Array.isArray(leadFollowUps[l.id])
+        ? leadFollowUps[l.id].map((a) => ({ type: str(a.type, 20) || 'Other', note: str(a.note, 500), at: str(a.at, 40), ...(str(a.by, 80) ? { by: str(a.by, 80) } : {}) }))
+        : [];
+      if (durable.length) {
+        const seen = new Set<string>();
+        l.activity = [...durable, ...(l.activity || [])]
+          .filter((a) => { const k = `${a.at}|${a.note}`; if (seen.has(k)) return false; seen.add(k); return true; })
+          .sort((a, b) => (b.at || '').localeCompare(a.at || ''))
+          .slice(0, 50);
+      }
     }
-    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features };
+    const memberName = String((payload as Record<string, unknown>).mn || '').trim() || undefined;
+    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName };
   } catch {
     return null;
   }
@@ -231,10 +245,10 @@ export async function login(phoneRaw: unknown, password: unknown): Promise<strin
   const teamDocs = await crmDb().collection(PORTALS).where('memberPhones', 'array-contains', phone).limit(3).get();
   for (const d of teamDocs.docs) {
     if (!d.get('enabled')) continue;
-    const members = Array.isArray(d.get('members')) ? (d.get('members') as Array<{ phone?: string; passHash?: string }>) : [];
+    const members = Array.isArray(d.get('members')) ? (d.get('members') as Array<{ phone?: string; passHash?: string; name?: string }>) : [];
     const m = members.find((x) => x && x.phone === phone);
     if (m && checkPassword(password, String(m.passHash || ''))) {
-      return makeSession(d.id, Number(d.get('passVersion') || 0));
+      return makeSession(d.id, Number(d.get('passVersion') || 0), String(m.name || '').trim());
     }
   }
   return null;
@@ -324,7 +338,7 @@ export async function clientLeadAction(clientId: string, leadId: string, status:
 }
 
 /** Client logs an activity and/or sets the next follow-up on a lead. */
-export async function clientLeadFollowUp(clientId: string, leadId: string, next: string, actType: string, actNote: string): Promise<'ok' | 'bad'> {
+export async function clientLeadFollowUp(clientId: string, leadId: string, next: string, actType: string, actNote: string, by = ''): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);
   let owner = '';
   let business = '';
@@ -337,16 +351,19 @@ export async function clientLeadFollowUp(clientId: string, leadId: string, next:
     const l = s.leads.find((x) => x.id === leadId);
     if (!l) return false;
     if (next) l.nextFollowUp = next;
-    if (actNote) {
-      const item = { type: actType || 'Other', note: actNote, at: nowIso };
-      l.activity = [item, ...(l.activity || [])].slice(0, 20);
-      if (l.status === 'New Lead') l.status = 'Contacted';
-    }
+    // Every save logs one entry (type is always set), so the count is honest.
+    const item = { type: actType || 'Other', note: actNote, at: nowIso, ...(by ? { by } : {}) };
+    l.activity = [item, ...(l.activity || [])].slice(0, 20);
+    if (l.status === 'New Lead') l.status = 'Contacted';
+    // Durable log kept outside the CRM snapshot so a resync never wipes the history.
+    const log = (snap.get('leadFollowUps') || {}) as Record<string, unknown[]>;
+    const existing = Array.isArray(log[leadId]) ? (log[leadId] as unknown[]) : [];
+    log[leadId] = [item, ...existing].slice(0, 50);
     owner = String(snap.get('uid') || '');
     business = s.business;
     leadName = l.name;
-    tx.update(ref, { snapshot: s });
-    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadNextFollowUp: next, leadActivityType: actType, leadActivityNote: actNote, at: Date.now() });
+    tx.update(ref, { snapshot: s, [`leadFollowUps.${leadId}`]: log[leadId] });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadNote: actNote, leadNextFollowUp: next, leadActivityType: actType, leadActivityNote: actNote, leadActivityBy: by, at: Date.now() });
     return true;
   });
   if (!ok) return 'bad';
