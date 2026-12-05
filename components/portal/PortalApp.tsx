@@ -1398,7 +1398,8 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
           <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-brandDark/10 shrink-0">
             <div className="min-w-0">
               <h3 className="text-lg font-black text-brandDark truncate">{l.name}</h3>
-              <p className="text-xs font-semibold text-brandDark/50 truncate">{l.phone || 'No phone'}{history.length ? ` · ${history.length} follow-up${history.length > 1 ? 's' : ''} done` : ''}{lastAt ? ` · last ${timeAgo(lastAt)}` : ''}</p>
+              <p className="text-xs font-semibold text-brandDark/50 truncate">{l.phone || 'No phone'}{history.length ? ` · ${history.length} follow-up${history.length > 1 ? 's' : ''} done` : ''}</p>
+              {lastAt && <p className="text-[11px] font-bold text-brandDark/40 truncate">Last: {new Date(lastAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</p>}
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-9 w-9 rounded-xl border border-brandDark/10 bg-brandDark/[0.05]"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
@@ -1437,11 +1438,11 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                   {history.map((a, i) => (
                     <li key={i} className="rounded-xl bg-brandDark/[0.03] border border-brandDark/[0.06] px-3 py-2">
                       <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-bold text-brandDark/70">
-                        <span>{a.type}</span>
-                        {a.at && <span className="rounded bg-brandDark/5 px-1.5 py-0.5 text-[10px] font-semibold text-brandDark/45">{timeAgo(a.at)}</span>}
-                        {a.by && <span className="rounded bg-brandDark/5 px-1.5 py-0.5 text-[10px] font-semibold text-brandDark/45">by {a.by}</span>}
+                        <span className="rounded-full bg-brandDark/10 px-2 py-0.5">{a.type}</span>
+                        {a.at && <span className="text-brandDark/80">{new Date(a.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>}
+                        {a.by ? <span className="rounded bg-emerald-50 text-emerald-700 px-1.5 py-0.5 text-[10px] font-bold">by {a.by}</span> : null}
                       </div>
-                      {a.note && <p className="mt-0.5 text-xs text-brandDark/70">{a.note}</p>}
+                      {a.note && <p className="mt-1 text-xs text-brandDark/70">{a.note}</p>}
                     </li>
                   ))}
                 </ul>
