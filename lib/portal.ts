@@ -217,7 +217,7 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
       if (durable.length) {
         const seen = new Set<string>();
         l.activity = [...durable, ...(l.activity || [])]
-          .filter((a) => { const k = `${a.at}|${a.note}`; if (seen.has(k)) return false; seen.add(k); return true; })
+          .filter((a) => { const k = `${(a.at || '').slice(0, 16)}|${a.note}`; if (seen.has(k)) return false; seen.add(k); return true; })
           .sort((a, b) => (b.at || '').localeCompare(a.at || ''))
           .slice(0, 50);
       }
@@ -655,12 +655,12 @@ export async function portalStatus(user: CrmUser): Promise<PortalSetup[]> {
   });
 }
 
-export type PortalAction = { id: string; clientId: string; planId: string; action: 'approve' | 'change'; comment: string; at: number; leadId?: string; leadStatus?: string; leadNote?: string; leadNew?: boolean; leadName?: string; leadPhone?: string };
+export type PortalAction = { id: string; clientId: string; planId: string; action: 'approve' | 'change'; comment: string; at: number; leadId?: string; leadStatus?: string; leadNote?: string; leadNew?: boolean; leadName?: string; leadPhone?: string; leadNextFollowUp?: string; leadActivityType?: string; leadActivityNote?: string; leadActivityBy?: string };
 
 export async function pullActions(user: CrmUser): Promise<PortalAction[]> {
   const docs = await crmDb().collection(PORTAL_ACTIONS).where('uid', '==', user.uid).get();
   return docs.docs
-    .map((d) => ({ id: d.id, clientId: String(d.get('clientId')), planId: String(d.get('planId') || ''), action: d.get('action') === 'change' ? ('change' as const) : ('approve' as const), comment: String(d.get('comment') || ''), at: Number(d.get('at') || 0), ...(d.get('leadId') ? { leadId: String(d.get('leadId')), leadStatus: String(d.get('leadStatus') || ''), leadNote: String(d.get('leadNote') || ''), ...(d.get('leadNew') ? { leadNew: true, leadName: String(d.get('leadName') || ''), leadPhone: String(d.get('leadPhone') || '') } : {}) } : {}) }))
+    .map((d) => ({ id: d.id, clientId: String(d.get('clientId')), planId: String(d.get('planId') || ''), action: d.get('action') === 'change' ? ('change' as const) : ('approve' as const), comment: String(d.get('comment') || ''), at: Number(d.get('at') || 0), ...(d.get('leadId') ? { leadId: String(d.get('leadId')), leadStatus: String(d.get('leadStatus') || ''), leadNote: String(d.get('leadNote') || ''), leadNextFollowUp: String(d.get('leadNextFollowUp') || ''), leadActivityType: String(d.get('leadActivityType') || ''), leadActivityNote: String(d.get('leadActivityNote') || ''), leadActivityBy: String(d.get('leadActivityBy') || ''), ...(d.get('leadNew') ? { leadNew: true, leadName: String(d.get('leadName') || ''), leadPhone: String(d.get('leadPhone') || '') } : {}) } : {}) }))
     .sort((a, b) => a.at - b.at);
 }
 
