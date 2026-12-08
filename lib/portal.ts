@@ -448,10 +448,12 @@ export async function clientEditLead(clientId: string, leadId: string, fields: {
     if (typeof fields.note === 'string') l.note = fields.note;
     if (typeof fields.address === 'string') l.address = fields.address;
     if (typeof fields.owner === 'string') l.owner = fields.owner;
-    if (hasDetails) { l.details = d; if (d.email) l.email = d.email; if (d.source) l.source = d.source; }
+    if (hasDetails) { l.details = { ...(l.details || {}), ...d }; if (d.email) l.email = d.email; if (d.source) l.source = d.source; }
     const owner = String(snap.get('uid') || '');
     const upd: Record<string, unknown> = { snapshot: s };
-    if (hasDetails) upd[`leadDetails.${leadId}`] = d;
+    // Merge (not replace) the saved details, so an edit can never wipe a detail
+    // (e.g. the appointment date) that wasn't part of this edit.
+    if (hasDetails) for (const [k, v] of Object.entries(d)) upd[`leadDetails.${leadId}.${k}`] = v;
     if (typeof fields.owner === 'string') upd[`leadOwner.${leadId}`] = fields.owner.slice(0, 80);
     tx.update(ref, upd);
     const act: Record<string, unknown> = { uid: owner, clientId, leadId, leadEdit: true, at: Date.now() };
