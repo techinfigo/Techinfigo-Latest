@@ -31,7 +31,8 @@ export type PortalLead = {
   status: PortalLeadStatus;     // agency CRM roll-up status
   stage?: string;               // the client's own pipeline stage (per business type)
   note?: string;
-  at?: string;
+  at?: string;                  // ISO datetime the lead was added
+  stageAt?: string;             // ISO datetime the pipeline stage was last changed
   nextFollowUp?: string;        // ISO datetime of the next planned call/visit
   activity?: PortalFollowUp[];  // recent logged activity, newest first
   priority?: 'Hot' | 'Warm' | 'Cold';  // how likely to convert — set by the client

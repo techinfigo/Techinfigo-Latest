@@ -189,6 +189,7 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     const leadPriority = (snap.get('leadPriority') || {}) as Record<string, string>;
     const leadDetails = (snap.get('leadDetails') || {}) as Record<string, unknown>;
     const leadOwner = (snap.get('leadOwner') || {}) as Record<string, string>;
+    const leadStageAt = (snap.get('leadStageAt') || {}) as Record<string, string>;
     // Durable follow-up log, kept outside the CRM snapshot so a resync never wipes it.
     const leadFollowUps = (snap.get('leadFollowUps') || {}) as Record<string, Array<{ type?: string; note?: string; at?: string; by?: string }>>;
     // The client's team member names — used as the "Owner / Assigned to" options.
@@ -210,6 +211,8 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
       if (Object.keys(d).length) l.details = { ...(l.details || {}), ...d };
       const ow = str(leadOwner[l.id], 80);
       if (ow) l.owner = ow;
+      const sAt = str(leadStageAt[l.id], 40);
+      if (sAt) l.stageAt = sAt;
       // Merge the durable portal follow-up log with any CRM-side activity (newest first, de-duped).
       const durable = Array.isArray(leadFollowUps[l.id])
         ? leadFollowUps[l.id].map((a) => ({ type: str(a.type, 20) || 'Other', note: str(a.note, 500), at: str(a.at, 40), ...(str(a.by, 80) ? { by: str(a.by, 80) } : {}) }))
@@ -403,7 +406,10 @@ export async function clientSetLeadStage(clientId: string, leadId: string, stage
     const owner = String(snap.get('uid') || '');
     const leadStages = (snap.get('leadStages') || {}) as Record<string, string>;
     leadStages[leadId] = stageName;
-    tx.update(ref, { snapshot: s, leadStages });
+    // Remember WHEN the stage was changed, so the pipeline card can show the date.
+    const leadStageAt = (snap.get('leadStageAt') || {}) as Record<string, string>;
+    leadStageAt[leadId] = new Date().toISOString();
+    tx.update(ref, { snapshot: s, leadStages, leadStageAt });
     tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadStatus: mappedStatus, at: Date.now() });
     return true;
   });

@@ -35,6 +35,12 @@ const pad = (n: number) => String(n).padStart(2, '0');
 const keyOf = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const inr = (n: number) => '₹' + Math.round(n).toLocaleString('en-IN');
 const niceDay = (k: string) => new Date(`${k}T00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+// Compact date like "9 Dec" from an ISO datetime (or date-only) string.
+const shortDate = (iso?: string) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+};
 const time12 = (t?: string) => {
   if (!t) return '';
   const [h, m] = t.split(':').map(Number);
@@ -1792,6 +1798,14 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                           {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/45 max-w-full"><MapPin className="w-3 h-3 shrink-0 text-brandDark/35" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
                           {leadDetailSummary(l.details, businessType) && <p className="mt-0.5 text-[11px] font-bold text-brandDark/60 truncate">{leadDetailSummary(l.details, businessType)}</p>}
                           <p className="text-[11px] font-semibold text-brandDark/40 mt-0.5">{l.source || 'Enquiry'}</p>
+                          {(l.at || l.stageAt) && (
+                            <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold text-brandDark/40 tabular-nums">
+                              <Calendar className="w-3 h-3 shrink-0 text-brandDark/30" strokeWidth={2.4} />
+                              {l.at ? `Added ${shortDate(l.at)}` : ''}
+                              {l.at && l.stageAt ? ' · ' : ''}
+                              {l.stageAt ? `${st.name} ${shortDate(l.stageAt)}` : ''}
+                            </p>
+                          )}
                           {fs ? <p className={`mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${fuTone(fs).pill}`}><Clock className="w-3 h-3" strokeWidth={2.4} /> {fs === 'today' ? 'Today' : fs === 'overdue' ? 'Overdue' : fuLabel(l.nextFollowUp)}</p> : needsStep(l) ? <button type="button" onClick={() => openFu(l)} className="mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 ring-1 ring-amber-300"><Clock className="w-3 h-3" strokeWidth={2.4} /> Set step</button> : null}
                           <div className="mt-2 flex gap-1.5">
                             {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-7 w-7 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-3.5 h-3.5 text-brandDark/80" strokeWidth={2.4} /></a>}
