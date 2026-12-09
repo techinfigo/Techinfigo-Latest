@@ -441,21 +441,36 @@ export async function clientEditLead(clientId: string, leadId: string, fields: {
     if (!snap.exists || !snap.get('enabled')) return false;
     const s = cleanSnapshot(snap.get('snapshot'));
     const l = s.leads.find((x) => x.id === leadId);
-    if (!l) return false;
-    if (typeof fields.name === 'string') l.name = fields.name;
-    if (typeof fields.phone === 'string') l.phone = fields.phone;
-    if (typeof fields.company === 'string') l.company = fields.company;
-    if (typeof fields.note === 'string') l.note = fields.note;
-    if (typeof fields.address === 'string') l.address = fields.address;
-    if (typeof fields.owner === 'string') l.owner = fields.owner;
-    if (hasDetails) { l.details = { ...(l.details || {}), ...d }; if (d.email) l.email = d.email; if (d.source) l.source = d.source; }
+    // Apply to the snapshot copy when the lead is present. It may be briefly
+    // absent (the CRM hasn't synced this lead into the snapshot yet) — in that
+    // case we DON'T bail: the durable writes below still persist the change, and
+    // readPortal merges them back the moment the lead appears. (Bailing here was
+    // why a set appointment could silently fail to save and then "disappear".)
+    if (l) {
+      if (typeof fields.name === 'string') l.name = fields.name;
+      if (typeof fields.phone === 'string') l.phone = fields.phone;
+      if (typeof fields.company === 'string') l.company = fields.company;
+      if (typeof fields.note === 'string') l.note = fields.note;
+      if (typeof fields.address === 'string') l.address = fields.address;
+      if (typeof fields.owner === 'string') l.owner = fields.owner;
+      if (hasDetails) { l.details = { ...(l.details || {}), ...d }; if (d.email) l.email = d.email; if (d.source) l.source = d.source; }
+    }
     const owner = String(snap.get('uid') || '');
-    const upd: Record<string, unknown> = { snapshot: s };
-    // Merge (not replace) the saved details, so an edit can never wipe a detail
-    // (e.g. the appointment date) that wasn't part of this edit.
-    if (hasDetails) for (const [k, v] of Object.entries(d)) upd[`leadDetails.${leadId}.${k}`] = v;
-    if (typeof fields.owner === 'string') upd[`leadOwner.${leadId}`] = fields.owner.slice(0, 80);
-    tx.update(ref, upd);
+    const upd: Record<string, unknown> = {};
+    if (l) upd.snapshot = s;
+    // Durable details — whole-map MERGE (never dotted field paths, which can fail
+    // for some lead ids). An edit can never wipe a detail that wasn't part of it,
+    // and a set appointment always persists, even if the lead wasn't in the
+    // snapshot above.
+    if (hasDetails && Object.keys(d).length) {
+      const cur = (snap.get('leadDetails') || {}) as Record<string, Record<string, string>>;
+      upd['leadDetails'] = { ...cur, [leadId]: { ...(cur[leadId] || {}), ...d } };
+    }
+    if (typeof fields.owner === 'string') {
+      const curOwner = (snap.get('leadOwner') || {}) as Record<string, string>;
+      upd['leadOwner'] = { ...curOwner, [leadId]: fields.owner.slice(0, 80) };
+    }
+    if (Object.keys(upd).length) tx.update(ref, upd);
     const act: Record<string, unknown> = { uid: owner, clientId, leadId, leadEdit: true, at: Date.now() };
     if (typeof fields.name === 'string') act.leadName = fields.name;
     if (typeof fields.phone === 'string') act.leadPhone = fields.phone;
