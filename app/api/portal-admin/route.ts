@@ -3,7 +3,7 @@ import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { sendEmail, emailShell } from '../../../lib/email';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, generatePortalReport, isClientId, markLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 
 /**
  * Client portal, CRM side (another domain: CORS; signed in with the CRM
@@ -65,6 +65,10 @@ export async function POST(request: Request) {
       case 'deleteLead':
         if (!isClientId(body.clientId)) return bad('Bad client.');
         await markLeadsDeleted(user, body.clientId, body.leadIds ?? body.leadId);
+        return NextResponse.json({ ok: true }, { headers });
+      case 'restoreLead':
+        if (!isClientId(body.clientId)) return bad('Bad client.');
+        await restoreLeadsDeleted(user, body.clientId, body.leadIds ?? body.leadId);
         return NextResponse.json({ ok: true }, { headers });
       case 'features':
         if (!isClientId(body.clientId)) return bad('Bad client.');

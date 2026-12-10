@@ -799,6 +799,20 @@ export async function markLeadsDeleted(user: CrmUser, clientId: string, leadIds:
   return true;
 }
 
+/**
+ * Step 11A: a lead restored from Trash in the CRM — lift its tombstone so the
+ * next CRM sync can bring it back into the client's portal.
+ */
+export async function restoreLeadsDeleted(user: CrmUser, clientId: string, leadIds: unknown): Promise<boolean> {
+  const ids = (Array.isArray(leadIds) ? leadIds : [leadIds]).map((x) => String(x || '')).filter(Boolean).slice(0, 100);
+  if (!ids.length) return false;
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists || snap.get('uid') !== user.uid) return false;
+  await ref.update({ deletedLeads: FieldValue.arrayRemove(...ids) });
+  return true;
+}
+
 /** Which portal tabs are unlocked for a client (set from the CRM). Leads is always on. */
 const PORTAL_FEATURES = ['leads', 'customers', 'siteteam', 'sources', 'home', 'calendar', 'payments', 'docs', 'apps'];
 export async function setPortalFeatures(user: CrmUser, clientId: string, features: unknown): Promise<boolean> {
