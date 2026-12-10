@@ -93,7 +93,7 @@ function badge(p: PortalPlan): { text: string; cls: string } {
   return { text: '🗓️ Planned', cls: 'bg-brandDark/5 text-brandDark/70' };
 }
 
-export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, alert24 = true, isOwner = true, customers = [] }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; alert24?: boolean; isOwner?: boolean; customers?: PortalCustomer[] }) {
+export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, alert24 = true, isOwner = true, customers = [], memberRole = '' }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; alert24?: boolean; isOwner?: boolean; customers?: PortalCustomer[]; memberRole?: string }) {
   // Leads is always available; the rest come from the client's CRM settings.
   const unlocked: Tab[] = (openTabs && openTabs.length ? (openTabs as Tab[]) : DEFAULT_OPEN_TABS);
   const isLocked = (t: Tab) => t !== 'leads' && !unlocked.includes(t);
@@ -258,6 +258,17 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, stage: stageName, ...(reason ? { reason } : {}), ...(convert ? { convert } : {}) }) }).catch(() => 0);
   };
 
+  // Step 6: Site Team marks a visit outcome.
+  const onVisit = async (leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', extra: { feedback?: string; note?: string; newDate?: string }) => {
+    const dateKey = businessType === 'realestate' ? 'sitevisit' : 'appointment';
+    setLeads((ls) => ls.map((l) => (l.id === leadId ? {
+      ...l,
+      visit: { status: outcome, feedback: extra.feedback, note: extra.note, by: me, at: new Date().toISOString(), done: outcome === 'visited' },
+      ...(outcome === 'rescheduled' && extra.newDate ? { details: { ...(l.details || {}), [dateKey]: extra.newDate } } : {}),
+    } : l)));
+    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId, visit: { outcome, ...extra } }) }).catch(() => 0);
+  };
+
   // --- Step 4: automatic stage moves (5-stage clients, when auto-stage is on) ---
   // Forward only; never moves a lead out of Converted / Lost.
   const isV2 = (stageList || []).some((s) => !!s.id);
@@ -360,6 +371,11 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     { t: 'docs', Icon: FileText, label: 'Documents' },
     { t: 'apps', Icon: Blocks, label: 'Connect' },
   ];
+
+  // Step 6: Site Team members get a dedicated visits-only screen.
+  if (memberRole === 'siteteam') {
+    return <SiteTeamView leads={leads.filter((l) => (l.owner || '') === me)} businessType={businessType} me={me} theme={theme} onVisit={onVisit} onLogout={logout} />;
+  }
 
   return (
     <div className={`portal-root min-h-[100svh] bg-brandBg text-brandDark${theme === 'dark' ? ' portal-dark' : ''}`} style={theme === 'dark' ? ({ '--color-brandDark': '#eaf1ef' } as React.CSSProperties) : undefined}>
@@ -1952,6 +1968,89 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                 </div>
               );
             })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ site team */
+
+const VISIT_FEEDBACK = ['Liked it', 'Thinking', 'Not liked', 'Budget issue'];
+function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout }: { leads: PortalLead[]; businessType?: string; me?: string; theme: 'light' | 'dark'; onVisit: (leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', extra: { feedback?: string; note?: string; newDate?: string }) => void; onLogout: () => void }) {
+  const dateKey = businessType === 'realestate' ? 'sitevisit' : 'appointment';
+  const visits = leads.filter((l) => l.details?.[dateKey]).sort((a, b) => (a.details?.[dateKey] || '').localeCompare(b.details?.[dateKey] || ''));
+  const [fbFor, setFbFor] = useState<string | null>(null);
+  const [fb, setFb] = useState('');
+  const [fbNote, setFbNote] = useState('');
+  const [reFor, setReFor] = useState<string | null>(null);
+  const [reDate, setReDate] = useState('');
+  const fmt = (d?: string) => { if (!d) return ''; const x = new Date(d); return isNaN(x.getTime()) ? d : x.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
+  return (
+    <div className={`portal-root min-h-[100svh] bg-brandBg text-brandDark${theme === 'dark' ? ' portal-dark' : ''}`}>
+      <div className="max-w-xl mx-auto p-4 sm:p-6">
+        <div className="flex items-center justify-between mb-4">
+          <div><h1 className="text-xl font-black">Your Visits</h1><p className="text-xs text-brandDark/50">Hi {me || 'there'} — today &amp; upcoming</p></div>
+          <button type="button" onClick={onLogout} className="text-sm font-bold text-red-500">Log out</button>
+        </div>
+        {visits.length === 0 ? (
+          <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">No visits assigned to you yet.</div>
+        ) : (
+          <div className="grid gap-3">
+            {visits.map((l) => {
+              const status = l.visit?.status;
+              return (
+                <div key={l.id} className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-black truncate">{l.name}</div>
+                      <div className="text-xs font-semibold text-brandDark/50">📅 {fmt(l.details?.[dateKey])}</div>
+                      {l.address && <div className="text-xs text-brandDark/45 truncate">📍 {l.address}</div>}
+                    </div>
+                    {l.phone && <a href={`tel:${l.phone}`} className="grid place-items-center h-9 w-9 rounded-xl border border-brandDark/10 bg-brandDark/5 shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
+                  </div>
+                  {status ? (
+                    <div className={`mt-3 rounded-xl px-3 py-2 text-sm font-bold ${status === 'visited' ? 'bg-emerald-50 text-emerald-700' : status === 'noshow' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>
+                      {status === 'visited' ? `✓ Visited${l.visit?.feedback ? ' — ' + l.visit.feedback : ''}` : status === 'noshow' ? 'Did not come' : 'Rescheduled'}{l.visit?.by ? ` · by ${l.visit.by}` : ''}
+                    </div>
+                  ) : (
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      <button type="button" onClick={() => { setFbFor(l.id); setFb(''); setFbNote(''); }} className="rounded-xl bg-brandDark text-brandBg text-xs font-black py-2.5">Visited</button>
+                      <button type="button" onClick={() => onVisit(l.id, 'noshow', {})} className="rounded-xl bg-brandDark/5 text-brandDark/70 text-xs font-black py-2.5">Didn&apos;t come</button>
+                      <button type="button" onClick={() => { setReFor(l.id); setReDate(''); }} className="rounded-xl bg-brandDark/5 text-brandDark/70 text-xs font-black py-2.5">Reschedule</button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {fbFor && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4" onClick={() => setFbFor(null)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-black text-brandDark">How did the visit go?</h3>
+            <div className="mt-3 grid gap-1.5">
+              {VISIT_FEEDBACK.map((f) => <button key={f} type="button" onClick={() => setFb(f)} className={`text-left text-sm font-semibold rounded-xl px-3 py-2 border-2 ${fb === f ? 'border-brandYellow bg-brandYellow/15 text-brandDark' : 'border-brandDark/10 text-brandDark/70'}`}>{f}</button>)}
+            </div>
+            <input value={fbNote} onChange={(e) => setFbNote(e.target.value)} placeholder="Note (optional)" className="mt-2 w-full rounded-xl border-2 border-brandDark/10 px-3 py-2 text-sm" />
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setFbFor(null)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+              <button type="button" disabled={!fb} onClick={() => { const id = fbFor; setFbFor(null); if (id) onVisit(id, 'visited', { feedback: fb, note: fbNote.trim() }); }} className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Save</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {reFor && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4" onClick={() => setReFor(null)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-black text-brandDark">New visit date</h3>
+            <input type="datetime-local" value={reDate} onChange={(e) => setReDate(e.target.value)} className="mt-3 w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" />
+            <div className="mt-4 flex justify-end gap-2">
+              <button type="button" onClick={() => setReFor(null)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+              <button type="button" disabled={!reDate} onClick={() => { const id = reFor; const d = reDate; setReFor(null); if (id && d) onVisit(id, 'rescheduled', { newDate: d }); }} className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Save</button>
+            </div>
           </div>
         </div>
       )}

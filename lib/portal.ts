@@ -164,7 +164,7 @@ export const portalCookie = {
   maxAge: SESSION_DAYS * 86400,
 };
 
-export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string; memberPerms?: MemberPerms | null; limits?: PortalLimits; settings?: ClientSettings; stageV2?: boolean; customers?: PortalCustomer[] };
+export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string; memberPerms?: MemberPerms | null; memberRole?: string; limits?: PortalLimits; settings?: ClientSettings; stageV2?: boolean; customers?: PortalCustomer[] };
 
 /** The signed-in client's portal, or null (bad/expired cookie, access switched off, password changed). */
 export async function readPortal(token: string | undefined): Promise<PortalSession | null> {
@@ -195,7 +195,8 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     // Durable follow-up log, kept outside the CRM snapshot so a resync never wipes it.
     const leadFollowUps = (snap.get('leadFollowUps') || {}) as Record<string, Array<{ type?: string; note?: string; at?: string; by?: string }>>;
     // The client's team member names — used as the "Owner / Assigned to" options.
-    const members = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string; perms?: MemberPerms }>) : [];
+    const members = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string; perms?: MemberPerms; role?: string }>) : [];
+    const leadVisits = (snap.get('leadVisits') || {}) as Record<string, { status?: string; feedback?: string; note?: string; by?: string; at?: string; done?: boolean }>;
     const snapshot = cleanSnapshot(snap.get('snapshot'));
     // Leads deleted in the CRM are tombstoned so they never show here again.
     const deleted = new Set<string>(((snap.get('deletedLeads') as string[]) || []).map(String));
@@ -222,6 +223,8 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
       if (ow) l.owner = ow;
       const sAt = str(leadStageAt[l.id], 40);
       if (sAt) l.stageAt = sAt;
+      const v = leadVisits[l.id];
+      if (v && (v.status || v.done)) l.visit = { status: str(v.status, 20), feedback: str(v.feedback, 40), note: str(v.note, 300), by: str(v.by, 80), at: str(v.at, 40), done: !!v.done };
       // Merge the durable portal follow-up log with any CRM-side activity (newest first, de-duped).
       const durable = Array.isArray(leadFollowUps[l.id])
         ? leadFollowUps[l.id].map((a) => ({ type: str(a.type, 20) || 'Other', note: str(a.note, 500), at: str(a.at, 40), ...(str(a.by, 80) ? { by: str(a.by, 80) } : {}) }))
@@ -238,10 +241,11 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     // Step 3: the logged-in team member's permissions (null = the owner, full access).
     const myMember = memberName ? members.find((m) => String(m?.name || '').trim() === memberName) : null;
     const memberPerms = (myMember && myMember.perms) ? myMember.perms : null;
+    const memberRole = myMember ? String(myMember.role || '') : '';
     const limits = { ...PORTAL_LIMITS_DEFAULT, ...((snap.get('limits') || {}) as Partial<PortalLimits>) };
     const settings = { ...CLIENT_SETTINGS_DEFAULT, ...((snap.get('clientSettings') || {}) as Partial<ClientSettings>) };
     const customers = Array.isArray(snap.get('customers')) ? (snap.get('customers') as PortalCustomer[]) : [];
-    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, limits, settings, stageV2, customers };
+    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, memberRole, limits, settings, stageV2, customers };
   } catch {
     return null;
   }
@@ -477,6 +481,41 @@ export async function clientSetLeadStage(clientId: string, leadId: string, stage
     leadStageAt[leadId] = nowIso;
     tx.update(ref, { snapshot: s, leadStages, leadStageAt });
     tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadStatus: mappedStatus, at: Date.now() });
+    return true;
+  });
+  return ok ? 'ok' : 'bad';
+}
+
+/** Step 6: Site Team marks a visit outcome (visited / did-not-come / rescheduled). */
+export async function clientMarkVisit(clientId: string, leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', opts: { feedback?: string; note?: string; newDate?: string; by?: string }): Promise<'ok' | 'bad'> {
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false;
+    const nowIso = new Date().toISOString();
+    const leadVisits = (snap.get('leadVisits') || {}) as Record<string, unknown>;
+    const prev = (leadVisits[leadId] || {}) as Record<string, unknown>;
+    const upd: Record<string, unknown> = {};
+    if (outcome === 'rescheduled') {
+      leadVisits[leadId] = { ...prev, status: 'rescheduled', by: (opts.by || '').slice(0, 80), at: nowIso, done: false };
+      if (opts.newDate) {
+        const businessType = String(snap.get('businessType') || '') || 'general';
+        const key = businessType === 'realestate' ? 'sitevisit' : 'appointment';
+        const leadDetails = (snap.get('leadDetails') || {}) as Record<string, Record<string, string>>;
+        leadDetails[leadId] = { ...(leadDetails[leadId] || {}), [key]: String(opts.newDate).slice(0, 40) };
+        upd['leadDetails'] = leadDetails;
+        const s = cleanSnapshot(snap.get('snapshot'));
+        const l = s.leads.find((x) => x.id === leadId);
+        if (l) { l.details = { ...(l.details || {}), [key]: String(opts.newDate).slice(0, 40) }; upd['snapshot'] = s; }
+      }
+    } else {
+      leadVisits[leadId] = { ...prev, status: outcome, feedback: (opts.feedback || '').slice(0, 40), note: (opts.note || '').slice(0, 300), by: (opts.by || '').slice(0, 80), at: nowIso, done: outcome === 'visited' };
+    }
+    upd['leadVisits'] = leadVisits;
+    tx.update(ref, upd);
+    const owner = String(snap.get('uid') || '');
+    const label = outcome === 'visited' ? `Visited${opts.feedback ? ' — ' + opts.feedback : ''}` : outcome === 'noshow' ? 'Did not come for the visit' : 'Visit rescheduled';
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadActivityType: 'Visit', leadActivityNote: `${label}${opts.note ? ' — ' + opts.note : ''}`, leadActivityBy: (opts.by || '').slice(0, 80), at: Date.now() });
     return true;
   });
   return ok ? 'ok' : 'bad';
@@ -759,7 +798,7 @@ export async function markLeadsDeleted(user: CrmUser, clientId: string, leadIds:
 }
 
 /** Which portal tabs are unlocked for a client (set from the CRM). Leads is always on. */
-const PORTAL_FEATURES = ['leads', 'customers', 'home', 'calendar', 'payments', 'docs', 'apps'];
+const PORTAL_FEATURES = ['leads', 'customers', 'siteteam', 'home', 'calendar', 'payments', 'docs', 'apps'];
 export async function setPortalFeatures(user: CrmUser, clientId: string, features: unknown): Promise<boolean> {
   const list = Array.from(new Set((Array.isArray(features) ? features : []).map((f) => String(f)).filter((f) => PORTAL_FEATURES.includes(f))));
   if (!list.includes('leads')) list.unshift('leads');

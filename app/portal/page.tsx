@@ -29,5 +29,5 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ d
   const token = (await cookies()).get(PORTAL_COOKIE)?.value;
   const session = isCrmConfigured() ? await readPortal(token) : null;
   if (!session) return <PortalLogin />;
-  return <PortalApp data={session.snapshot} syncedAt={session.syncedAt} webhookToken={session.webhookToken} businessType={session.businessType} stages={session.stages} team={session.team} openTabs={session.features} me={session.memberName} perms={session.memberPerms ?? null} autoStage={session.settings?.autoStage !== false} alert24={session.settings?.notContactedAlert !== false} isOwner={!session.memberName} customers={session.customers ?? []} />;
+  return <PortalApp data={session.snapshot} syncedAt={session.syncedAt} webhookToken={session.webhookToken} businessType={session.businessType} stages={session.stages} team={session.team} openTabs={session.features} me={session.memberName} perms={session.memberPerms ?? null} autoStage={session.settings?.autoStage !== false} alert24={session.settings?.notContactedAlert !== false} isOwner={!session.memberName} customers={session.customers ?? []} memberRole={session.memberRole ?? ''} />;
 }

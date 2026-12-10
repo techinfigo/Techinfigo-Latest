@@ -33,6 +33,7 @@ export type PortalLead = {
   note?: string;
   at?: string;                  // ISO datetime the lead was added
   stageAt?: string;             // ISO datetime the pipeline stage was last changed
+  visit?: { status?: string; feedback?: string; note?: string; by?: string; at?: string; done?: boolean }; // Step 6 site visit outcome
   nextFollowUp?: string;        // ISO datetime of the next planned call/visit
   activity?: PortalFollowUp[];  // recent logged activity, newest first
   priority?: 'Hot' | 'Warm' | 'Cold';  // how likely to convert — set by the client
@@ -66,6 +67,7 @@ export const LEAD_TEMPLATES: Record<string, LeadField[]> = {
     { key: 'bhk', label: 'BHK', kind: 'chips', options: ['1', '2', '3', '4+'] },
     { key: 'budget', label: 'Budget', kind: 'text', placeholder: 'e.g. ₹50 Lakh' },
     { key: 'location', label: 'Preferred location', kind: 'text', placeholder: 'e.g. Sikandra, Kamla Nagar' },
+    { key: 'sitevisit', label: 'Site visit date & time', kind: 'date' },
     { key: 'possession', label: 'Possession', kind: 'chips', options: ['Ready', 'Under construction'] },
     { key: 'source', label: 'Source', kind: 'select', options: LEAD_SOURCES },
   ],

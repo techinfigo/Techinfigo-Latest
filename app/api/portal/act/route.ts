@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientSetSettings, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientSetSettings, clientMarkVisit, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -75,6 +75,16 @@ export async function POST(request: Request) {
     };
     const er = await clientEditLead(session.clientId, raw.leadId.slice(0, 80), fields).catch((e2) => { console.error('[portal edit lead]', e2); return 'bad' as const; });
     return er === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+
+  // Site Team marks a visit outcome (Step 6).
+  if (raw && typeof raw.leadId === 'string' && raw.visit && typeof raw.visit === 'object') {
+    const v = raw.visit as Record<string, unknown>;
+    const outcome = (v.outcome === 'visited' || v.outcome === 'noshow' || v.outcome === 'rescheduled') ? v.outcome : null;
+    if (!outcome) return NextResponse.json({ ok: false, error: 'Bad request.' }, { status: 400, headers: H });
+    if (outcome === 'rescheduled' && !(typeof v.newDate === 'string' && v.newDate)) return NextResponse.json({ ok: false, error: 'Pick the new visit date.' }, { status: 400, headers: H });
+    const vr = await clientMarkVisit(session.clientId, raw.leadId.slice(0, 80), outcome, { feedback: typeof v.feedback === 'string' ? v.feedback : '', note: typeof v.note === 'string' ? v.note : '', newDate: typeof v.newDate === 'string' ? v.newDate : '', by: session.memberName || '' }).catch((e) => { console.error('[portal visit]', e); return 'bad' as const; });
+    return vr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Client moves a lead to one of their own pipeline stages.
