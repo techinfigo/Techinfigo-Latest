@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
+import { sendEmail, emailShell } from '../../../lib/email';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
 import { ackActions, isClientId, markLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 
@@ -74,6 +75,12 @@ export async function POST(request: Request) {
       case 'limits':
         if (!isClientId(body.clientId)) return bad('Bad client.');
         return (await setPortalLimits(user, body.clientId, body.limits)) ? NextResponse.json({ ok: true }, { headers }) : bad('No portal for this client.', 404);
+      case 'testEmail': {
+        const to = typeof body.to === 'string' ? body.to.trim() : '';
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return bad('Enter a valid email address.');
+        const r = await sendEmail(to, 'Techinfigo test email ✅', emailShell('Email is working', '<p>This is a test email from your Techinfigo CRM. If you received it, email sending is set up correctly and OTP codes will work.</p>'));
+        return r.ok ? NextResponse.json({ ok: true }, { headers }) : bad(r.error || 'Could not send.', 502);
+      }
       case 'webhookInfo': {
         if (!isClientId(body.clientId)) return bad('Bad client.');
         const token = await portalWebhookToken(user, body.clientId);
