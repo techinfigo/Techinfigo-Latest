@@ -93,7 +93,7 @@ function badge(p: PortalPlan): { text: string; cls: string } {
   return { text: '🗓️ Planned', cls: 'bg-brandDark/5 text-brandDark/70' };
 }
 
-export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null }) {
+export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, isOwner = true }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; isOwner?: boolean }) {
   // Leads is always available; the rest come from the client's CRM settings.
   const unlocked: Tab[] = (openTabs && openTabs.length ? (openTabs as Tab[]) : DEFAULT_OPEN_TABS);
   const isLocked = (t: Tab) => t !== 'leads' && !unlocked.includes(t);
@@ -142,6 +142,14 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   // "Lost" reason prompt (new 5-stage model only).
   const [lostPrompt, setLostPrompt] = useState<{ id: string; stageName: string } | null>(null);
   const [lostReason, setLostReason] = useState<string>('');
+  // Step 4: owner's auto-stage switch (Layer 2).
+  const [autoStageOn, setAutoStageOn] = useState<boolean>(autoStage);
+  const toggleAutoStage = async () => {
+    const next = !autoStageOn;
+    setAutoStageOn(next);
+    setMenu(false);
+    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings: { autoStage: next } }) }).catch(() => 0);
+  };
   const stageList: PortalStage[] = stages && stages.length ? stages : stagesForType(businessType);
   const newLeads = leads.filter((l) => l.status === 'New Lead').length;
   const leadStats = {
@@ -168,14 +176,17 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ planId: id, action: 'approve' }) }).catch(() => 0);
   };
 
-  const onAddLead = async (name: string, phone: string, note: string, address = '', details: Record<string, string> = {}) => {
+  const onAddLead = async (name: string, phone: string, note: string, address = '', details: Record<string, string> = {}, spoke?: boolean) => {
     const tempId = `plead-${Date.now()}`;
     const clean = cleanDetails(details);
-    setLeads((ls) => [{ id: tempId, name: name || 'Lead', phone, source: clean.source || 'Added by you', email: clean.email, status: 'New Lead', note, ...(address ? { address } : {}), ...(Object.keys(clean).length ? { details: clean } : {}), at: new Date().toISOString() }, ...ls]);
+    // Step 4: "Already spoke?" Yes → start at Contacted, No → New.
+    const startStatus: PortalLead['status'] = spoke ? 'Contacted' : 'New Lead';
+    const startStage = isV2 ? labelOfId(spoke ? 'contacted' : 'new') : undefined;
+    setLeads((ls) => [{ id: tempId, name: name || 'Lead', phone, source: clean.source || 'Added by you', email: clean.email, status: startStatus, ...(startStage ? { stage: startStage } : {}), note, ...(address ? { address } : {}), ...(Object.keys(clean).length ? { details: clean } : {}), at: new Date().toISOString() }, ...ls]);
     await fetch('/api/portal/act', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ newLead: { name, phone, note, address, details: clean } }),
+      body: JSON.stringify({ newLead: { name, phone, note, address, details: clean, ...(spoke !== undefined ? { spoke } : {}) } }),
     }).catch(() => 0);
   };
 
@@ -196,6 +207,8 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ leadId: id, edit: { ...fields, details: clean } }),
     }).catch(() => 0);
+    // Appointment / site-visit date set → Interested.
+    if (clean && (clean.appointment || clean.sitevisit)) autoAdvance(leads.find((x) => x.id === id), 'interested');
   };
 
   const onSetPriority = async (id: string, priority: 'Hot' | 'Warm' | 'Cold' | '') => {
@@ -230,6 +243,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ leadId: id, followUp: fu }),
     }).catch(() => 0);
+    autoAdvance(leads.find((x) => x.id === id), 'contacted'); // logged an activity → Contacted
   };
 
   const doStageMove = async (id: string, stageName: string, reason?: string) => {
@@ -237,6 +251,21 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     const mapped = idx >= 0 ? stageToStatus(stageList[idx], idx) : undefined;
     setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, stage: stageName, ...(mapped ? { status: mapped } : {}) } : l)));
     await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, stage: stageName, ...(reason ? { reason } : {}) }) }).catch(() => 0);
+  };
+
+  // --- Step 4: automatic stage moves (5-stage clients, when auto-stage is on) ---
+  // Forward only; never moves a lead out of Converted / Lost.
+  const isV2 = (stageList || []).some((s) => !!s.id);
+  const STAGE_RANK: Record<string, number> = { new: 0, contacted: 1, interested: 2, converted: 3, lost: 3 };
+  const curStageId = (l: PortalLead): string => (stageList.find((s) => s.name === l.stage)?.id as string) || 'new';
+  const labelOfId = (id: string): string | undefined => stageList.find((s) => s.id === id)?.name;
+  const autoAdvance = (lead: PortalLead | undefined, targetId: string) => {
+    if (!isV2 || !autoStageOn || !lead) return;
+    const cur = curStageId(lead);
+    if (cur === 'converted' || cur === 'lost') return;
+    if ((STAGE_RANK[targetId] ?? 0) <= (STAGE_RANK[cur] ?? 0)) return;
+    const label = labelOfId(targetId);
+    if (label) void doStageMove(lead.id, label, 'auto');
   };
 
   const onLeadStage = async (id: string, stageName: string) => {
@@ -400,6 +429,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
               <button type="button" onClick={() => setMenu((m) => !m)} className={`text-brandBg/50 hover:text-brandBg leading-none shrink-0 ${collapsed ? 'w-7 h-7 rounded-full bg-brandBg/10 grid place-items-center text-sm' : 'px-1 text-lg'}`} aria-label="Account menu">⋯</button>
               {menu && (
                 <div className={`absolute z-30 w-52 rounded-2xl bg-brandSurface ring-1 ring-brandBg/10 shadow-3xl p-2 text-sm font-semibold grid gap-0.5 ${collapsed ? 'bottom-0 left-full ml-2' : 'bottom-12 right-0'}`}>
+                  {isOwner && isV2 && <button type="button" onClick={toggleAutoStage} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandBg/10">{autoStageOn ? '✅' : '⬜'} Auto-move stages: {autoStageOn ? 'On' : 'Off'}</button>}
                   <button type="button" onClick={() => { setPwOpen(true); setMenu(false); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandBg/10">🔑 Change password</button>
                   <a href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-xl hover:bg-brandBg/10">💬 WhatsApp Techinfigo</a>
                   <button type="button" onClick={logout} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandBg/10 text-red-400">↩️ Log out</button>
@@ -428,6 +458,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                   <div className="absolute right-0 mt-2 w-52 rounded-2xl bg-white border border-brandDark/10 shadow-3xl p-2 text-sm font-semibold z-30">
                     {!alertsOn && (<button type="button" disabled={alertsBusy} onClick={() => { enableAlerts(); setMenu(false); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandDark/5">🔔 Turn on lead alerts</button>)}
                     {alertsOn && <p className="px-3 py-2 text-xs text-emerald-600 font-bold">🔔 Lead alerts on</p>}
+                    {isOwner && isV2 && <button type="button" onClick={toggleAutoStage} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandDark/5">{autoStageOn ? '✅' : '⬜'} Auto-move stages: {autoStageOn ? 'On' : 'Off'}</button>}
                     <button type="button" onClick={() => { setPwOpen(true); setMenu(false); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandDark/5">🔑 Change password</button>
                     <a href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-xl hover:bg-brandDark/5">💬 WhatsApp Techinfigo</a>
                     <button type="button" onClick={logout} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandDark/5 text-red-600">↩️ Log out</button>
@@ -787,9 +818,10 @@ const WA_TEMPLATES = [
   { label: 'Still interested?', text: 'Hello! Are you still interested? We would love to help you. Let us know. 🙂' },
 ];
 
-function LeadsTab({ leads, invoices = [], business = '', stages, businessType, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone, canAdd = true, canEdit = true, canSeePhone = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canSeePhone?: boolean }) {
+function LeadsTab({ leads, invoices = [], business = '', stages, businessType, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone, canAdd = true, canEdit = true, canSeePhone = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canSeePhone?: boolean }) {
   // Mask the DISPLAYED phone for staff without "see full phone" (call/WhatsApp still work).
   const showPhone = (p?: string) => { const d = (p || '').replace(/\D/g, ''); return canSeePhone ? (p || '') : (d ? `••••••${d.slice(-2)}` : ''); };
+  const isV2 = (stages || []).some((s) => !!s.id); // 5-stage model has stage ids
   const stageName = (l: PortalLead): string => l.stage || deriveStageName(l.status, stages);
   const tmpl = leadTemplate(businessType);
   const [adding, setAdding] = useState(false);
@@ -799,15 +831,17 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   const [nt, setNt] = useState('');
   const [addr, setAddr] = useState('');
   const [addDetails, setAddDetails] = useState<Record<string, string>>({});
+  const [spoke, setSpoke] = useState<boolean | null>(null); // Step 4: "Already spoke to them?"
   // When the phone app passes a call number, open the Add-Lead popup pre-filled.
   useEffect(() => {
     if (prefillPhone) { setAdding(true); setPh(prefillPhone); setFromCall(true); }
   }, [prefillPhone]);
-  const closeAdd = () => { setAdding(false); setFromCall(false); };
+  const closeAdd = () => { setAdding(false); setFromCall(false); setSpoke(null); };
   const submitAdd = () => {
     if (!nm.trim() && !ph.trim()) return;
-    onAddLead(nm.trim(), ph.trim(), nt.trim(), addr.trim(), addDetails);
-    setNm(''); setPh(''); setNt(''); setAddr(''); setAddDetails({}); setAdding(false); setFromCall(false);
+    if (isV2 && spoke === null) return; // must answer "already spoke?" on the 5-stage model
+    onAddLead(nm.trim(), ph.trim(), nt.trim(), addr.trim(), addDetails, spoke ?? undefined);
+    setNm(''); setPh(''); setNt(''); setAddr(''); setAddDetails({}); setSpoke(null); setAdding(false); setFromCall(false);
   };
   // Edit an existing lead's details.
   const [editId, setEditId] = useState<string | null>(null);
@@ -906,8 +940,8 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
             )}
           </div>
           <div className="flex items-center gap-1.5 px-5 py-3 border-t border-brandDark/10 shrink-0">
-            {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-            {digits && <button type="button" onClick={() => { setViewLead(null); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
+            {l.phone && <a href={`tel:${l.phone}`} onClick={() => markReached(l, 'call')} title="Call" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
+            {digits && <button type="button" onClick={() => { markReached(l, 'wa'); setViewLead(null); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
             {l.email && <a href={`mailto:${l.email}`} title="Email" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Mail className="w-4 h-4 text-sky-600" strokeWidth={2.4} /></a>}
             <button type="button" onClick={() => { setViewLead(null); openFu(l); }} className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-brandDark/15 text-brandDark/70 text-sm font-bold px-3 h-10"><Clock className="w-4 h-4" strokeWidth={2.4} /> Follow-up{(l.activity?.length || 0) > 0 ? <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brandDark text-white text-[10px] font-black">{l.activity!.length}</span> : null}</button>
             <button type="button" onClick={() => { setViewLead(null); openEdit(l); }} className="inline-flex items-center gap-1.5 rounded-xl bg-brandDark text-white text-sm font-bold px-3 h-10"><PenLine className="w-4 h-4" strokeWidth={2.4} /> Edit</button>
@@ -1035,10 +1069,19 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
             <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
               <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="e.g. wants 2BHK, budget 50L" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
             <div className="sm:col-span-2"><DetailsSection fields={tmpl} values={addDetails} setValues={setAddDetails} /></div>
+            {isV2 && (
+              <div className="sm:col-span-2">
+                <span className="text-xs font-bold text-brandDark/50">Already spoke to them? <span className="text-rose-500">*</span></span>
+                <div className="mt-1 flex gap-2">
+                  <button type="button" onClick={() => setSpoke(true)} className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-bold transition ${spoke === true ? 'border-brandYellow bg-brandYellow/15 text-brandDark' : 'border-brandDark/10 text-brandDark/60'}`}>Yes — already talked</button>
+                  <button type="button" onClick={() => setSpoke(false)} className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-bold transition ${spoke === false ? 'border-brandYellow bg-brandYellow/15 text-brandDark' : 'border-brandDark/10 text-brandDark/60'}`}>No — not yet</button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
         <div className="flex gap-2 px-5 py-4 border-t border-brandDark/10 shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
-          <button type="button" onClick={submitAdd} className="flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 py-3">Save lead</button>
+          <button type="button" onClick={submitAdd} disabled={isV2 && spoke === null} className="flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 py-3 disabled:opacity-40">Save lead</button>
           <button type="button" onClick={closeAdd} className="rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold px-5 py-3">Cancel</button>
         </div>
       </div>

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientSetSettings, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -35,9 +35,17 @@ export async function POST(request: Request) {
     const note = typeof nl.note === 'string' ? nl.note.trim().slice(0, 500) : '';
     const address = typeof nl.address === 'string' ? nl.address.trim().slice(0, 160) : '';
     const details = parseDetails(nl.details);
+    const spoke = typeof nl.spoke === 'boolean' ? nl.spoke : undefined;
     if (!name && !phone) return NextResponse.json({ ok: false, error: 'Enter a name or phone number.' }, { status: 400, headers: H });
-    const ar = await clientAddLead(session.clientId, name, phone, note, address, details).catch((e) => { console.error('[portal add lead]', e); return 'bad' as const; });
+    const ar = await clientAddLead(session.clientId, name, phone, note, address, details, spoke).catch((e) => { console.error('[portal add lead]', e); return 'bad' as const; });
     return ar === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+
+  // Owner (Client Admin) changes their own settings (Layer 2). Team members can't.
+  if (raw && raw.settings && typeof raw.settings === 'object') {
+    if (session.memberName) return NextResponse.json({ ok: false, error: 'Only the owner can change settings.' }, { status: 403, headers: H });
+    const sr = await clientSetSettings(session.clientId, raw.settings as Record<string, unknown>).catch((e) => { console.error('[portal settings]', e); return 'bad' as const; });
+    return sr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Client picks their business-type pipeline.

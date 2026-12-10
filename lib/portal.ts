@@ -23,7 +23,7 @@ const SESSION_DAYS = 30;
 /* ---------------------------------------------------------------- types */
 
 import type { PortalPlan, PortalLead, PortalSnapshot } from './portal-types';
-import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, permsForRole, PORTAL_LIMITS_DEFAULT, type PortalStage, type ClientStageId, type MemberRole, type MemberPerms, type PortalLimits } from './portal-types';
+import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, permsForRole, PORTAL_LIMITS_DEFAULT, CLIENT_SETTINGS_DEFAULT, type PortalStage, type ClientStageId, type MemberRole, type MemberPerms, type PortalLimits, type ClientSettings } from './portal-types';
 export type { PortalPlan, PortalInvoice, PortalService, PortalDoc, PortalLead, PortalSnapshot } from './portal-types';
 
 /* ------------------------------------------------------------- helpers */
@@ -164,7 +164,7 @@ export const portalCookie = {
   maxAge: SESSION_DAYS * 86400,
 };
 
-export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string; memberPerms?: MemberPerms | null; limits?: PortalLimits };
+export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string; memberPerms?: MemberPerms | null; limits?: PortalLimits; settings?: ClientSettings; stageV2?: boolean };
 
 /** The signed-in client's portal, or null (bad/expired cookie, access switched off, password changed). */
 export async function readPortal(token: string | undefined): Promise<PortalSession | null> {
@@ -239,7 +239,8 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     const myMember = memberName ? members.find((m) => String(m?.name || '').trim() === memberName) : null;
     const memberPerms = (myMember && myMember.perms) ? myMember.perms : null;
     const limits = { ...PORTAL_LIMITS_DEFAULT, ...((snap.get('limits') || {}) as Partial<PortalLimits>) };
-    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, limits };
+    const settings = { ...CLIENT_SETTINGS_DEFAULT, ...((snap.get('clientSettings') || {}) as Partial<ClientSettings>) };
+    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, limits, settings, stageV2 };
   } catch {
     return null;
   }
@@ -529,7 +530,7 @@ export async function clientEditLead(clientId: string, leadId: string, fields: {
   return ok ? 'ok' : 'bad';
 }
 
-export async function clientAddLead(clientId: string, name: string, phone: string, note: string, address = '', details: Record<string, string> = {}): Promise<'ok' | 'bad'> {
+export async function clientAddLead(clientId: string, name: string, phone: string, note: string, address = '', details: Record<string, string> = {}, spoke?: boolean): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const leadId = `plead-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const d = detailsMap(details);
@@ -539,13 +540,26 @@ export async function clientAddLead(clientId: string, name: string, phone: strin
     const snap = await tx.get(ref);
     if (!snap.exists || !snap.get('enabled')) return false;
     const s = cleanSnapshot(snap.get('snapshot'));
-    s.leads.unshift({ id: leadId, name: name || 'Lead', phone: phone || '', source: d.source || 'Added by you', status: 'New Lead', ...(d.email ? { email: d.email } : {}), ...(note ? { note } : {}), ...(address ? { address } : {}), ...(Object.keys(d).length ? { details: d } : {}), at: new Date().toISOString() });
+    // Step 4: on the 5-stage model, "already spoke" starts the lead at Contacted.
+    const stageV2 = String(snap.get('stageModel') || '') === 'v2';
+    const startId: ClientStageId = (stageV2 && spoke) ? 'contacted' : 'new';
+    const startStatus = (stageV2 && spoke) ? 'Contacted' : 'New Lead';
+    const nowIso = new Date().toISOString();
+    s.leads.unshift({ id: leadId, name: name || 'Lead', phone: phone || '', source: d.source || 'Added by you', status: startStatus, ...(d.email ? { email: d.email } : {}), ...(note ? { note } : {}), ...(address ? { address } : {}), ...(Object.keys(d).length ? { details: d } : {}), at: nowIso });
     owner = String(snap.get('uid') || '');
     business = s.business;
     const upd: Record<string, unknown> = { snapshot: s };
     if (Object.keys(d).length) upd[`leadDetails.${leadId}`] = d;
+    if (stageV2) {
+      const leadStages = (snap.get('leadStages') || {}) as Record<string, string>;
+      leadStages[leadId] = startId;
+      const leadStageAt = (snap.get('leadStageAt') || {}) as Record<string, string>;
+      leadStageAt[leadId] = nowIso;
+      upd.leadStages = leadStages;
+      upd.leadStageAt = leadStageAt;
+    }
     tx.update(ref, upd);
-    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadNew: true, leadName: name, leadPhone: phone, leadNote: note, leadAddress: address, ...(Object.keys(d).length ? { leadDetails: d } : {}), leadStatus: 'New Lead', at: Date.now() });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadNew: true, leadName: name, leadPhone: phone, leadNote: note, leadAddress: address, ...(Object.keys(d).length ? { leadDetails: d } : {}), leadStatus: startStatus, ...(stageV2 ? { leadStage: startId, leadStageAt: nowIso } : {}), at: Date.now() });
     return true;
   });
   if (!ok) return 'bad';
@@ -727,6 +741,21 @@ export async function setPortalFeatures(user: CrmUser, clientId: string, feature
   if (!snap.exists || snap.get('uid') !== user.uid) return false;
   await ref.update({ features: list });
   return true;
+}
+
+/** Layer 2: the Client Admin (owner) flips their own settings, within what the Super Admin gave. */
+export async function clientSetSettings(clientId: string, patch: Record<string, unknown>): Promise<'ok' | 'bad'> {
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists || !snap.get('enabled')) return 'bad';
+  const cur = (snap.get('clientSettings') || {}) as Partial<ClientSettings>;
+  const next: ClientSettings = {
+    whatsappAlerts: typeof patch.whatsappAlerts === 'boolean' ? patch.whatsappAlerts : (cur.whatsappAlerts ?? CLIENT_SETTINGS_DEFAULT.whatsappAlerts),
+    notContactedAlert: typeof patch.notContactedAlert === 'boolean' ? patch.notContactedAlert : (cur.notContactedAlert ?? CLIENT_SETTINGS_DEFAULT.notContactedAlert),
+    autoStage: typeof patch.autoStage === 'boolean' ? patch.autoStage : (cur.autoStage ?? CLIENT_SETTINGS_DEFAULT.autoStage),
+  };
+  await ref.set({ clientSettings: next }, { merge: true });
+  return 'ok';
 }
 
 /** Super-admin: switch a client's pipeline to the 5-stage model ('v2') or back to legacy (''). */
