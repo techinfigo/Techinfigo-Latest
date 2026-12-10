@@ -3,7 +3,7 @@ import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { sendEmail, emailShell } from '../../../lib/email';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, isClientId, markLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, generatePortalReport, isClientId, markLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 
 /**
  * Client portal, CRM side (another domain: CORS; signed in with the CRM
@@ -80,6 +80,14 @@ export async function POST(request: Request) {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return bad('Enter a valid email address.');
         const r = await sendEmail(to, 'Techinfigo test email ✅', emailShell('Email is working', '<p>This is a test email from your Techinfigo CRM. If you received it, email sending is set up correctly and OTP codes will work.</p>'));
         return r.ok ? NextResponse.json({ ok: true }, { headers }) : bad(r.error || 'Could not send.', 502);
+      }
+      case 'automations':
+        if (!isClientId(body.clientId)) return bad('Bad client.');
+        return (await setPortalAutomations(user, body.clientId, (body.automations || {}) as Record<string, unknown>)) ? NextResponse.json({ ok: true }, { headers }) : bad('No portal for this client.', 404);
+      case 'generateReport': {
+        if (!isClientId(body.clientId)) return bad('Bad client.');
+        const r = await generatePortalReport(body.clientId, typeof body.month === 'string' ? body.month : undefined);
+        return r === 'ok' ? NextResponse.json({ ok: true }, { headers }) : bad('Could not generate the report.', 500);
       }
       case 'webhookInfo': {
         if (!isClientId(body.clientId)) return bad('Bad client.');

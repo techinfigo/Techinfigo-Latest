@@ -1,9 +1,9 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, Users, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, Users, FileBarChart, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
-import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice, MemberPerms, PortalCustomer } from '../../lib/portal-types';
+import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice, MemberPerms, PortalCustomer, PortalReport, ClientAutomations } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary, LOST_REASONS, customerLabel } from '../../lib/portal-types';
 
 /**
@@ -12,7 +12,7 @@ import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetail
  * snapshot the CRM keeps up to date; nothing internal is ever in it.
  */
 
-type Tab = 'home' | 'leads' | 'customers' | 'sources' | 'calendar' | 'payments' | 'docs' | 'apps';
+type Tab = 'home' | 'leads' | 'customers' | 'sources' | 'reports' | 'calendar' | 'payments' | 'docs' | 'apps';
 // Which tabs are unlocked is set per client in the CRM (Portal tab). Leads is
 // always on; anything not in the client's list shows a "Coming soon" lock.
 const DEFAULT_OPEN_TABS: Tab[] = ['leads'];
@@ -93,10 +93,10 @@ function badge(p: PortalPlan): { text: string; cls: string } {
   return { text: '🗓️ Planned', cls: 'bg-brandDark/5 text-brandDark/70' };
 }
 
-export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, alert24 = true, isOwner = true, customers = [], memberRole = '' }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; alert24?: boolean; isOwner?: boolean; customers?: PortalCustomer[]; memberRole?: string }) {
+export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, alert24 = true, isOwner = true, customers = [], memberRole = '', reports = [], automations }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; alert24?: boolean; isOwner?: boolean; customers?: PortalCustomer[]; memberRole?: string; reports?: PortalReport[]; automations?: ClientAutomations }) {
   // Leads is always available; the rest come from the client's CRM settings.
   const unlocked: Tab[] = (openTabs && openTabs.length ? (openTabs as Tab[]) : DEFAULT_OPEN_TABS);
-  const isLocked = (t: Tab) => t !== 'leads' && !unlocked.includes(t);
+  const isLocked = (t: Tab) => t !== 'leads' && !(t === 'reports' && !!automations?.monthlyReport) && !unlocked.includes(t);
   const [tab, setTab] = useState<Tab>('leads');
   // Light / dark theme — remembered per device, defaults to the phone's setting.
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
@@ -367,6 +367,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     { t: 'leads', Icon: Target, label: 'Leads', count: newLeads },
     { t: 'customers', Icon: Users, label: customerLabel(businessType) },
     { t: 'sources', Icon: BarChart3, label: 'Lead Sources' },
+    ...(automations?.monthlyReport ? [{ t: 'reports' as Tab, Icon: FileBarChart, label: 'Reports' }] : []),
     { t: 'calendar', Icon: Calendar, label: 'Calendar', count: waiting.length },
     { t: 'payments', Icon: Receipt, label: 'Finances', count: dueInvoices.length },
     { t: 'docs', Icon: FileText, label: 'Documents' },
@@ -680,6 +681,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} alert24={alert24} />}
         {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={customers} businessType={businessType} canSeePhone={!perms || perms.seeFullPhone} />}
         {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} />}
+        {tab === 'reports' && !isLocked('reports') && <ReportsTab reports={reports} businessType={businessType} />}
         {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} leads={leads} invoices={data.invoices} businessType={businessType} isOwner={isOwner} showPayments={!isLocked('payments') && isOwner} onGoLeads={() => setTab('leads')} onGoFinances={() => setTab('payments')} />}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
@@ -2013,6 +2015,64 @@ function LeadSourcesTab({ leads }: { leads: PortalLead[] }) {
                 <div className="text-lg font-black text-brandDark tabular-nums">{s.count}</div>
                 <div className="text-[11px] text-brandDark/40">leads</div>
               </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ monthly reports */
+
+function ReportsTab({ reports, businessType }: { reports: PortalReport[]; businessType?: string }) {
+  const sorted = [...(reports || [])].sort((a, b) => (b.month || '').localeCompare(a.month || ''));
+  const monthName = (m: string) => {
+    const [y, mo] = (m || '').split('-');
+    const d = new Date(Number(y), Number(mo) - 1, 1);
+    return isNaN(d.getTime()) ? m : d.toLocaleString('en-IN', { month: 'long', year: 'numeric' });
+  };
+  const customerWord = customerLabel(businessType);
+  return (
+    <div className="p-4 sm:p-6 max-w-3xl mx-auto">
+      <h2 className="text-xl font-black text-brandDark mb-1">Monthly Reports</h2>
+      <p className="text-xs text-brandDark/50 mb-4">A simple month-by-month summary of your leads and work. Built automatically on the 1st of each month.</p>
+      {sorted.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">No reports yet. Your first report will appear on the 1st of next month.</div>
+      ) : (
+        <div className="grid gap-4">
+          {sorted.map((r) => (
+            <div key={r.id} className="rounded-3xl bg-white border-2 border-brandDark/10 p-5">
+              <div className="flex items-center justify-between gap-3 mb-4">
+                <h3 className="font-black text-brandDark text-lg">{monthName(r.month)}</h3>
+                <span className="text-[11px] text-brandDark/40">Made {new Date(r.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
+                {([
+                  { n: r.leads, l: 'New leads' },
+                  { n: r.conversions, l: customerWord },
+                  { n: r.sales, l: 'Sales', money: true },
+                  { n: r.posts, l: 'Posts done' },
+                ]).map((s, i) => (
+                  <div key={i} className="rounded-2xl bg-brandDark text-brandBg p-3.5 text-center">
+                    <div className="text-xl font-black tabular-nums text-brandYellow">{s.money ? `₹${(s.n || 0).toLocaleString('en-IN')}` : (s.n || 0)}</div>
+                    <div className="text-[11px] text-brandBg/60 mt-0.5">{s.l}</div>
+                  </div>
+                ))}
+              </div>
+              {r.bySource && r.bySource.length > 0 && (
+                <div>
+                  <div className="text-xs font-bold text-brandDark/50 mb-1.5">Leads by source</div>
+                  <div className="grid gap-1.5">
+                    {r.bySource.map((b) => (
+                      <div key={b.source} className="flex items-center justify-between text-sm">
+                        <span className="text-brandDark/80 truncate">{b.source}</span>
+                        <span className="font-black text-brandDark tabular-nums">{b.count}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           ))}
         </div>

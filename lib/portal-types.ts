@@ -296,6 +296,12 @@ export function resolveAccess(opts: {
   return !!member[action];
 }
 
+/* ===================== STEP 10: OPTIONAL AUTOMATIONS ===================== */
+export type ClientAutomations = { whatsappWelcome: boolean; sourceSummary: boolean; monthlyReport: boolean };
+export const AUTOMATIONS_DEFAULT: ClientAutomations = { whatsappWelcome: false, sourceSummary: false, monthlyReport: false };
+/** A stored monthly report (real numbers only; "—" where data is missing). */
+export type PortalReport = { id: string; month: string; createdAt: string; leads: number; bySource: { source: string; count: number }[]; conversions: number; sales: number; posts: number };
+
 /* ===================== STEP 5: CUSTOMERS (converted leads) ===================== */
 export type CustomerPurchase = { amount: number; date: string; item?: string; leadId: string; at: string };
 export type PortalCustomer = { id: string; leadId: string; name: string; phone: string; purchases: CustomerPurchase[]; total: number; firstAt: string; repeat?: boolean };

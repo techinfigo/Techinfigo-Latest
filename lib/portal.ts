@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { SignJWT, jwtVerify } from 'jose';
 import { FieldValue } from 'firebase-admin/firestore';
-import { crmDb } from './crm';
+import { crmDb, isCrmConfigured } from './crm';
 import { send, type CrmUser } from './crm-push';
 
 /**
@@ -23,7 +23,7 @@ const SESSION_DAYS = 30;
 /* ---------------------------------------------------------------- types */
 
 import type { PortalPlan, PortalLead, PortalSnapshot } from './portal-types';
-import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, permsForRole, PORTAL_LIMITS_DEFAULT, CLIENT_SETTINGS_DEFAULT, type PortalStage, type ClientStageId, type MemberRole, type MemberPerms, type PortalLimits, type ClientSettings, type PortalCustomer } from './portal-types';
+import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, permsForRole, PORTAL_LIMITS_DEFAULT, CLIENT_SETTINGS_DEFAULT, AUTOMATIONS_DEFAULT, type PortalStage, type ClientStageId, type MemberRole, type MemberPerms, type PortalLimits, type ClientSettings, type PortalCustomer, type ClientAutomations, type PortalReport } from './portal-types';
 export type { PortalPlan, PortalInvoice, PortalService, PortalDoc, PortalLead, PortalSnapshot } from './portal-types';
 
 /* ------------------------------------------------------------- helpers */
@@ -164,7 +164,7 @@ export const portalCookie = {
   maxAge: SESSION_DAYS * 86400,
 };
 
-export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string; memberPerms?: MemberPerms | null; memberRole?: string; limits?: PortalLimits; settings?: ClientSettings; stageV2?: boolean; customers?: PortalCustomer[] };
+export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string; memberPerms?: MemberPerms | null; memberRole?: string; limits?: PortalLimits; settings?: ClientSettings; stageV2?: boolean; customers?: PortalCustomer[]; automations?: ClientAutomations; reports?: PortalReport[] };
 
 /** The signed-in client's portal, or null (bad/expired cookie, access switched off, password changed). */
 export async function readPortal(token: string | undefined): Promise<PortalSession | null> {
@@ -245,7 +245,9 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     const limits = { ...PORTAL_LIMITS_DEFAULT, ...((snap.get('limits') || {}) as Partial<PortalLimits>) };
     const settings = { ...CLIENT_SETTINGS_DEFAULT, ...((snap.get('clientSettings') || {}) as Partial<ClientSettings>) };
     const customers = Array.isArray(snap.get('customers')) ? (snap.get('customers') as PortalCustomer[]) : [];
-    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, memberRole, limits, settings, stageV2, customers };
+    const automations = { ...AUTOMATIONS_DEFAULT, ...((snap.get('automations') || {}) as Partial<ClientAutomations>) };
+    const reports = Array.isArray(snap.get('reports')) ? (snap.get('reports') as PortalReport[]) : [];
+    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, memberRole, limits, settings, stageV2, customers, automations, reports };
   } catch {
     return null;
   }
@@ -822,6 +824,68 @@ export async function clientSetSettings(clientId: string, patch: Record<string, 
   };
   await ref.set({ clientSettings: next }, { merge: true });
   return 'ok';
+}
+
+/** Step 10: Super-admin turns a client's optional automations on/off. */
+export async function setPortalAutomations(user: CrmUser, clientId: string, patch: Record<string, unknown>): Promise<boolean> {
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists || snap.get('uid') !== user.uid) return false;
+  const cur = (snap.get('automations') || {}) as Partial<ClientAutomations>;
+  const next: ClientAutomations = {
+    whatsappWelcome: typeof patch.whatsappWelcome === 'boolean' ? patch.whatsappWelcome : (cur.whatsappWelcome ?? false),
+    sourceSummary: typeof patch.sourceSummary === 'boolean' ? patch.sourceSummary : (cur.sourceSummary ?? false),
+    monthlyReport: typeof patch.monthlyReport === 'boolean' ? patch.monthlyReport : (cur.monthlyReport ?? false),
+  };
+  await ref.set({ automations: next }, { merge: true });
+  return true;
+}
+
+/** Step 10C: build a month's report from the client's own data (real numbers only). */
+export async function generatePortalReport(clientId: string, monthKey?: string): Promise<'ok' | 'bad'> {
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists) return 'bad';
+  const month = monthKey || new Date().toISOString().slice(0, 7);
+  const s = cleanSnapshot(snap.get('snapshot'));
+  const monthLeads = s.leads.filter((l) => (l.at || '').slice(0, 7) === month);
+  const bySourceMap = new Map<string, number>();
+  for (const l of monthLeads) { const src = (l.source || 'Other').trim() || 'Other'; bySourceMap.set(src, (bySourceMap.get(src) || 0) + 1); }
+  const bySource = [...bySourceMap.entries()].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count);
+  const customers = (Array.isArray(snap.get('customers')) ? snap.get('customers') : []) as PortalCustomer[];
+  let sales = 0; let conversions = 0;
+  for (const c of customers) for (const p of (c.purchases || [])) if ((p.date || '').slice(0, 7) === month) { sales += p.amount || 0; conversions++; }
+  const posts = s.plans.filter((p) => (p.date || '').slice(0, 7) === month && p.status === 'Done').length;
+  const report: PortalReport = { id: `rep-${month}`, month, createdAt: new Date().toISOString(), leads: monthLeads.length, bySource, conversions, sales, posts };
+  const reports = (Array.isArray(snap.get('reports')) ? snap.get('reports') : []) as PortalReport[];
+  const next = [report, ...reports.filter((r) => r.month !== month)].sort((a, b) => b.month.localeCompare(a.month)).slice(0, 12);
+  await ref.set({ reports: next }, { merge: true });
+  return 'ok';
+}
+
+/**
+ * Step 10C: daily cron hook. On the 1st of the month, build last month's report
+ * for every client who has the monthly-report automation turned on. Safe to run
+ * any day — it only acts on the 1st, and re-running the same day just rebuilds
+ * the same report (no duplicates, no data touched).
+ */
+export async function runMonthlyReports(nowMs = Date.now()): Promise<{ generated: number }> {
+  if (!isCrmConfigured()) return { generated: 0 };
+  // Use IST so "the 1st" matches the client's local month.
+  const ist = new Date(nowMs + 5.5 * 3600000);
+  if (ist.getUTCDate() !== 1) return { generated: 0 };
+  // Previous month (the one that just ended), as YYYY-MM.
+  const prev = new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth() - 1, 1));
+  const month = prev.toISOString().slice(0, 7);
+  const all = await crmDb().collection(PORTALS).get();
+  let generated = 0;
+  for (const doc of all.docs) {
+    const autom = (doc.get('automations') || {}) as Partial<ClientAutomations>;
+    if (!autom.monthlyReport) continue;
+    const r = await generatePortalReport(doc.id, month).catch(() => 'bad' as const);
+    if (r === 'ok') generated++;
+  }
+  return { generated };
 }
 
 /** Super-admin: read a client's lead-capture webhook token (to show/copy the URL). */

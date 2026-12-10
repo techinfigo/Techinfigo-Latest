@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { runReminders } from '../../../lib/crm-reminders';
 import { runPortalLeadReminders } from '../../../lib/portal-reminders';
+import { runMonthlyReports } from '../../../lib/portal';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
 
 /**
@@ -33,7 +34,12 @@ async function handle(request: Request) {
       console.error('[portal-reminders] failed:', e);
       return { checked: 0, sent: 0 };
     });
-    return NextResponse.json({ ok: true, ...result, portalReminders: portal });
+    // On the 1st of the month, build last month's report for opted-in clients.
+    const monthly = await runMonthlyReports().catch((e) => {
+      console.error('[monthly-reports] failed:', e);
+      return { generated: 0 };
+    });
+    return NextResponse.json({ ok: true, ...result, portalReminders: portal, monthlyReports: monthly });
   } catch (error) {
     console.error('[crm-reminders] failed:', error);
     return NextResponse.json({ ok: false, error: 'Reminder run failed.' }, { status: 500 });
