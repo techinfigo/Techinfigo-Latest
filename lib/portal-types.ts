@@ -215,6 +215,85 @@ export function clientStageToAgencyStatus(id: ClientStageId): PortalLeadStatus {
   return 'Contacted';
 }
 
+/* ===================== STEP 3: ROLES, FEATURES & PERMISSIONS =====================
+ * One single source of truth. Three layers, resolved by ONE shared function
+ * (resolveAccess) used by both the CRM and the portal:
+ *   final access = (Super Admin gave the module) AND (Client Admin switched it on)
+ *                  AND (team member has the permission).
+ */
+
+/** Layer 1 — modules the Super Admin can grant per client. `built` = usable today. */
+export const PORTAL_MODULES: { id: string; label: string; built: boolean }[] = [
+  { id: 'leads', label: 'Leads', built: true },
+  { id: 'customers', label: 'Customers', built: false },     // Step 5
+  { id: 'bookings', label: 'Bookings calendar', built: false }, // Step 9
+  { id: 'siteteam', label: 'Site Team', built: false },      // Step 6
+  { id: 'integrations', label: 'Lead sources', built: false }, // Step 7
+  { id: 'autostage', label: 'Automatic stage changes', built: false }, // Step 4
+  { id: 'alert24', label: '24-hour not-contacted alert', built: false }, // Step 4
+  { id: 'whatsapp', label: 'WhatsApp alerts', built: false }, // Step 10
+  { id: 'reports', label: 'Reports', built: false },
+];
+
+/** Layer 1 — numeric limits the Super Admin sets per client. */
+export type PortalLimits = { maxTeam: number; maxSiteTeam: number; callNumbers: number };
+export const PORTAL_LIMITS_DEFAULT: PortalLimits = { maxTeam: 5, maxSiteTeam: 3, callNumbers: 0 };
+
+/** Layer 2 — switches the Client Admin can flip (within what the Super Admin gave). */
+export type ClientSettings = { whatsappAlerts: boolean; notContactedAlert: boolean; autoStage: boolean };
+export const CLIENT_SETTINGS_DEFAULT: ClientSettings = { whatsappAlerts: false, notContactedAlert: true, autoStage: true };
+
+/** Layer 3 — a team member's permissions. */
+export type MemberPerms = {
+  // Per the modules the client has; kept simple: the common CRUD + export.
+  view: boolean; add: boolean; edit: boolean; del: boolean; download: boolean;
+  // Lead-specific.
+  leadScope: 'assigned' | 'all';
+  changeStage: boolean;
+  markLost: boolean;
+  seeFullPhone: boolean;
+  settings: boolean; // team members never get this by default
+};
+export type MemberRole = 'manager' | 'sales' | 'reception' | 'siteteam' | 'custom';
+
+/** Ready-made roles (the Client Admin picks one, then can fine-tune). */
+export const ROLE_PRESETS: Record<Exclude<MemberRole, 'custom'>, MemberPerms> = {
+  manager:   { view: true, add: true, edit: true, del: false, download: false, leadScope: 'all', changeStage: true, markLost: true, seeFullPhone: true, settings: false },
+  sales:     { view: true, add: true, edit: true, del: false, download: false, leadScope: 'assigned', changeStage: true, markLost: true, seeFullPhone: true, settings: false },
+  reception: { view: true, add: true, edit: false, del: false, download: false, leadScope: 'all', changeStage: true, markLost: false, seeFullPhone: true, settings: false },
+  siteteam:  { view: true, add: false, edit: false, del: false, download: false, leadScope: 'assigned', changeStage: false, markLost: false, seeFullPhone: true, settings: false },
+};
+export function permsForRole(role: MemberRole, custom?: Partial<MemberPerms>): MemberPerms {
+  if (role === 'custom') return { ...ROLE_PRESETS.sales, ...(custom || {}) };
+  return { ...ROLE_PRESETS[role], ...(custom || {}) };
+}
+
+/**
+ * THE shared access function — the single place both CRM and portal decide access.
+ * A module is usable only if the Super Admin granted it, the Client Admin kept it on,
+ * and (for a team member) the member is allowed. The Client Admin (owner) is not a
+ * team member and is only bound by the first two layers.
+ */
+export function resolveAccess(opts: {
+  module: string;
+  superGranted: string[];                 // Layer 1 (modules the client has)
+  clientSettings?: Partial<ClientSettings>; // Layer 2 (owner switches)
+  member?: MemberPerms | null;            // Layer 3 (null = the owner)
+  action?: 'view' | 'add' | 'edit' | 'del' | 'download';
+}): boolean {
+  const { module, superGranted, clientSettings, member, action = 'view' } = opts;
+  // Leads is always granted.
+  const granted = module === 'leads' || superGranted.includes(module);
+  if (!granted) return false;
+  // Layer 2: a few modules are also gated by an owner switch.
+  if (module === 'whatsapp' && clientSettings?.whatsappAlerts === false) return false;
+  if (module === 'alert24' && clientSettings?.notContactedAlert === false) return false;
+  if (module === 'autostage' && clientSettings?.autoStage === false) return false;
+  // Layer 3: the owner (no member) passes; a team member needs the action.
+  if (!member) return true;
+  return !!member[action];
+}
+
 export type PortalSnapshot = {
   business: string;
   person: string;
