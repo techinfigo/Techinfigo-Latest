@@ -798,7 +798,7 @@ export async function markLeadsDeleted(user: CrmUser, clientId: string, leadIds:
 }
 
 /** Which portal tabs are unlocked for a client (set from the CRM). Leads is always on. */
-const PORTAL_FEATURES = ['leads', 'customers', 'siteteam', 'home', 'calendar', 'payments', 'docs', 'apps'];
+const PORTAL_FEATURES = ['leads', 'customers', 'siteteam', 'sources', 'home', 'calendar', 'payments', 'docs', 'apps'];
 export async function setPortalFeatures(user: CrmUser, clientId: string, features: unknown): Promise<boolean> {
   const list = Array.from(new Set((Array.isArray(features) ? features : []).map((f) => String(f)).filter((f) => PORTAL_FEATURES.includes(f))));
   if (!list.includes('leads')) list.unshift('leads');
@@ -822,6 +822,16 @@ export async function clientSetSettings(clientId: string, patch: Record<string, 
   };
   await ref.set({ clientSettings: next }, { merge: true });
   return 'ok';
+}
+
+/** Super-admin: read a client's lead-capture webhook token (to show/copy the URL). */
+export async function portalWebhookToken(user: CrmUser, clientId: string): Promise<string | null> {
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists || snap.get('uid') !== user.uid) return null;
+  let token = String(snap.get('webhookToken') || '');
+  if (!token) { token = randomBytes(16).toString('hex'); await ref.set({ webhookToken: token }, { merge: true }).catch(() => {}); }
+  return token;
 }
 
 /** Super-admin: switch a client's pipeline to the 5-stage model ('v2') or back to legacy (''). */

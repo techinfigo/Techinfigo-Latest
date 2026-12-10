@@ -12,7 +12,7 @@ import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetail
  * snapshot the CRM keeps up to date; nothing internal is ever in it.
  */
 
-type Tab = 'home' | 'leads' | 'customers' | 'calendar' | 'payments' | 'docs' | 'apps';
+type Tab = 'home' | 'leads' | 'customers' | 'sources' | 'calendar' | 'payments' | 'docs' | 'apps';
 // Which tabs are unlocked is set per client in the CRM (Portal tab). Leads is
 // always on; anything not in the client's list shows a "Coming soon" lock.
 const DEFAULT_OPEN_TABS: Tab[] = ['leads'];
@@ -366,6 +366,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     { t: 'home', Icon: Home, label: 'Home' },
     { t: 'leads', Icon: Target, label: 'Leads', count: newLeads },
     { t: 'customers', Icon: Users, label: customerLabel(businessType) },
+    { t: 'sources', Icon: BarChart3, label: 'Lead Sources' },
     { t: 'calendar', Icon: Calendar, label: 'Calendar', count: waiting.length },
     { t: 'payments', Icon: Receipt, label: 'Finances', count: dueInvoices.length },
     { t: 'docs', Icon: FileText, label: 'Documents' },
@@ -678,6 +679,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
 
         {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} alert24={alert24} />}
         {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={customers} businessType={businessType} canSeePhone={!perms || perms.seeFullPhone} />}
+        {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} />}
         {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
@@ -1969,6 +1971,50 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
               );
             })}
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ lead sources */
+
+function LeadSourcesTab({ leads }: { leads: PortalLead[] }) {
+  const bySource = new Map<string, { count: number; last: string; conv: number }>();
+  for (const l of leads) {
+    const src = (l.source || 'Other').trim() || 'Other';
+    const cur = bySource.get(src) || { count: 0, last: '', conv: 0 };
+    cur.count += 1;
+    if ((l.at || '') > cur.last) cur.last = l.at || '';
+    if (l.stage && /converted|visited|booking|patient visited/i.test(l.stage)) cur.conv += 1;
+    bySource.set(src, cur);
+  }
+  const rows = [...bySource.entries()].sort((a, b) => b[1].count - a[1].count);
+  const ago = (iso: string) => {
+    if (!iso) return '—';
+    const days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
+    return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days}d ago`;
+  };
+  return (
+    <div className="p-4 sm:p-6 max-w-3xl mx-auto">
+      <h2 className="text-xl font-black text-brandDark mb-1">Lead Sources</h2>
+      <p className="text-xs text-brandDark/50 mb-4">Where your leads come from. A source with no leads for a while may be disconnected.</p>
+      {rows.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">No leads yet.</div>
+      ) : (
+        <div className="grid gap-2.5">
+          {rows.map(([src, s]) => (
+            <div key={src} className="rounded-2xl bg-white border-2 border-brandDark/10 p-4 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-black text-brandDark truncate">{src}</div>
+                <div className="text-xs text-brandDark/45">Last lead: {ago(s.last)}{s.conv > 0 ? ` · ${s.conv} converted` : ''}</div>
+              </div>
+              <div className="text-right shrink-0">
+                <div className="text-lg font-black text-brandDark tabular-nums">{s.count}</div>
+                <div className="text-[11px] text-brandDark/40">leads</div>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>
