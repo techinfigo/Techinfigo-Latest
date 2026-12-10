@@ -680,7 +680,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} alert24={alert24} />}
         {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={customers} businessType={businessType} canSeePhone={!perms || perms.seeFullPhone} />}
         {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} />}
-        {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
+        {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} leads={leads} invoices={data.invoices} businessType={businessType} isOwner={isOwner} showPayments={!isLocked('payments') && isOwner} onGoLeads={() => setTab('leads')} onGoFinances={() => setTab('payments')} />}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
         {tab === 'apps' && !isLocked('apps') && <IntegrationsTab data={data} webhookToken={webhookToken} />}
@@ -2160,8 +2160,22 @@ function CustomersTab({ customers, businessType, canSeePhone = true }: { custome
 
 /* ------------------------------------------------------------ calendar */
 
-function CalendarTab({ plans, todayKey, onAct }: { plans: PortalPlan[]; todayKey: string; onAct: (id: string, patch: Partial<PortalPlan>) => void }) {
+function CalendarTab({ plans, todayKey, onAct, leads = [], invoices = [], businessType, showPayments = true, onGoLeads, onGoFinances }: { plans: PortalPlan[]; todayKey: string; onAct: (id: string, patch: Partial<PortalPlan>) => void; leads?: PortalLead[]; invoices?: PortalInvoice[]; businessType?: string; isOwner?: boolean; showPayments?: boolean; onGoLeads?: () => void; onGoFinances?: () => void }) {
   const [month, setMonth] = useState(() => todayKey.slice(0, 7));
+  const [showAppts, setShowAppts] = useState(true);
+  const [showPays, setShowPays] = useState(true);
+  // Step 9: appointment / site-visit entries from leads, for the current month.
+  const dateKey = businessType === 'realestate' ? 'sitevisit' : 'appointment';
+  const apptEvents = useMemo(() => leads
+    .map((l) => ({ l, when: l.details?.[dateKey] || '' }))
+    .filter((x) => x.when && x.when.slice(0, 7) === month)
+    .sort((a, b) => a.when.localeCompare(b.when)), [leads, month, dateKey]);
+  // Payment entries: invoices due / paid this month (owner only).
+  const payEvents = useMemo(() => (showPayments ? invoices
+    .map((inv) => ({ inv, when: (inv.dueDate || '').slice(0, 10) }))
+    .filter((x) => x.when && x.when.slice(0, 7) === month)
+    .sort((a, b) => a.when.localeCompare(b.when)) : []), [invoices, month, showPayments]);
+  const fmtDT = (d?: string) => { if (!d) return ''; const x = new Date(d); return isNaN(x.getTime()) ? d : x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); };
   const [filter, setFilter] = useState<'all' | 'approve'>(() => (plans.some(needsApproval) ? 'approve' : 'all'));
   const [view, setView] = useState<'grid' | 'list'>('grid');
   const [openDay, setOpenDay] = useState<string | null>(null);
@@ -2195,9 +2209,37 @@ function CalendarTab({ plans, todayKey, onAct }: { plans: PortalPlan[]; todayKey
     <div className="grid grid-cols-1 gap-4">
       {/* Header */}
       <div>
-        <h2 className="text-2xl font-black">Content calendar</h2>
-        <p className="text-sm font-medium text-brandDark/55">The posts &amp; reels we&apos;re creating for you.</p>
+        <h2 className="text-2xl font-black">Calendar</h2>
+        <p className="text-sm font-medium text-brandDark/55">Your content, appointments{showPayments ? ' and payments' : ''} — all in one place.</p>
       </div>
+
+      {/* Step 9: appointments + payments for the current month */}
+      {(apptEvents.length > 0 || payEvents.length > 0) && (
+        <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <h3 className="font-black text-brandDark">This month</h3>
+            <div className="flex gap-1.5">
+              <button type="button" onClick={() => setShowAppts((v) => !v)} className={`text-xs font-bold rounded-full px-3 py-1.5 border-2 transition ${showAppts ? 'border-violet-400 bg-violet-50 text-violet-700' : 'border-brandDark/10 text-brandDark/40'}`}>● Appointments</button>
+              {showPayments && <button type="button" onClick={() => setShowPays((v) => !v)} className={`text-xs font-bold rounded-full px-3 py-1.5 border-2 transition ${showPays ? 'border-emerald-400 bg-emerald-50 text-emerald-700' : 'border-brandDark/10 text-brandDark/40'}`}>● Payments</button>}
+            </div>
+          </div>
+          <div className="mt-3 grid gap-2">
+            {showAppts && apptEvents.map(({ l, when }) => (
+              <button key={'a' + l.id} type="button" onClick={onGoLeads} className="flex items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/50 px-3 py-2 text-left">
+                <span className="min-w-0 truncate"><span className="font-bold text-brandDark">{l.name}</span> <span className="text-xs text-brandDark/50">· {l.visit?.done ? '✓ visited' : 'appointment'}</span></span>
+                <span className="text-xs font-bold text-violet-700 shrink-0">{fmtDT(when)}</span>
+              </button>
+            ))}
+            {showPays && payEvents.map(({ inv, when }) => (
+              <button key={'p' + inv.id} type="button" onClick={onGoFinances} className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-left">
+                <span className="min-w-0 truncate"><span className="font-bold text-brandDark">Invoice {inv.number}</span> <span className="text-xs text-brandDark/50">· {inv.status}</span></span>
+                <span className="text-xs font-bold text-emerald-700 shrink-0">₹{(inv.due || inv.total || 0).toLocaleString('en-IN')} · {fmtDT(when)}</span>
+              </button>
+            ))}
+            {!(showAppts && apptEvents.length) && !(showPays && payEvents.length) && <p className="text-sm text-brandDark/40">Nothing to show — toggle a filter above.</p>}
+          </div>
+        </div>
+      )}
 
       {/* Monthly deliverable tracker */}
       <div className="rounded-3xl bg-brandDark text-brandBg p-5 shadow-xl">
