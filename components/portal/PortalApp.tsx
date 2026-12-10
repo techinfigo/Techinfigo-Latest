@@ -93,7 +93,7 @@ function badge(p: PortalPlan): { text: string; cls: string } {
   return { text: '🗓️ Planned', cls: 'bg-brandDark/5 text-brandDark/70' };
 }
 
-export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, isOwner = true }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; isOwner?: boolean }) {
+export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, alert24 = true, isOwner = true }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; alert24?: boolean; isOwner?: boolean }) {
   // Leads is always available; the rest come from the client's CRM settings.
   const unlocked: Tab[] = (openTabs && openTabs.length ? (openTabs as Tab[]) : DEFAULT_OPEN_TABS);
   const isLocked = (t: Tab) => t !== 'leads' && !unlocked.includes(t);
@@ -630,7 +630,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </div>
         )}
 
-        {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} />}
+        {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} alert24={alert24} />}
         {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
@@ -818,10 +818,15 @@ const WA_TEMPLATES = [
   { label: 'Still interested?', text: 'Hello! Are you still interested? We would love to help you. Let us know. 🙂' },
 ];
 
-function LeadsTab({ leads, invoices = [], business = '', stages, businessType, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone, canAdd = true, canEdit = true, canSeePhone = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canSeePhone?: boolean }) {
+function LeadsTab({ leads, invoices = [], business = '', stages, businessType, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone, canAdd = true, canEdit = true, canSeePhone = true, alert24 = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canSeePhone?: boolean; alert24?: boolean }) {
   // Mask the DISPLAYED phone for staff without "see full phone" (call/WhatsApp still work).
   const showPhone = (p?: string) => { const d = (p || '').replace(/\D/g, ''); return canSeePhone ? (p || '') : (d ? `••••••${d.slice(-2)}` : ''); };
   const isV2 = (stages || []).some((s) => !!s.id); // 5-stage model has stage ids
+  // Step 4: leads stuck in "New" for more than 24h (5-stage clients, alert on).
+  const newLabel = stages.find((s) => s.id === 'new')?.name;
+  const stuckNew = (isV2 && alert24 && newLabel)
+    ? leads.filter((l) => l.stage === newLabel && l.at && (Date.now() - Date.parse(l.at)) > 24 * 3600 * 1000)
+    : [];
   const stageName = (l: PortalLead): string => l.stage || deriveStageName(l.status, stages);
   const tmpl = leadTemplate(businessType);
   const [adding, setAdding] = useState(false);
@@ -1653,6 +1658,13 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
         {/* Add */}
         {canAdd && <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-2xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shadow-glow"><Plus className="w-4 h-4" strokeWidth={2.6} /> Add New Lead</button>}
       </div>
+      {/* Step 4: 24-hour not-contacted alert */}
+      {stuckNew.length > 0 && (
+        <div className="mb-3 flex items-center gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-2.5 text-sm font-bold text-amber-800">
+          <Clock className="w-4 h-4 shrink-0" strokeWidth={2.4} />
+          {stuckNew.length} lead{stuckNew.length > 1 ? 's' : ''} not contacted yet (over 24 hours).
+        </div>
+      )}
       {addModal}
       {editModal}
       {waSheet}
