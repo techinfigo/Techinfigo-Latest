@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, Users, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
-import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice, MemberPerms } from '../../lib/portal-types';
-import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary, LOST_REASONS } from '../../lib/portal-types';
+import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice, MemberPerms, PortalCustomer } from '../../lib/portal-types';
+import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary, LOST_REASONS, customerLabel } from '../../lib/portal-types';
 
 /**
  * The client's dashboard: this month at a glance, the content calendar with
@@ -12,7 +12,7 @@ import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetail
  * snapshot the CRM keeps up to date; nothing internal is ever in it.
  */
 
-type Tab = 'home' | 'leads' | 'calendar' | 'payments' | 'docs' | 'apps';
+type Tab = 'home' | 'leads' | 'customers' | 'calendar' | 'payments' | 'docs' | 'apps';
 // Which tabs are unlocked is set per client in the CRM (Portal tab). Leads is
 // always on; anything not in the client's list shows a "Coming soon" lock.
 const DEFAULT_OPEN_TABS: Tab[] = ['leads'];
@@ -93,7 +93,7 @@ function badge(p: PortalPlan): { text: string; cls: string } {
   return { text: '🗓️ Planned', cls: 'bg-brandDark/5 text-brandDark/70' };
 }
 
-export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, alert24 = true, isOwner = true }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; alert24?: boolean; isOwner?: boolean }) {
+export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, alert24 = true, isOwner = true, customers = [] }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; alert24?: boolean; isOwner?: boolean; customers?: PortalCustomer[] }) {
   // Leads is always available; the rest come from the client's CRM settings.
   const unlocked: Tab[] = (openTabs && openTabs.length ? (openTabs as Tab[]) : DEFAULT_OPEN_TABS);
   const isLocked = (t: Tab) => t !== 'leads' && !unlocked.includes(t);
@@ -142,6 +142,11 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   // "Lost" reason prompt (new 5-stage model only).
   const [lostPrompt, setLostPrompt] = useState<{ id: string; stageName: string } | null>(null);
   const [lostReason, setLostReason] = useState<string>('');
+  // Step 5: convert box (amount + date + item) when moving a lead to Converted.
+  const [convertPrompt, setConvertPrompt] = useState<{ id: string; stageName: string } | null>(null);
+  const [convAmount, setConvAmount] = useState('');
+  const [convDate, setConvDate] = useState('');
+  const [convItem, setConvItem] = useState('');
   // Step 4: owner's auto-stage switch (Layer 2).
   const [autoStageOn, setAutoStageOn] = useState<boolean>(autoStage);
   const toggleAutoStage = async () => {
@@ -246,11 +251,11 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     autoAdvance(leads.find((x) => x.id === id), 'contacted'); // logged an activity → Contacted
   };
 
-  const doStageMove = async (id: string, stageName: string, reason?: string) => {
+  const doStageMove = async (id: string, stageName: string, reason?: string, convert?: { amount: number; date: string; item?: string }) => {
     const idx = stageList.findIndex((s) => s.name === stageName);
     const mapped = idx >= 0 ? stageToStatus(stageList[idx], idx) : undefined;
     setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, stage: stageName, ...(mapped ? { status: mapped } : {}) } : l)));
-    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, stage: stageName, ...(reason ? { reason } : {}) }) }).catch(() => 0);
+    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, stage: stageName, ...(reason ? { reason } : {}), ...(convert ? { convert } : {}) }) }).catch(() => 0);
   };
 
   // --- Step 4: automatic stage moves (5-stage clients, when auto-stage is on) ---
@@ -271,12 +276,13 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   const onLeadStage = async (id: string, stageName: string) => {
     // Layer 3: a team member without "change stage" can't move leads.
     if (perms && !perms.changeStage) return;
-    // On the new 5-stage model (stages carry an id), "Lost" asks for a reason first.
     const target = stageList.find((s) => s.name === stageName);
+    // "Lost" asks for a reason; "Converted" asks for amount + date (Step 5).
     if (target?.id === 'lost') {
-      if (perms && !perms.markLost) return; // not allowed to mark lost
+      if (perms && !perms.markLost) return;
       setLostPrompt({ id, stageName }); return;
     }
+    if (target?.id === 'converted') { setConvertPrompt({ id, stageName }); setConvAmount(''); setConvDate(new Date().toISOString().slice(0, 10)); setConvItem(''); return; }
     await doStageMove(id, stageName);
   };
 
@@ -348,6 +354,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   const tabs: { t: Tab; Icon: LucideIcon; label: string; count?: number }[] = [
     { t: 'home', Icon: Home, label: 'Home' },
     { t: 'leads', Icon: Target, label: 'Leads', count: newLeads },
+    { t: 'customers', Icon: Users, label: customerLabel(businessType) },
     { t: 'calendar', Icon: Calendar, label: 'Calendar', count: waiting.length },
     { t: 'payments', Icon: Receipt, label: 'Finances', count: dueInvoices.length },
     { t: 'docs', Icon: FileText, label: 'Documents' },
@@ -380,6 +387,29 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                 onClick={() => { const p = lostPrompt; const r = lostReason; setLostPrompt(null); setLostReason(''); if (p) void doStageMove(p.id, p.stageName, r); }}
                 className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40"
               >Mark Lost</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Step 5: convert box — amount + date + item */}
+      {convertPrompt && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4" onClick={() => setConvertPrompt(null)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-black text-brandDark">Converted — add the sale</h3>
+            <p className="text-xs text-brandDark/50 mb-3">This adds them to your {customerLabel(businessType)} list.</p>
+            <div className="grid gap-3">
+              <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">Amount (₹) <span className="text-rose-500">*</span></span>
+                <input value={convAmount} onChange={(e) => setConvAmount(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" placeholder="e.g. 5000" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+              <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">Date <span className="text-rose-500">*</span></span>
+                <input type="date" value={convDate} onChange={(e) => setConvDate(e.target.value)} className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+              <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">What they bought <span className="font-medium text-brandDark/35">(optional)</span></span>
+                <input value={convItem} onChange={(e) => setConvItem(e.target.value)} placeholder="e.g. Cataract surgery" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+            </div>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button type="button" onClick={() => setConvertPrompt(null)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+              <button type="button" disabled={!(Number(convAmount) > 0) || !convDate}
+                onClick={() => { const p = convertPrompt; const amt = Number(convAmount); const dt = convDate; const it = convItem.trim(); setConvertPrompt(null); if (p && amt > 0 && dt) void doStageMove(p.id, p.stageName, undefined, { amount: amt, date: dt, item: it }); }}
+                className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Save sale</button>
             </div>
           </div>
         </div>
@@ -631,6 +661,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         )}
 
         {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} alert24={alert24} />}
+        {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={customers} businessType={businessType} canSeePhone={!perms || perms.seeFullPhone} />}
         {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
@@ -1922,6 +1953,60 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
               );
             })}
           </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------ customers */
+
+function CustomersTab({ customers, businessType, canSeePhone = true }: { customers: PortalCustomer[]; businessType?: string; canSeePhone?: boolean }) {
+  const label = customerLabel(businessType);
+  const sorted = [...customers].sort((a, b) => (b.firstAt || '').localeCompare(a.firstAt || ''));
+  const totalSales = sorted.reduce((t, c) => t + (c.total || 0), 0);
+  const mask = (p?: string) => { const d = (p || '').replace(/\D/g, ''); return canSeePhone ? (p || '') : (d ? `••••••${d.slice(-2)}` : ''); };
+  const inr = (n: number) => '₹' + (n || 0).toLocaleString('en-IN');
+  return (
+    <div className="p-4 sm:p-6 max-w-5xl mx-auto">
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-xl font-black text-brandDark">{label}</h2>
+        <div className="text-right">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-brandDark/40">Total sales</div>
+          <div className="text-lg font-black text-brandDark tabular-nums">{inr(totalSales)}</div>
+        </div>
+      </div>
+      {sorted.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">No {label.toLowerCase()} yet. When you mark a lead <b>Converted</b>, they appear here with the sale.</div>
+      ) : (
+        <div className="grid gap-2.5">
+          {sorted.map((c) => (
+            <div key={c.id} className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-black text-brandDark truncate">{c.name}</span>
+                    {c.repeat && <span className="text-[10px] font-black uppercase tracking-wide rounded-full bg-brandYellow/25 text-brandDark px-2 py-0.5">Repeat</span>}
+                  </div>
+                  {c.phone && <div className="text-xs font-semibold text-brandDark/50 tabular-nums">{mask(c.phone)}</div>}
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="text-base font-black text-brandDark tabular-nums">{inr(c.total)}</div>
+                  <div className="text-[11px] text-brandDark/40">{(c.purchases || []).length} purchase{(c.purchases || []).length > 1 ? 's' : ''}</div>
+                </div>
+              </div>
+              {(c.purchases || []).length > 0 && (
+                <div className="mt-2 grid gap-1 border-t border-brandDark/10 pt-2">
+                  {[...c.purchases].sort((a, b) => (b.date || '').localeCompare(a.date || '')).map((p, i) => (
+                    <div key={i} className="flex items-center justify-between text-xs">
+                      <span className="text-brandDark/60 truncate">{p.item || 'Purchase'} <span className="text-brandDark/35">· {p.date}</span></span>
+                      <span className="font-bold text-brandDark tabular-nums">{inr(p.amount)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
         </div>
       )}
     </div>

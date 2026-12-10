@@ -23,7 +23,7 @@ const SESSION_DAYS = 30;
 /* ---------------------------------------------------------------- types */
 
 import type { PortalPlan, PortalLead, PortalSnapshot } from './portal-types';
-import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, permsForRole, PORTAL_LIMITS_DEFAULT, CLIENT_SETTINGS_DEFAULT, type PortalStage, type ClientStageId, type MemberRole, type MemberPerms, type PortalLimits, type ClientSettings } from './portal-types';
+import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, permsForRole, PORTAL_LIMITS_DEFAULT, CLIENT_SETTINGS_DEFAULT, type PortalStage, type ClientStageId, type MemberRole, type MemberPerms, type PortalLimits, type ClientSettings, type PortalCustomer } from './portal-types';
 export type { PortalPlan, PortalInvoice, PortalService, PortalDoc, PortalLead, PortalSnapshot } from './portal-types';
 
 /* ------------------------------------------------------------- helpers */
@@ -164,7 +164,7 @@ export const portalCookie = {
   maxAge: SESSION_DAYS * 86400,
 };
 
-export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string; memberPerms?: MemberPerms | null; limits?: PortalLimits; settings?: ClientSettings; stageV2?: boolean };
+export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string; memberPerms?: MemberPerms | null; limits?: PortalLimits; settings?: ClientSettings; stageV2?: boolean; customers?: PortalCustomer[] };
 
 /** The signed-in client's portal, or null (bad/expired cookie, access switched off, password changed). */
 export async function readPortal(token: string | undefined): Promise<PortalSession | null> {
@@ -240,7 +240,8 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     const memberPerms = (myMember && myMember.perms) ? myMember.perms : null;
     const limits = { ...PORTAL_LIMITS_DEFAULT, ...((snap.get('limits') || {}) as Partial<PortalLimits>) };
     const settings = { ...CLIENT_SETTINGS_DEFAULT, ...((snap.get('clientSettings') || {}) as Partial<ClientSettings>) };
-    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, limits, settings, stageV2 };
+    const customers = Array.isArray(snap.get('customers')) ? (snap.get('customers') as PortalCustomer[]) : [];
+    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, limits, settings, stageV2, customers };
   } catch {
     return null;
   }
@@ -404,7 +405,7 @@ export async function clientSetBusiness(clientId: string, businessType: string):
 }
 
 /** Client moves a lead to one of their own pipeline stages. */
-export async function clientSetLeadStage(clientId: string, leadId: string, stageName: string, reason?: string): Promise<'ok' | 'bad'> {
+export async function clientSetLeadStage(clientId: string, leadId: string, stageName: string, reason?: string, convert?: { amount: number; date: string; item?: string }): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const ok = await crmDb().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -422,6 +423,7 @@ export async function clientSetLeadStage(clientId: string, leadId: string, stage
       // New 5-stage model: store the INTERNAL id, and send it to the CRM so the
       // CRM always understands it (no "unknown stage" / jump-back). Latest wins
       // via leadStageAt.
+      const prevId = leadStages[leadId]; // for convert/undo
       const id: ClientStageId = toClientStageId(stageName, businessType);
       const mappedStatus = clientStageToAgencyStatus(id);
       if (l) l.status = mappedStatus;
@@ -434,6 +436,31 @@ export async function clientSetLeadStage(clientId: string, leadId: string, stage
         const leadLostReason = (snap.get('leadLostReason') || {}) as Record<string, string>;
         leadLostReason[leadId] = cleanReason;
         upd['leadLostReason'] = leadLostReason;
+      }
+      // Step 5: Converted → create/update a customer (client's own list). Undo on move-out.
+      const customers = (Array.isArray(snap.get('customers')) ? (snap.get('customers') as PortalCustomer[]) : []).map((c) => ({ ...c, purchases: Array.isArray(c.purchases) ? [...c.purchases] : [] }));
+      const phoneKey = (l?.phone || '').replace(/\D/g, '').slice(-10);
+      if (id === 'converted' && convert && Number(convert.amount) > 0 && convert.date) {
+        const purchase = { amount: Math.max(0, Math.round(Number(convert.amount) || 0)), date: String(convert.date).slice(0, 10), item: String(convert.item || '').slice(0, 120), leadId, at: nowIso };
+        let cust = phoneKey ? customers.find((c) => (c.phone || '').replace(/\D/g, '').slice(-10) === phoneKey) : undefined;
+        if (cust) {
+          cust.purchases = cust.purchases.filter((p) => p.leadId !== leadId);
+          cust.purchases.push(purchase);
+          cust.total = cust.purchases.reduce((t, p) => t + (p.amount || 0), 0);
+          cust.repeat = cust.purchases.length > 1;
+          cust.name = l?.name || cust.name;
+        } else {
+          customers.push({ id: `cust-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, leadId, name: l?.name || 'Customer', phone: l?.phone || '', purchases: [purchase], total: purchase.amount, firstAt: nowIso, repeat: false });
+        }
+        upd['customers'] = customers;
+      } else if (prevId === 'converted' && id !== 'converted') {
+        let changed = false;
+        for (const c of customers) {
+          const before = c.purchases.length;
+          c.purchases = c.purchases.filter((p) => p.leadId !== leadId);
+          if (c.purchases.length !== before) { c.total = c.purchases.reduce((t, p) => t + (p.amount || 0), 0); c.repeat = c.purchases.length > 1; changed = true; }
+        }
+        if (changed) upd['customers'] = customers.filter((c) => c.purchases.length > 0);
       }
       tx.update(ref, upd);
       tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadStage: id, leadStageAt: nowIso, leadStatus: mappedStatus, ...(id === 'lost' && cleanReason ? { leadLostReason: cleanReason } : {}), at: Date.now() });
@@ -732,7 +759,7 @@ export async function markLeadsDeleted(user: CrmUser, clientId: string, leadIds:
 }
 
 /** Which portal tabs are unlocked for a client (set from the CRM). Leads is always on. */
-const PORTAL_FEATURES = ['leads', 'home', 'calendar', 'payments', 'docs', 'apps'];
+const PORTAL_FEATURES = ['leads', 'customers', 'home', 'calendar', 'payments', 'docs', 'apps'];
 export async function setPortalFeatures(user: CrmUser, clientId: string, features: unknown): Promise<boolean> {
   const list = Array.from(new Set((Array.isArray(features) ? features : []).map((f) => String(f)).filter((f) => PORTAL_FEATURES.includes(f))));
   if (!list.includes('leads')) list.unshift('leads');

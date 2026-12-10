@@ -294,6 +294,21 @@ export function resolveAccess(opts: {
   return !!member[action];
 }
 
+/* ===================== STEP 5: CUSTOMERS (converted leads) ===================== */
+export type CustomerPurchase = { amount: number; date: string; item?: string; leadId: string; at: string };
+export type PortalCustomer = { id: string; leadId: string; name: string; phone: string; purchases: CustomerPurchase[]; total: number; firstAt: string; repeat?: boolean };
+/** Per-business label for the customers list. */
+export const CUSTOMER_LABELS: Record<string, { one: string; many: string }> = {
+  general: { one: 'Customer', many: 'Customers' },
+  clinic: { one: 'Patient', many: 'Patients' },
+  realestate: { one: 'Buyer', many: 'Buyers' },
+  coaching: { one: 'Student', many: 'Students' },
+};
+export function customerLabel(type?: string, many = true): string {
+  const l = (type && CUSTOMER_LABELS[type]) ? CUSTOMER_LABELS[type] : CUSTOMER_LABELS.general;
+  return many ? l.many : l.one;
+}
+
 export type PortalSnapshot = {
   business: string;
   person: string;
