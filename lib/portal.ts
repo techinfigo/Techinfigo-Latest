@@ -23,7 +23,7 @@ const SESSION_DAYS = 30;
 /* ---------------------------------------------------------------- types */
 
 import type { PortalPlan, PortalLead, PortalSnapshot } from './portal-types';
-import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, type PortalStage, type ClientStageId } from './portal-types';
+import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, permsForRole, PORTAL_LIMITS_DEFAULT, type PortalStage, type ClientStageId, type MemberRole, type MemberPerms, type PortalLimits } from './portal-types';
 export type { PortalPlan, PortalInvoice, PortalService, PortalDoc, PortalLead, PortalSnapshot } from './portal-types';
 
 /* ------------------------------------------------------------- helpers */
@@ -164,7 +164,7 @@ export const portalCookie = {
   maxAge: SESSION_DAYS * 86400,
 };
 
-export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string };
+export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string; memberPerms?: MemberPerms | null; limits?: PortalLimits };
 
 /** The signed-in client's portal, or null (bad/expired cookie, access switched off, password changed). */
 export async function readPortal(token: string | undefined): Promise<PortalSession | null> {
@@ -195,7 +195,7 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     // Durable follow-up log, kept outside the CRM snapshot so a resync never wipes it.
     const leadFollowUps = (snap.get('leadFollowUps') || {}) as Record<string, Array<{ type?: string; note?: string; at?: string; by?: string }>>;
     // The client's team member names — used as the "Owner / Assigned to" options.
-    const members = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string }>) : [];
+    const members = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string; perms?: MemberPerms }>) : [];
     const snapshot = cleanSnapshot(snap.get('snapshot'));
     // Leads deleted in the CRM are tombstoned so they never show here again.
     const deleted = new Set<string>(((snap.get('deletedLeads') as string[]) || []).map(String));
@@ -235,7 +235,11 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
       }
     }
     const memberName = String((payload as Record<string, unknown>).mn || '').trim() || undefined;
-    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName };
+    // Step 3: the logged-in team member's permissions (null = the owner, full access).
+    const myMember = memberName ? members.find((m) => String(m?.name || '').trim() === memberName) : null;
+    const memberPerms = (myMember && myMember.perms) ? myMember.perms : null;
+    const limits = { ...PORTAL_LIMITS_DEFAULT, ...((snap.get('limits') || {}) as Partial<PortalLimits>) };
+    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, limits };
   } catch {
     return null;
   }
@@ -568,10 +572,14 @@ export async function setPortalTeam(user: CrmUser, raw: Record<string, unknown>)
   if (!snap.exists) return 'Set up the portal first.';
   if (snap.get('uid') !== user.uid) return 'Not allowed.';
   const ownerPhone = String(snap.get('phone') || '');
-  const existing = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string; phone?: string; passHash?: string }>) : [];
+  const existing = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string; phone?: string; passHash?: string; role?: string; perms?: MemberPerms }>) : [];
   const inRaw = Array.isArray(raw.members) ? (raw.members as Array<Record<string, unknown>>) : [];
-  if (inRaw.length > 20) return 'You can add up to 20 team members.';
-  const members: { name: string; phone: string; passHash: string }[] = [];
+  // Step 3: the Super-Admin team-size limit for this client (default 5).
+  const limits = (snap.get('limits') || {}) as Partial<PortalLimits>;
+  const maxTeam = Math.max(0, Math.min(50, Number(limits.maxTeam ?? PORTAL_LIMITS_DEFAULT.maxTeam)));
+  if (inRaw.length > maxTeam) return `This client is allowed up to ${maxTeam} team member${maxTeam === 1 ? '' : 's'}.`;
+  const roles: MemberRole[] = ['manager', 'sales', 'reception', 'siteteam', 'custom'];
+  const members: { name: string; phone: string; passHash: string; role: MemberRole; perms: MemberPerms }[] = [];
   const seen = new Set<string>();
   for (const it of inRaw) {
     const name = typeof it.name === 'string' ? it.name.trim().slice(0, 60) : '';
@@ -586,7 +594,9 @@ export async function setPortalTeam(user: CrmUser, raw: Record<string, unknown>)
     let passHash = prev && prev.passHash ? String(prev.passHash) : '';
     if (pass) passHash = hashPassword(pass);
     if (!passHash) return `Set a password for ${name || phone}.`;
-    members.push({ name: name || phone, phone, passHash });
+    // Role → permissions (Layer 3). Default to 'sales' if none given.
+    const role: MemberRole = roles.includes(it.role as MemberRole) ? (it.role as MemberRole) : (prev?.role as MemberRole) || 'sales';
+    members.push({ name: name || phone, phone, passHash, role, perms: permsForRole(role) });
   }
   // A member's number can't clash with another client's owner login or team.
   for (const m of members) {
@@ -601,7 +611,22 @@ export async function setPortalTeam(user: CrmUser, raw: Record<string, unknown>)
   const update: Record<string, unknown> = { members, memberPhones: newPhones, updatedAt: Date.now() };
   if (removed) update.passVersion = Number(snap.get('passVersion') || 0) + 1; // removing a member signs them out now
   await ref.set(update, { merge: true });
-  return { team: members.map((m) => ({ name: m.name, phone: m.phone })) };
+  return { team: members.map((m) => ({ name: m.name, phone: m.phone, role: m.role })) };
+}
+
+/** Super-admin: set a client's numeric limits (Layer 1), e.g. max team members. */
+export async function setPortalLimits(user: CrmUser, clientId: string, limits: unknown): Promise<boolean> {
+  const l = (limits && typeof limits === 'object') ? limits as Record<string, unknown> : {};
+  const clean: PortalLimits = {
+    maxTeam: Math.max(0, Math.min(50, Number(l.maxTeam ?? PORTAL_LIMITS_DEFAULT.maxTeam))),
+    maxSiteTeam: Math.max(0, Math.min(50, Number(l.maxSiteTeam ?? PORTAL_LIMITS_DEFAULT.maxSiteTeam))),
+    callNumbers: Math.max(0, Math.min(20, Number(l.callNumbers ?? PORTAL_LIMITS_DEFAULT.callNumbers))),
+  };
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists || snap.get('uid') !== user.uid) return false;
+  await ref.update({ limits: clean });
+  return true;
 }
 
 /** Create / update access. Password is only changed when one is given. */

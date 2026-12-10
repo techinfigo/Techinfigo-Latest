@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, isClientId, markLeadsDeleted, portalStatus, pullActions, setPortalFeatures, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, isClientId, markLeadsDeleted, portalStatus, pullActions, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 
 /**
  * Client portal, CRM side (another domain: CORS; signed in with the CRM
@@ -71,6 +71,9 @@ export async function POST(request: Request) {
       case 'stageModel':
         if (!isClientId(body.clientId)) return bad('Bad client.');
         return (await setStageModel(user, body.clientId, body.model)) ? NextResponse.json({ ok: true }, { headers }) : bad('No portal for this client.', 404);
+      case 'limits':
+        if (!isClientId(body.clientId)) return bad('Bad client.');
+        return (await setPortalLimits(user, body.clientId, body.limits)) ? NextResponse.json({ ok: true }, { headers }) : bad('No portal for this client.', 404);
       case 'status':
         return NextResponse.json({ ok: true, portals: await portalStatus(user) }, { headers });
       case 'pull':
