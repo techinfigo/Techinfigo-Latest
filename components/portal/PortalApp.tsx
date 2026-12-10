@@ -4,7 +4,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice } from '../../lib/portal-types';
-import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary } from '../../lib/portal-types';
+import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary, LOST_REASONS } from '../../lib/portal-types';
 
 /**
  * The client's dashboard: this month at a glance, the content calendar with
@@ -139,6 +139,9 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   const dueInvoices = data.invoices.filter((i) => i.due > 0.5).sort((a, b) => a.dueDate.localeCompare(b.dueDate));
   const totalDue = dueInvoices.reduce((a, i) => a + i.due, 0);
   const [leads, setLeads] = useState<PortalLead[]>(data.leads || []);
+  // "Lost" reason prompt (new 5-stage model only).
+  const [lostPrompt, setLostPrompt] = useState<{ id: string; stageName: string } | null>(null);
+  const [lostReason, setLostReason] = useState<string>('');
   const stageList: PortalStage[] = stages && stages.length ? stages : stagesForType(businessType);
   const newLeads = leads.filter((l) => l.status === 'New Lead').length;
   const leadStats = {
@@ -229,11 +232,18 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     }).catch(() => 0);
   };
 
-  const onLeadStage = async (id: string, stageName: string) => {
+  const doStageMove = async (id: string, stageName: string, reason?: string) => {
     const idx = stageList.findIndex((s) => s.name === stageName);
     const mapped = idx >= 0 ? stageToStatus(stageList[idx], idx) : undefined;
     setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, stage: stageName, ...(mapped ? { status: mapped } : {}) } : l)));
-    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, stage: stageName }) }).catch(() => 0);
+    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, stage: stageName, ...(reason ? { reason } : {}) }) }).catch(() => 0);
+  };
+
+  const onLeadStage = async (id: string, stageName: string) => {
+    // On the new 5-stage model (stages carry an id), "Lost" asks for a reason first.
+    const target = stageList.find((s) => s.name === stageName);
+    if (target?.id === 'lost') { setLostPrompt({ id, stageName }); return; }
+    await doStageMove(id, stageName);
   };
 
   const logout = async () => {
@@ -312,6 +322,34 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
 
   return (
     <div className={`portal-root min-h-[100svh] bg-brandBg text-brandDark${theme === 'dark' ? ' portal-dark' : ''}`} style={theme === 'dark' ? ({ '--color-brandDark': '#eaf1ef' } as React.CSSProperties) : undefined}>
+      {/* "Lost" reason prompt */}
+      {lostPrompt && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4" onClick={() => { setLostPrompt(null); setLostReason(''); }}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-black text-brandDark">Why is this lead lost?</h3>
+            <p className="text-xs text-brandDark/50 mb-3">Pick a reason so your reports stay accurate.</p>
+            <div className="grid gap-1.5">
+              {LOST_REASONS.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setLostReason(r)}
+                  className={`text-left text-sm font-semibold rounded-xl px-3 py-2 border-2 transition ${lostReason === r ? 'border-brandYellow bg-brandYellow/15 text-brandDark' : 'border-brandDark/10 text-brandDark/70 hover:border-brandDark/25'}`}
+                >{r}</button>
+              ))}
+            </div>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button type="button" onClick={() => { setLostPrompt(null); setLostReason(''); }} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+              <button
+                type="button"
+                disabled={!lostReason}
+                onClick={() => { const p = lostPrompt; const r = lostReason; setLostPrompt(null); setLostReason(''); if (p) void doStageMove(p.id, p.stageName, r); }}
+                className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40"
+              >Mark Lost</button>
+            </div>
+          </div>
+        </div>
+      )}
       <div className="flex">
         {/* Desktop sidebar */}
         <aside className={`hidden sm:flex sticky top-0 h-screen shrink-0 flex-col bg-brandDark text-brandBg transition-[width] ${collapsed ? 'w-[72px] px-2.5 py-5 items-center' : 'w-60 p-5'}`}>
