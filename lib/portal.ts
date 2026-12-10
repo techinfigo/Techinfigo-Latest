@@ -23,7 +23,7 @@ const SESSION_DAYS = 30;
 /* ---------------------------------------------------------------- types */
 
 import type { PortalPlan, PortalLead, PortalSnapshot } from './portal-types';
-import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, type PortalStage } from './portal-types';
+import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, type PortalStage, type ClientStageId } from './portal-types';
 export type { PortalPlan, PortalInvoice, PortalService, PortalDoc, PortalLead, PortalSnapshot } from './portal-types';
 
 /* ------------------------------------------------------------- helpers */
@@ -184,7 +184,9 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     // Per-business pipeline: stages config + per-lead stage, both website-managed
     // (kept outside the CRM-built snapshot so a resync never overwrites them).
     const businessType = String(snap.get('businessType') || '') || 'general';
-    const stages = stagesForType(businessType);
+    // Step 2: when the client is on the new 5-stage model, use the fixed stages.
+    const stageV2 = String(snap.get('stageModel') || '') === 'v2';
+    const stages = stageV2 ? clientStagesV2(businessType) : stagesForType(businessType);
     const leadStages = (snap.get('leadStages') || {}) as Record<string, string>;
     const leadPriority = (snap.get('leadPriority') || {}) as Record<string, string>;
     const leadDetails = (snap.get('leadDetails') || {}) as Record<string, unknown>;
@@ -204,7 +206,14 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     const valid = new Set(stages.map((s) => s.name));
     for (const l of snapshot.leads) {
       const saved = leadStages[l.id];
-      l.stage = saved && valid.has(saved) ? saved : deriveStageName(l.status, stages);
+      if (stageV2) {
+        // The durable store holds the internal id; show its label. Fall back to
+        // mapping the agency status, so a lead with no explicit stage still fits.
+        const id = toClientStageId(saved || l.status, businessType);
+        l.stage = clientStageLabel(businessType, id);
+      } else {
+        l.stage = saved && valid.has(saved) ? saved : deriveStageName(l.status, stages);
+      }
       const pr = leadPriority[l.id];
       if (pr === 'Hot' || pr === 'Warm' || pr === 'Cold') l.priority = pr;
       const d = detailsMap(leadDetails[l.id]);
@@ -390,25 +399,50 @@ export async function clientSetBusiness(clientId: string, businessType: string):
 }
 
 /** Client moves a lead to one of their own pipeline stages. */
-export async function clientSetLeadStage(clientId: string, leadId: string, stageName: string): Promise<'ok' | 'bad'> {
+export async function clientSetLeadStage(clientId: string, leadId: string, stageName: string, reason?: string): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const ok = await crmDb().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists || !snap.get('enabled')) return false;
     const businessType = String(snap.get('businessType') || '') || 'general';
-    const stages = stagesForType(businessType);
-    const idx = stages.findIndex((s) => s.name === stageName);
-    if (idx < 0) return false;
-    const mappedStatus = stageToStatus(stages[idx], idx);
+    const stageV2 = String(snap.get('stageModel') || '') === 'v2';
+    const nowIso = new Date().toISOString();
+    const owner = String(snap.get('uid') || '');
     const s = cleanSnapshot(snap.get('snapshot'));
     const l = s.leads.find((x) => x.id === leadId);
-    if (l) l.status = mappedStatus;
-    const owner = String(snap.get('uid') || '');
     const leadStages = (snap.get('leadStages') || {}) as Record<string, string>;
-    leadStages[leadId] = stageName;
-    // Remember WHEN the stage was changed, so the pipeline card can show the date.
     const leadStageAt = (snap.get('leadStageAt') || {}) as Record<string, string>;
-    leadStageAt[leadId] = new Date().toISOString();
+
+    if (stageV2) {
+      // New 5-stage model: store the INTERNAL id, and send it to the CRM so the
+      // CRM always understands it (no "unknown stage" / jump-back). Latest wins
+      // via leadStageAt.
+      const id: ClientStageId = toClientStageId(stageName, businessType);
+      const mappedStatus = clientStageToAgencyStatus(id);
+      if (l) l.status = mappedStatus;
+      leadStages[leadId] = id;
+      leadStageAt[leadId] = nowIso;
+      const upd: Record<string, unknown> = { snapshot: s, leadStages, leadStageAt };
+      // "Lost" reason (optional), kept durably.
+      const cleanReason = typeof reason === 'string' ? reason.trim().slice(0, 60) : '';
+      if (id === 'lost' && cleanReason) {
+        const leadLostReason = (snap.get('leadLostReason') || {}) as Record<string, string>;
+        leadLostReason[leadId] = cleanReason;
+        upd['leadLostReason'] = leadLostReason;
+      }
+      tx.update(ref, upd);
+      tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadStage: id, leadStageAt: nowIso, leadStatus: mappedStatus, ...(id === 'lost' && cleanReason ? { leadLostReason: cleanReason } : {}), at: Date.now() });
+      return true;
+    }
+
+    // Legacy model (unchanged).
+    const stages = stagesForType(businessType);
+    const idx = stages.findIndex((x) => x.name === stageName);
+    if (idx < 0) return false;
+    const mappedStatus = stageToStatus(stages[idx], idx);
+    if (l) l.status = mappedStatus;
+    leadStages[leadId] = stageName;
+    leadStageAt[leadId] = nowIso;
     tx.update(ref, { snapshot: s, leadStages, leadStageAt });
     tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId, leadStatus: mappedStatus, at: Date.now() });
     return true;
@@ -667,6 +701,16 @@ export async function setPortalFeatures(user: CrmUser, clientId: string, feature
   const snap = await ref.get();
   if (!snap.exists || snap.get('uid') !== user.uid) return false;
   await ref.update({ features: list });
+  return true;
+}
+
+/** Super-admin: switch a client's pipeline to the 5-stage model ('v2') or back to legacy (''). */
+export async function setStageModel(user: CrmUser, clientId: string, model: unknown): Promise<boolean> {
+  const value = String(model || '') === 'v2' ? 'v2' : '';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists || snap.get('uid') !== user.uid) return false;
+  await ref.update({ stageModel: value });
   return true;
 }
 

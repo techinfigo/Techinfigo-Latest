@@ -71,7 +71,8 @@ export async function POST(request: Request) {
 
   // Client moves a lead to one of their own pipeline stages.
   if (raw && typeof raw.leadId === 'string' && typeof raw.stage === 'string') {
-    const sr = await clientSetLeadStage(session.clientId, raw.leadId.slice(0, 80), raw.stage.slice(0, 60)).catch((e) => { console.error('[portal set stage]', e); return 'bad' as const; });
+    const reason = typeof raw.reason === 'string' ? raw.reason.slice(0, 60) : undefined;
+    const sr = await clientSetLeadStage(session.clientId, raw.leadId.slice(0, 80), raw.stage.slice(0, 60), reason).catch((e) => { console.error('[portal set stage]', e); return 'bad' as const; });
     return sr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 

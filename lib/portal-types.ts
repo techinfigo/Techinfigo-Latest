@@ -93,7 +93,7 @@ export function leadDetailSummary(details: Record<string, string> | undefined, b
   return parts.join(' · ');
 }
 /* -------- Per-business pipelines: each client picks stages that fit them -------- */
-export type PortalStage = { name: string; kind: 'open' | 'won' | 'lost' };
+export type PortalStage = { name: string; kind: 'open' | 'won' | 'lost'; id?: string };
 export const BUSINESS_TEMPLATES: Record<string, { label: string; stages: PortalStage[] }> = {
   general: { label: 'General / Sales', stages: [
     { name: 'New Lead', kind: 'open' }, { name: 'Contacted', kind: 'open' }, { name: 'Proposal Sent', kind: 'open' }, { name: 'Negotiation', kind: 'open' }, { name: 'Closed Won', kind: 'won' }, { name: 'Closed Lost', kind: 'lost' },
@@ -151,6 +151,70 @@ export function normalizeStage(v: unknown): PortalLeadStatus {
   if (s === 'Negotiation') return 'Negotiation';
   return 'New Lead';
 }
+/* ===================== STEP 2: 5 FIXED CLIENT STAGES =====================
+ * Every client lead uses the SAME 5 internal stage ids; only the display label
+ * changes per business type. The portal always sends the internal id to the CRM,
+ * so the CRM always understands it (no more "unknown stage dropped / jumps back").
+ * This is used only when a client's portal doc has stageModel === 'v2'; otherwise
+ * the legacy BUSINESS_TEMPLATES above are used, so nothing changes until enabled.
+ */
+export type ClientStageId = 'new' | 'contacted' | 'interested' | 'converted' | 'lost';
+export const CLIENT_STAGE_IDS: ClientStageId[] = ['new', 'contacted', 'interested', 'converted', 'lost'];
+export const CLIENT_STAGE_KIND: Record<ClientStageId, 'open' | 'won' | 'lost'> = {
+  new: 'open', contacted: 'open', interested: 'open', converted: 'won', lost: 'lost',
+};
+export const CLIENT_STAGE_LABELS: Record<string, Record<ClientStageId, string>> = {
+  general: { new: 'New Lead', contacted: 'Contacted', interested: 'Interested', converted: 'Converted', lost: 'Lost' },
+  clinic: { new: 'New Enquiry', contacted: 'Called', interested: 'Interested', converted: 'Patient Visited', lost: 'Lost' },
+  realestate: { new: 'New Lead', contacted: 'Contacted', interested: 'Interested', converted: 'Booking Done', lost: 'Lost' },
+};
+/** Reasons required when a client lead is marked Lost. */
+export const LOST_REASONS = ['Not Interested', 'Junk / Wrong Lead', 'Too Expensive', 'Bought Elsewhere', 'No Response'];
+
+export function clientStageLabel(type: string | undefined, id: ClientStageId): string {
+  const map = (type && CLIENT_STAGE_LABELS[type]) ? CLIENT_STAGE_LABELS[type] : CLIENT_STAGE_LABELS.general;
+  return map[id] || CLIENT_STAGE_LABELS.general[id];
+}
+/** The 5 stages for a business type, as PortalStage objects carrying their id. */
+export function clientStagesV2(type?: string): PortalStage[] {
+  return CLIENT_STAGE_IDS.map((id) => ({ name: clientStageLabel(type, id), kind: CLIENT_STAGE_KIND[id], id }));
+}
+/** Map ANY incoming value (a v2 label, a legacy stage name, or an agency status) to an internal id. */
+export function toClientStageId(value: unknown, type?: string): ClientStageId {
+  const low = String(value || '').trim().toLowerCase();
+  if ((CLIENT_STAGE_IDS as string[]).includes(low)) return low as ClientStageId;
+  // A v2 display label, in this type or any known type.
+  for (const t of Object.keys(CLIENT_STAGE_LABELS)) {
+    const map = CLIENT_STAGE_LABELS[t];
+    for (const id of CLIENT_STAGE_IDS) if (map[id].toLowerCase() === low) return id;
+  }
+  // Agency roll-up statuses (migration table in the spec).
+  if (low === 'new lead' || low === 'new') return 'new';
+  if (low === 'contacted' || low === 'audit in progress') return 'contacted';
+  if (low === 'proposal sent' || low === 'negotiation' || low === 'interested') return 'interested';
+  if (low === 'closed won' || low === 'converted') return 'converted';
+  if (low === 'closed lost' || low === 'lost') return 'lost';
+  // Legacy per-business stage names.
+  const legacy: Record<string, ClientStageId> = {
+    enquiry: 'new', lead: 'new',
+    called: 'contacted',
+    'appointment booked': 'interested', 'site visit': 'interested', 'demo class': 'interested',
+    'quote sent': 'interested', 'reserved / order': 'interested', cart: 'interested', visited: 'interested',
+    'treatment done': 'converted', booked: 'converted', 'booking done': 'converted', enrolled: 'converted',
+    served: 'converted', purchased: 'converted', ordered: 'converted', 'patient visited': 'converted',
+    'not interested': 'lost', dropped: 'lost',
+  };
+  return legacy[low] || 'new';
+}
+/** Map an internal id to the agency CRM's 6-value status (for agency-side roll-up / reports). */
+export function clientStageToAgencyStatus(id: ClientStageId): PortalLeadStatus {
+  if (id === 'converted') return 'Closed Won';
+  if (id === 'lost') return 'Closed Lost';
+  if (id === 'new') return 'New Lead';
+  if (id === 'interested') return 'Negotiation';
+  return 'Contacted';
+}
+
 export type PortalSnapshot = {
   business: string;
   person: string;
