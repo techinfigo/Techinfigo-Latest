@@ -599,7 +599,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </div>
         )}
 
-        {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} />}
+        {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} />}
         {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} />}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
@@ -787,7 +787,9 @@ const WA_TEMPLATES = [
   { label: 'Still interested?', text: 'Hello! Are you still interested? We would love to help you. Let us know. 🙂' },
 ];
 
-function LeadsTab({ leads, invoices = [], business = '', stages, businessType, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone, canAdd = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean }) {
+function LeadsTab({ leads, invoices = [], business = '', stages, businessType, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone, canAdd = true, canEdit = true, canSeePhone = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canSeePhone?: boolean }) {
+  // Mask the DISPLAYED phone for staff without "see full phone" (call/WhatsApp still work).
+  const showPhone = (p?: string) => { const d = (p || '').replace(/\D/g, ''); return canSeePhone ? (p || '') : (d ? `••••••${d.slice(-2)}` : ''); };
   const stageName = (l: PortalLead): string => l.stage || deriveStageName(l.status, stages);
   const tmpl = leadTemplate(businessType);
   const [adding, setAdding] = useState(false);
@@ -858,7 +860,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
     const pr = l.priority ? PRIORITIES.find((p) => p.key === l.priority) : null;
     const det = cleanDetails(l.details || {});
     const rows: [string, string][] = [];
-    if (l.phone) rows.push(['Phone', l.phone]);
+    if (l.phone) rows.push(['Phone', showPhone(l.phone)]);
     if (l.email) rows.push(['Email', l.email]);
     if (l.address) rows.push(['Area / Address', l.address]);
     if (l.company) rows.push(['Brand / Business', l.company]);
@@ -917,6 +919,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
 
   const submitEdit = () => {
     if (!editId) return;
+    if (!canEdit) { setEditId(null); return; } // Layer 3: no edit permission.
     onEdit(editId, { name: eNm.trim(), phone: ePh.trim(), company: eCo.trim(), note: eNt.trim(), address: eAddr.trim(), owner: eOwner.trim(), details: eDetails });
     setEditId(null);
   };
@@ -957,7 +960,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
           </div>
         </div>
         <div className="flex gap-2 px-5 py-4 border-t border-brandDark/10 shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
-          <button type="button" onClick={submitEdit} className="flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 py-3">Save changes</button>
+          <button type="button" onClick={submitEdit} disabled={!canEdit} title={canEdit ? '' : 'You do not have permission to edit leads'} className="flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 py-3 disabled:opacity-40">{canEdit ? 'Save changes' : 'View only'}</button>
           <button type="button" onClick={() => setEditId(null)} className="rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold px-5 py-3">Cancel</button>
         </div>
       </div>
@@ -1229,7 +1232,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                   <li key={l.id} className="flex items-center gap-2 rounded-xl bg-white border border-brandDark/10 px-3 py-2">
                     <button type="button" onClick={() => { setReviveOpen(false); setViewLead(l); }} className="min-w-0 flex-1 text-left">
                       <p className="text-sm font-black text-brandDark truncate">{l.name}</p>
-                      <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.source || 'Enquiry'}{l.phone ? ` · ${l.phone}` : ''}</p>
+                      <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.source || 'Enquiry'}{l.phone ? ` · ${showPhone(l.phone)}` : ''}</p>
                     </button>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${lost ? 'bg-brandDark/5 text-brandDark/60' : days >= 60 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}`}>{lost ? 'Lost — retry' : `${days}d quiet`}</span>
                     {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
@@ -1646,7 +1649,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                 <li key={l.id} className="flex items-center gap-2 rounded-xl bg-white border border-brandDark/10 px-3 py-2">
                   <button type="button" onClick={() => setViewLead(l)} className="min-w-0 flex-1 text-left">
                     <p className="text-sm font-black text-brandDark truncate">{l.name}</p>
-                    <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.source || 'Enquiry'}{l.phone ? ` · ${l.phone}` : ''}</p>
+                    <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.source || 'Enquiry'}{l.phone ? ` · ${showPhone(l.phone)}` : ''}</p>
                   </button>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${r.tone}`}>{r.label}</span>
                   {l.phone && <a href={`tel:${l.phone}`} onClick={() => markReached(l, 'call')} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
@@ -1730,7 +1733,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                     <td className={`px-4 py-3 ${accent}`}>
                       <button type="button" onClick={() => openEdit(l)} title="Edit lead" className="font-black text-sm text-brandDark text-left hover:underline decoration-dotted underline-offset-2">{l.priority ? `${PRIORITIES.find((p) => p.key === l.priority)?.emoji} ` : ''}{l.name}</button>
                       {l.company && <p className="text-xs font-semibold text-brandDark/60">{l.company}</p>}
-                      {l.phone && <p className="text-[11px] font-semibold text-brandDark/40 tabular-nums">{l.phone}</p>}
+                      {l.phone && <p className="text-[11px] font-semibold text-brandDark/40 tabular-nums">{showPhone(l.phone)}</p>}
                       {l.address && <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/45 max-w-[220px]"><MapPin className="w-3 h-3 shrink-0 text-brandDark/35" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
                       {leadDetailSummary(l.details, businessType) && <p className="text-[11px] font-bold text-brandDark/60 max-w-[220px] truncate">{leadDetailSummary(l.details, businessType)}</p>}
                       <p className="text-[10px] font-semibold text-brandDark/30">{l.at ? new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</p>
@@ -1837,7 +1840,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                       return (
                         <div key={l.id} draggable onDragStart={(e) => e.dataTransfer.setData('leadId', l.id)} className="rounded-xl bg-white border-2 border-brandDark/10 p-3 cursor-grab active:cursor-grabbing shadow-sm">
                           <button type="button" onClick={() => openEdit(l)} className="font-black text-sm truncate text-left max-w-full underline decoration-dotted decoration-brandDark/20 underline-offset-2">{l.name}</button>
-                          {l.phone && <p className="text-xs font-semibold text-brandDark/50 tabular-nums">{l.phone}</p>}
+                          {l.phone && <p className="text-xs font-semibold text-brandDark/50 tabular-nums">{showPhone(l.phone)}</p>}
                           {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/45 max-w-full"><MapPin className="w-3 h-3 shrink-0 text-brandDark/35" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
                           {leadDetailSummary(l.details, businessType) && <p className="mt-0.5 text-[11px] font-bold text-brandDark/60 truncate">{leadDetailSummary(l.details, businessType)}</p>}
                           <p className="text-[11px] font-semibold text-brandDark/40 mt-0.5">{l.source || 'Enquiry'}</p>
