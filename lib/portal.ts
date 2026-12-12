@@ -254,6 +254,11 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     const customers = Array.isArray(snap.get('customers')) ? (snap.get('customers') as PortalCustomer[]) : [];
     const automations = { ...AUTOMATIONS_DEFAULT, ...((snap.get('automations') || {}) as Partial<ClientAutomations>) };
     const reports = Array.isArray(snap.get('reports')) ? (snap.get('reports') as PortalReport[]) : [];
+    // Phase 5b: a member whose leadScope is 'assigned' (Sales, Site Team) sees only
+    // their own leads plus unassigned ones — never leads assigned to another person.
+    if (memberName && memberPerms && memberPerms.leadScope === 'assigned') {
+      snapshot.leads = snapshot.leads.filter((l) => { const o = String(l.owner || '').trim(); return !o || o === memberName; });
+    }
     return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, memberRole, limits, settings, stageV2, customers, automations, reports };
   } catch {
     return null;

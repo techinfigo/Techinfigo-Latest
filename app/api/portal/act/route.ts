@@ -34,6 +34,11 @@ export async function POST(request: Request) {
   const can = (p: 'add' | 'edit' | 'del' | 'download' | 'changeStage' | 'markLost'): boolean =>
     isOwner || (perms ? perms[p] === true : true); // members always have perms; fail-open only if missing
   const denied = NextResponse.json({ ok: false, error: "You don't have permission for this. Ask the owner." }, { status: 403, headers: H });
+  // Phase 5b: an 'assigned'-scope member can only act on leads they can see
+  // (their own or unassigned). session.snapshot is already scoped for them.
+  const scoped = !isOwner && !!perms && perms.leadScope === 'assigned';
+  const notMine = NextResponse.json({ ok: false, error: 'This lead is assigned to someone else.' }, { status: 403, headers: H });
+  const canTouch = (leadId: string): boolean => !scoped || session.snapshot.leads.some((l) => l.id === leadId);
 
   // New lead added by the client (walk-in / phone call).
   if (raw && raw.newLead && typeof raw.newLead === 'object') {
@@ -66,6 +71,7 @@ export async function POST(request: Request) {
 
   // Client marks a lead Hot / Warm / Cold.
   if (raw && typeof raw.leadId === 'string' && typeof raw.priority === 'string') {
+    if (!canTouch(raw.leadId)) return notMine;
     const pr = ['Hot', 'Warm', 'Cold', ''].includes(raw.priority) ? (raw.priority as 'Hot' | 'Warm' | 'Cold' | '') : '';
     const pres = await clientSetPriority(session.clientId, raw.leadId.slice(0, 80), pr).catch((e) => { console.error('[portal priority]', e); return 'bad' as const; });
     return pres === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
@@ -74,6 +80,7 @@ export async function POST(request: Request) {
   // Client edits a lead's details (name / phone / brand / note).
   if (raw && typeof raw.leadId === 'string' && raw.edit && typeof raw.edit === 'object') {
     if (!can('edit')) return denied;
+    if (!canTouch(raw.leadId)) return notMine;
     const e = raw.edit as Record<string, unknown>;
     const fields = {
       name: typeof e.name === 'string' ? e.name.trim().slice(0, 120) : undefined,
@@ -91,6 +98,7 @@ export async function POST(request: Request) {
   // Site Team marks a visit outcome (Step 6).
   if (raw && typeof raw.leadId === 'string' && raw.visit && typeof raw.visit === 'object') {
     const v = raw.visit as Record<string, unknown>;
+    if (!canTouch(raw.leadId)) return notMine;
     const outcome = (v.outcome === 'visited' || v.outcome === 'noshow' || v.outcome === 'rescheduled') ? v.outcome : null;
     if (!outcome) return NextResponse.json({ ok: false, error: 'Bad request.' }, { status: 400, headers: H });
     if (outcome === 'rescheduled' && !(typeof v.newDate === 'string' && v.newDate)) return NextResponse.json({ ok: false, error: 'Pick the new visit date.' }, { status: 400, headers: H });
@@ -101,6 +109,7 @@ export async function POST(request: Request) {
   // Client moves a lead to one of their own pipeline stages.
   if (raw && typeof raw.leadId === 'string' && typeof raw.stage === 'string') {
     if (!can('changeStage')) return denied;
+    if (!canTouch(raw.leadId)) return notMine;
     // Moving to Lost (a reason, and not a conversion) needs the markLost permission too.
     if (typeof raw.reason === 'string' && raw.reason && !raw.convert && !can('markLost')) return denied;
     const reason = typeof raw.reason === 'string' ? raw.reason.slice(0, 60) : undefined;
@@ -117,6 +126,7 @@ export async function POST(request: Request) {
 
   // Lead follow-up: log an activity and/or set the next follow-up date.
   if (raw && typeof raw.leadId === 'string' && raw.followUp && typeof raw.followUp === 'object') {
+    if (!canTouch(raw.leadId)) return notMine;
     const leadId = raw.leadId.slice(0, 80);
     const fu = raw.followUp as Record<string, unknown>;
     const next = typeof fu.next === 'string' ? fu.next.slice(0, 40) : '';
@@ -133,6 +143,7 @@ export async function POST(request: Request) {
   // Lead update (status / note) — kept separate from calendar actions.
   if (raw && typeof raw.leadId === 'string') {
     if (!can('edit') && !can('changeStage')) return denied;
+    if (!canTouch(raw.leadId)) return notMine;
     const leadId = raw.leadId.slice(0, 80);
     const status = typeof raw.status === 'string' ? raw.status : '';
     const note = typeof raw.note === 'string' ? raw.note.trim().slice(0, 500) : '';
