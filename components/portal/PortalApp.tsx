@@ -147,6 +147,9 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   const [convAmount, setConvAmount] = useState('');
   const [convDate, setConvDate] = useState('');
   const [convItem, setConvItem] = useState('');
+  // Site-visit booking box (date + time) when moving a lead to the Site Visit stage.
+  const [visitPrompt, setVisitPrompt] = useState<{ id: string; stageName: string } | null>(null);
+  const [visitDate, setVisitDate] = useState('');
   // Step 4: owner's auto-stage switch (Layer 2).
   const [autoStageOn, setAutoStageOn] = useState<boolean>(autoStage);
   const toggleAutoStage = async () => {
@@ -294,7 +297,25 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       setLostPrompt({ id, stageName }); return;
     }
     if (target?.id === 'converted') { setConvertPrompt({ id, stageName }); setConvAmount(''); setConvDate(new Date().toISOString().slice(0, 10)); setConvItem(''); return; }
+    // Moving to the Site Visit / Appointment / Demo stage → ask for the date & time.
+    if (target?.id === 'interested') {
+      const lead = leads.find((x) => x.id === id);
+      setVisitDate(lead?.details?.[stage3DateKey(businessType)] || '');
+      setVisitPrompt({ id, stageName }); return;
+    }
     await doStageMove(id, stageName);
+  };
+
+  // Confirm the Site Visit stage move, optionally saving the chosen date & time.
+  const confirmVisit = async (withDate: boolean) => {
+    const p = visitPrompt; const dt = visitDate; setVisitPrompt(null);
+    if (!p) return;
+    await doStageMove(p.id, p.stageName);
+    if (withDate && dt) {
+      const bk = stage3DateKey(businessType);
+      const lead = leads.find((x) => x.id === p.id);
+      await onEditLead(p.id, { details: { ...(lead?.details || {}), [bk]: dt } });
+    }
   };
 
   const logout = async () => {
@@ -430,6 +451,21 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
               <button type="button" disabled={!(Number(convAmount) > 0) || !convDate}
                 onClick={() => { const p = convertPrompt; const amt = Number(convAmount); const dt = convDate; const it = convItem.trim(); setConvertPrompt(null); if (p && amt > 0 && dt) void doStageMove(p.id, p.stageName, undefined, { amount: amt, date: dt, item: it }); }}
                 className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Save sale</button>
+            </div>
+          </div>
+        </div>
+      )}
+      {/* Book the visit date & time when moving to the Site Visit stage */}
+      {visitPrompt && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4" onClick={() => setVisitPrompt(null)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-black text-brandDark">Book the {businessType === 'realestate' ? 'site visit' : businessType === 'coaching' ? 'demo class' : 'appointment'}</h3>
+            <p className="text-xs text-brandDark/50 mb-3">Pick when they will come. You can skip and add it later.</p>
+            <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">Date &amp; time</span>
+              <input type="datetime-local" value={visitDate} onChange={(e) => setVisitDate(e.target.value)} className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button type="button" onClick={() => void confirmVisit(false)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Skip</button>
+              <button type="button" disabled={!visitDate} onClick={() => void confirmVisit(true)} className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Save date</button>
             </div>
           </div>
         </div>
