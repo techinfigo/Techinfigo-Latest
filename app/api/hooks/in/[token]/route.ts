@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { findConnection } from '../../../../../lib/crm';
 import { intakeExternalLead } from '../../../../../lib/lead-intake';
 import { pick, readPayload } from '../../../../../lib/webhook-payload';
+import { rateLimit } from '../../../../../lib/rate-limit';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -35,6 +36,13 @@ export function OPTIONS() {
 /* --------------------------------- routes -------------------------------- */
 
 async function handle(request: Request, token: string) {
+  // Phase 10a: throttle abuse. Per-IP limit blocks token-guessing floods before the
+  // lookup; per-token limit stops one connection being spammed. A real tool never
+  // sends this fast, so genuine leads are never affected.
+  const ip = (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown';
+  if (!rateLimit(`hookin-ip:${ip}`, 300, 60 * 1000).allowed) return reply({ ok: false, error: 'Too many requests. Please slow down.' }, 429);
+  if (!rateLimit(`hookin:${token.slice(0, 60)}`, 120, 60 * 1000).allowed) return reply({ ok: false, error: 'Too many requests for this connection.' }, 429);
+
   const connection = await findConnection(token, 'webhook').catch((error) => {
     console.error('[hooks/in] lookup failed:', error);
     return undefined;
