@@ -329,6 +329,9 @@ export const CUSTOMER_LABELS: Record<string, { one: string; many: string }> = {
   clinic: { one: 'Patient', many: 'Patients' },
   realestate: { one: 'Buyer', many: 'Buyers' },
   coaching: { one: 'Student', many: 'Students' },
+  restaurant: { one: 'Guest', many: 'Guests' },
+  retail: { one: 'Customer', many: 'Customers' },
+  hotel: { one: 'Guest', many: 'Guests' },
 };
 export function customerLabel(type?: string, many = true): string {
   const l = (type && CUSTOMER_LABELS[type]) ? CUSTOMER_LABELS[type] : CUSTOMER_LABELS.general;
