@@ -1290,6 +1290,12 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   const notVisited6 = leads.filter((l) => { const d = bookDateOf(l); return d && d < tKey6 && !l.visit?.done && l.status !== 'Closed Won'; }).length;
   const convRate6 = leads.length ? Math.round((wonCount / leads.length) * 100) : 0;
   const apptWord6 = businessType === 'realestate' ? 'Site Visits' : businessType === 'coaching' ? 'Demos' : 'Appointments';
+  // Phase 8a: conversion funnel (cumulative, reached-or-beyond by current stage).
+  const funRankById: Record<string, number> = { new: 0, contacted: 1, interested: 2, converted: 3, lost: -1 };
+  const funRankOf = (l: PortalLead) => funRankById[(stages.find((s) => s.name === l.stage)?.id as string) || 'new'] ?? 0;
+  const funHasIds = stages.some((s) => !!s.id);
+  const funnel6 = { total: leads.length, contacted: leads.filter((l) => funRankOf(l) >= 1).length, visit: leads.filter((l) => funRankOf(l) >= 2).length, booked: leads.filter((l) => funRankOf(l) >= 3).length, lost: leads.filter((l) => (stages.find((s) => s.name === l.stage)?.id) === 'lost').length };
+  const bookedLabel6 = stages.find((s) => s.id === 'converted')?.name || customerLabel(businessType, false);
   const daysAgo = (at?: string) => (at ? Math.floor((Date.now() - new Date(at).getTime()) / 86400000) : 0);
   const isSameDay = (s?: string) => {
     if (!s) return false;
@@ -1835,6 +1841,37 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
         <KpiCard n={wonCount} label={customerLabel(businessType)} tone="emerald" sub="converted" />
         <KpiCard n={`${convRate6}%`} label="Conversion rate" />
       </div>
+      {funHasIds && funnel6.total > 0 && (
+        <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
+          <div className="flex items-center justify-between mb-2.5">
+            <h3 className="text-xs font-black uppercase tracking-wide text-brandDark/40">Conversion funnel</h3>
+            <span className="text-xs text-brandDark/50">Overall <b className="text-brandDark">{convRate6}%</b>{funnel6.lost > 0 ? ` · Lost ${funnel6.lost}` : ''}</span>
+          </div>
+          <div className="space-y-2">
+            {([
+              { label: 'All leads', n: funnel6.total },
+              { label: 'Contacted', n: funnel6.contacted },
+              { label: apptWord6, n: funnel6.visit },
+              { label: bookedLabel6, n: funnel6.booked },
+            ]).map((s, i, arr) => {
+              const pct = funnel6.total ? Math.round((s.n / funnel6.total) * 100) : 0;
+              const prev = i > 0 ? arr[i - 1].n : s.n;
+              const drop = i > 0 && prev > 0 ? Math.round(((prev - s.n) / prev) * 100) : 0;
+              return (
+                <div key={s.label}>
+                  <div className="flex items-center justify-between text-xs mb-1">
+                    <span className="font-bold text-brandDark">{s.label}</span>
+                    <span className="text-brandDark/50 tabular-nums">{s.n} · {pct}%{i > 0 && drop > 0 ? <span className="text-rose-500 ml-1">↓{drop}%</span> : null}</span>
+                  </div>
+                  <div className="h-3 rounded-full bg-brandDark/[0.06] overflow-hidden">
+                    <div className={`h-full rounded-full ${i === arr.length - 1 ? 'bg-emerald-500' : 'bg-brandYellow'}`} style={{ width: `${Math.max(3, pct)}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
       {activeFilters > 0 && (
         <div className="flex items-center gap-2 text-xs font-bold text-brandDark/50">
           <span>Showing {shown.length} of {leads.length}</span>
