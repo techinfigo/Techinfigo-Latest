@@ -1833,7 +1833,11 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                   {leadDetailSummary(l.details, businessType) && <p className="mt-0.5 text-[11px] font-bold text-brandDark/70 truncate">{leadDetailSummary(l.details, businessType)}</p>}
                   {l.owner && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/55"><span className="grid place-items-center w-4 h-4 rounded-full bg-brandDark/10 text-[8px] font-black text-brandDark/60">{l.owner.charAt(0).toUpperCase()}</span> {l.owner}</p>}
                 </div>
-                <StageSelect l={l} size="sm" />
+                <div className="flex flex-col items-end gap-1">
+                  <StageSelect l={l} size="sm" />
+                  {l.visit?.done && <span className="flex w-fit items-center gap-1 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-black">✓ Visited</span>}
+                  {l.visit?.status === 'noshow' && <span className="flex w-fit items-center gap-1 rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-[10px] font-black">✗ No show</span>}
+                </div>
               </div>
 
               {fs ? (
@@ -1897,7 +1901,12 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                       <div className="mt-1 empty:hidden"><TodayTag at={l.at} /></div>
                     </td>
                     {/* Status */}
-                    <td className="px-4 py-3"><StageSelect l={l} size="sm" /></td>
+                    <td className="px-4 py-3">
+                      <StageSelect l={l} size="sm" />
+                      {l.visit?.done && <span title={`${l.visit.feedback || 'Visited'}${l.visit.by ? ' · by ' + l.visit.by : ''}${l.visit.at ? ' · ' + new Date(l.visit.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''}`} className="mt-1 flex w-fit items-center gap-1 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-black">✓ Visited{l.visit.feedback ? ` · ${l.visit.feedback}` : ''}</span>}
+                      {l.visit?.status === 'noshow' && <span className="mt-1 flex w-fit items-center gap-1 rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-[10px] font-black">✗ Did not come</span>}
+                      {l.visit?.status === 'rescheduled' && <span className="mt-1 flex w-fit items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-black">↻ Rescheduled</span>}
+                    </td>
                     {/* Latest activity */}
                     <td className="px-4 py-3 max-w-[280px]">
                       {(last || l.note) ? (
