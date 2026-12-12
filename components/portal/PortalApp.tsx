@@ -2427,12 +2427,28 @@ function CalendarTab({ plans, todayKey, onAct, leads = [], invoices = [], busine
   const [month, setMonth] = useState(() => todayKey.slice(0, 7));
   const [showAppts, setShowAppts] = useState(true);
   const [showPays, setShowPays] = useState(true);
+  const [showFu, setShowFu] = useState(true);
   // Step 9: appointment / site-visit entries from leads, for the current month.
   const dateKey = stage3DateKey(businessType);
+  const apptWordCal = businessType === 'realestate' ? 'site visit' : businessType === 'coaching' ? 'demo' : 'appointment';
+  // Phase 9a: clear status for each visit (upcoming / visited / not-visited / no-show / rescheduled).
+  const visitStatus = (l: PortalLead, when: string) => {
+    if (l.visit?.done) return { text: '✓ Visited', cls: 'text-emerald-700' };
+    if (l.visit?.status === 'noshow') return { text: '✗ Did not come', cls: 'text-rose-600' };
+    if (l.visit?.status === 'rescheduled') return { text: '↻ Rescheduled', cls: 'text-amber-700' };
+    const day = (when || '').slice(0, 10);
+    if (day && day < todayKey && l.status !== 'Closed Won') return { text: '⚠ Not visited', cls: 'text-rose-600' };
+    return { text: apptWordCal, cls: 'text-brandDark/50' };
+  };
   const apptEvents = useMemo(() => leads
     .map((l) => ({ l, when: l.details?.[dateKey] || '' }))
     .filter((x) => x.when && x.when.slice(0, 7) === month)
     .sort((a, b) => a.when.localeCompare(b.when)), [leads, month, dateKey]);
+  // Phase 9b: follow-up reminders on the one calendar.
+  const fuEvents = useMemo(() => leads
+    .map((l) => ({ l, when: l.nextFollowUp || '' }))
+    .filter((x) => x.when && x.when.slice(0, 7) === month && x.l.status !== 'Closed Won' && x.l.status !== 'Closed Lost')
+    .sort((a, b) => a.when.localeCompare(b.when)), [leads, month]);
   // Payment entries: invoices due / paid this month (owner only).
   const payEvents = useMemo(() => (showPayments ? invoices
     .map((inv) => ({ inv, when: (inv.dueDate || '').slice(0, 10) }))
@@ -2473,33 +2489,47 @@ function CalendarTab({ plans, todayKey, onAct, leads = [], invoices = [], busine
       {/* Header */}
       <div>
         <h2 className="text-2xl font-black">Calendar</h2>
-        <p className="text-sm font-medium text-brandDark/55">Your content, appointments{showPayments ? ' and payments' : ''} — all in one place.</p>
+        <p className="text-sm font-medium text-brandDark/55">Your content, appointments, follow-ups{showPayments ? ' and payments' : ''} — all in one place.</p>
       </div>
 
-      {/* Step 9: appointments + payments for the current month */}
-      {(apptEvents.length > 0 || payEvents.length > 0) && (
+      {/* Step 9 / Phase 9: appointments + follow-ups + payments for the current month */}
+      {(apptEvents.length > 0 || fuEvents.length > 0 || payEvents.length > 0) && (
         <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h3 className="font-black text-brandDark">This month</h3>
-            <div className="flex gap-1.5">
-              <button type="button" onClick={() => setShowAppts((v) => !v)} className={`text-xs font-bold rounded-full px-3 py-1.5 border-2 transition ${showAppts ? 'border-violet-400 bg-violet-50 text-violet-700' : 'border-brandDark/10 text-brandDark/40'}`}>● Appointments</button>
+            <div className="flex gap-1.5 flex-wrap">
+              <button type="button" onClick={() => setShowAppts((v) => !v)} className={`text-xs font-bold rounded-full px-3 py-1.5 border-2 transition ${showAppts ? 'border-violet-400 bg-violet-50 text-violet-700' : 'border-brandDark/10 text-brandDark/40'}`}>● {apptWordCal === 'site visit' ? 'Site visits' : apptWordCal === 'demo' ? 'Demos' : 'Appointments'}</button>
+              <button type="button" onClick={() => setShowFu((v) => !v)} className={`text-xs font-bold rounded-full px-3 py-1.5 border-2 transition ${showFu ? 'border-amber-400 bg-amber-50 text-amber-700' : 'border-brandDark/10 text-brandDark/40'}`}>● Follow-ups</button>
               {showPayments && <button type="button" onClick={() => setShowPays((v) => !v)} className={`text-xs font-bold rounded-full px-3 py-1.5 border-2 transition ${showPays ? 'border-emerald-400 bg-emerald-50 text-emerald-700' : 'border-brandDark/10 text-brandDark/40'}`}>● Payments</button>}
             </div>
           </div>
           <div className="mt-3 grid gap-2">
-            {showAppts && apptEvents.map(({ l, when }) => (
-              <button key={'a' + l.id} type="button" onClick={onGoLeads} className="flex items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/50 px-3 py-2 text-left">
-                <span className="min-w-0 truncate"><span className="font-bold text-brandDark">{l.name}</span> <span className="text-xs text-brandDark/50">· {l.visit?.done ? '✓ visited' : 'appointment'}</span></span>
-                <span className="text-xs font-bold text-violet-700 shrink-0">{fmtDT(when)}</span>
-              </button>
-            ))}
+            {showAppts && apptEvents.map(({ l, when }) => {
+              const vs = visitStatus(l, when);
+              const miss = vs.text === '⚠ Not visited' || vs.text === '✗ Did not come';
+              return (
+                <button key={'a' + l.id} type="button" onClick={onGoLeads} className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left ${miss ? 'border-rose-200 bg-rose-50/50' : 'border-violet-200 bg-violet-50/50'}`}>
+                  <span className="min-w-0 truncate"><span className="font-bold text-brandDark">{l.name}</span> <span className={`text-xs ${vs.cls}`}>· {vs.text}</span></span>
+                  <span className={`text-xs font-bold shrink-0 ${miss ? 'text-rose-600' : 'text-violet-700'}`}>{fmtDT(when)}</span>
+                </button>
+              );
+            })}
+            {showFu && fuEvents.map(({ l, when }) => {
+              const overdue = (when || '').slice(0, 10) < todayKey;
+              return (
+                <button key={'f' + l.id} type="button" onClick={onGoLeads} className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left ${overdue ? 'border-rose-200 bg-rose-50/50' : 'border-amber-200 bg-amber-50/50'}`}>
+                  <span className="min-w-0 truncate"><span className="font-bold text-brandDark">{l.name}</span> <span className={`text-xs ${overdue ? 'text-rose-600' : 'text-amber-700'}`}>· follow-up{overdue ? ' (overdue)' : ''}</span></span>
+                  <span className={`text-xs font-bold shrink-0 ${overdue ? 'text-rose-600' : 'text-amber-700'}`}>{fmtDT(when)}</span>
+                </button>
+              );
+            })}
             {showPays && payEvents.map(({ inv, when }) => (
               <button key={'p' + inv.id} type="button" onClick={onGoFinances} className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-left">
                 <span className="min-w-0 truncate"><span className="font-bold text-brandDark">Invoice {inv.number}</span> <span className="text-xs text-brandDark/50">· {inv.status}</span></span>
                 <span className="text-xs font-bold text-emerald-700 shrink-0">₹{(inv.due || inv.total || 0).toLocaleString('en-IN')} · {fmtDT(when)}</span>
               </button>
             ))}
-            {!(showAppts && apptEvents.length) && !(showPays && payEvents.length) && <p className="text-sm text-brandDark/40">Nothing to show — toggle a filter above.</p>}
+            {!(showAppts && apptEvents.length) && !(showFu && fuEvents.length) && !(showPays && payEvents.length) && <p className="text-sm text-brandDark/40">Nothing to show — toggle a filter above.</p>}
           </div>
         </div>
       )}
