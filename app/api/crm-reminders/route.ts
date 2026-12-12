@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { runReminders } from '../../../lib/crm-reminders';
 import { runPortalLeadReminders } from '../../../lib/portal-reminders';
 import { runMonthlyReports } from '../../../lib/portal';
+import { runDailyBackup } from '../../../lib/backup';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
 
 /**
@@ -39,7 +40,12 @@ async function handle(request: Request) {
       console.error('[monthly-reports] failed:', e);
       return { generated: 0 };
     });
-    return NextResponse.json({ ok: true, ...result, portalReminders: portal, monthlyReports: monthly });
+    // Nightly automatic backup of all CRM + portal data (safety net before migrations).
+    const backup = await runDailyBackup().catch((e) => {
+      console.error('[daily-backup] failed:', e);
+      return { ok: false, skipped: 'error' };
+    });
+    return NextResponse.json({ ok: true, ...result, portalReminders: portal, monthlyReports: monthly, backup });
   } catch (error) {
     console.error('[crm-reminders] failed:', error);
     return NextResponse.json({ ok: false, error: 'Reminder run failed.' }, { status: 500 });
