@@ -364,6 +364,7 @@ export async function clientLeadAction(clientId: string, leadId: string, status:
     return true;
   });
   if (!ok) return 'bad';
+  if (note) await autoAdvanceStage(clientId, leadId, 'contacted'); // a note = an interaction \u2192 Contacted
   await send({
     title: `\uD83C\uDFAF ${business || 'Client'} updated a lead: ${leadName}`,
     body: note ? `${status} — \u201C${note}\u201D` : `Marked ${status}.`,
@@ -403,6 +404,7 @@ export async function clientLeadFollowUp(clientId: string, leadId: string, next:
     return true;
   });
   if (!ok) return 'bad';
+  await autoAdvanceStage(clientId, leadId, 'contacted'); // logged a call/note → Contacted
   await send({
     title: `🎯 ${business || 'Client'} — follow-up on ${leadName}`,
     body: actNote ? `${actType || 'Note'}: “${actNote}”` : `Next follow-up set.`,
@@ -521,6 +523,29 @@ export async function clientSetLeadStage(clientId: string, leadId: string, stage
   return ok ? 'ok' : 'bad';
 }
 
+// Phase 6a: server-side auto-advance. Moves a lead FORWARD one step when a signal
+// fires (a call logged → Contacted; a visit date set → Site Visit Scheduled), so it
+// works no matter who acts (team member, webhook) — not only in the owner's browser.
+// Safe: 5-stage clients only, respects the owner's auto-move switch, forward-only,
+// and never moves a lead out of Converted / Lost.
+const AUTO_STAGE_RANK: Record<string, number> = { new: 0, contacted: 1, interested: 2, converted: 3, lost: 3 };
+async function autoAdvanceStage(clientId: string, leadId: string, targetId: ClientStageId): Promise<void> {
+  try {
+    const ref = crmDb().collection(PORTALS).doc(clientId);
+    const snap = await ref.get();
+    if (!snap.exists || !snap.get('enabled')) return;
+    if (String(snap.get('stageModel') || '') !== 'v2') return;           // only the 5-stage model
+    const settings = { ...CLIENT_SETTINGS_DEFAULT, ...((snap.get('clientSettings') || {}) as Partial<ClientSettings>) };
+    if (settings.autoStage === false) return;                             // owner turned auto-move off
+    const businessType = String(snap.get('businessType') || '') || 'general';
+    const leadStages = (snap.get('leadStages') || {}) as Record<string, string>;
+    const curId = leadStages[leadId] || 'new';
+    if (curId === 'converted' || curId === 'lost') return;                // never move out of these
+    if ((AUTO_STAGE_RANK[targetId] ?? 0) <= (AUTO_STAGE_RANK[curId] ?? 0)) return; // forward only
+    await clientSetLeadStage(clientId, leadId, clientStageLabel(businessType, targetId), undefined, undefined, { auto: true });
+  } catch (e) { console.error('[auto stage]', e); }
+}
+
 /** Step 6: Site Team marks a visit outcome (visited / did-not-come / rescheduled). */
 export async function clientMarkVisit(clientId: string, leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', opts: { feedback?: string; note?: string; newDate?: string; by?: string }): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);
@@ -628,7 +653,10 @@ export async function clientEditLead(clientId: string, leadId: string, fields: {
     tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), act);
     return true;
   });
-  return ok ? 'ok' : 'bad';
+  if (!ok) return 'bad';
+  // A visit date was set → move the lead to the Site Visit / Appointment stage.
+  if (hasDetails && (d.appointment || d.sitevisit || d.demo)) await autoAdvanceStage(clientId, leadId, 'interested');
+  return 'ok';
 }
 
 export async function clientAddLead(clientId: string, name: string, phone: string, note: string, address = '', details: Record<string, string> = {}, spoke?: boolean): Promise<'ok' | 'bad'> {
@@ -664,6 +692,8 @@ export async function clientAddLead(clientId: string, name: string, phone: strin
     return true;
   });
   if (!ok) return 'bad';
+  // Lead added with a visit date already \u2192 jump straight to the Site Visit stage.
+  if (d.appointment || d.sitevisit || d.demo) await autoAdvanceStage(clientId, leadId, 'interested');
   await send({
     title: `\uD83C\uDFAF ${business || 'Client'} added a lead: ${name}`,
     body: phone ? `${phone}${note ? ' — ' + note : ''}` : (note || 'New lead added from portal.'),
