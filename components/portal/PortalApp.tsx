@@ -2295,15 +2295,23 @@ function CustomersTab({ customers, businessType, canSeePhone = true, canAddSale 
   const [dt, setDt] = useState(new Date().toISOString().slice(0, 10));
   const [itm, setItm] = useState('');
   const openSale = (c: PortalCustomer) => { setSaleFor(c); setAmt(''); setDt(new Date().toISOString().slice(0, 10)); setItm(''); };
+  // Phase 7b: money summary.
+  const mKey = new Date().toISOString().slice(0, 7);
+  const allPurchases = sorted.flatMap((c) => c.purchases || []);
+  const monthBusiness = allPurchases.filter((p) => (p.date || '').slice(0, 7) === mKey).reduce((t, p) => t + (p.amount || 0), 0);
+  const repeatCount = sorted.filter((c) => (c.purchases || []).length > 1).length;
+  const avgSale = allPurchases.length ? Math.round(totalSales / allPurchases.length) : 0;
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto">
-      <div className="flex items-center justify-between mb-4">
-        <h2 className="text-xl font-black text-brandDark">{label}</h2>
-        <div className="text-right">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-brandDark/40">Total sales</div>
-          <div className="text-lg font-black text-brandDark tabular-nums">{inr(totalSales)}</div>
+      <h2 className="text-xl font-black text-brandDark mb-3">{label}</h2>
+      {sorted.length > 0 && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-5">
+          <div className="rounded-2xl bg-white border-2 border-brandDark/10 px-3.5 py-3"><div className="text-lg font-black text-brandDark tabular-nums">{inr(monthBusiness)}</div><div className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 mt-0.5">This month</div></div>
+          <div className="rounded-2xl bg-white border-2 border-brandDark/10 px-3.5 py-3"><div className="text-lg font-black text-brandDark tabular-nums">{inr(totalSales)}</div><div className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 mt-0.5">Total business</div></div>
+          <div className="rounded-2xl bg-white border-2 border-brandDark/10 px-3.5 py-3"><div className="text-lg font-black text-brandDark tabular-nums">{repeatCount}</div><div className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 mt-0.5">Repeat {label.toLowerCase()}</div></div>
+          <div className="rounded-2xl bg-white border-2 border-brandDark/10 px-3.5 py-3"><div className="text-lg font-black text-brandDark tabular-nums">{inr(avgSale)}</div><div className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 mt-0.5">Average sale</div></div>
         </div>
-      </div>
+      )}
       {sorted.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">No {label.toLowerCase()} yet. When you mark a lead <b>Converted</b>, they appear here with the sale.</div>
       ) : (
