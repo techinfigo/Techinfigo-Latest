@@ -97,7 +97,7 @@ export async function POST(request: Request) {
       const date = typeof c.date === 'string' ? c.date.slice(0, 10) : '';
       if (amount > 0 && date) convert = { amount, date, item: typeof c.item === 'string' ? c.item.slice(0, 120) : '' };
     }
-    const sr = await clientSetLeadStage(session.clientId, raw.leadId.slice(0, 80), raw.stage.slice(0, 60), reason, convert).catch((e) => { console.error('[portal set stage]', e); return 'bad' as const; });
+    const sr = await clientSetLeadStage(session.clientId, raw.leadId.slice(0, 80), raw.stage.slice(0, 60), reason, convert, { by: session.memberName || 'Owner', auto: raw.auto === true }).catch((e) => { console.error('[portal set stage]', e); return 'bad' as const; });
     return sr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 

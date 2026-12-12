@@ -192,6 +192,7 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     const leadDetails = (snap.get('leadDetails') || {}) as Record<string, unknown>;
     const leadOwner = (snap.get('leadOwner') || {}) as Record<string, string>;
     const leadStageAt = (snap.get('leadStageAt') || {}) as Record<string, string>;
+    const leadStageHistory = (snap.get('leadStageHistory') || {}) as Record<string, { from: string; to: string; by: string; at: string; where: string }[]>;
     // Durable follow-up log, kept outside the CRM snapshot so a resync never wipes it.
     const leadFollowUps = (snap.get('leadFollowUps') || {}) as Record<string, Array<{ type?: string; note?: string; at?: string; by?: string }>>;
     // The client's team member names — used as the "Owner / Assigned to" options.
@@ -223,6 +224,12 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
       if (ow) l.owner = ow;
       const sAt = str(leadStageAt[l.id], 40);
       if (sAt) l.stageAt = sAt;
+      const hist = Array.isArray(leadStageHistory[l.id]) ? leadStageHistory[l.id] : [];
+      if (hist.length) l.stageHistory = hist.slice(-20).map((h) => {
+        const fromId = toClientStageId(h.from, businessType);
+        const toId = toClientStageId(h.to, businessType);
+        return { fromId, toId, from: clientStageLabel(businessType, fromId), to: clientStageLabel(businessType, toId), by: str(h.by, 40) || 'Owner', at: str(h.at, 40), where: str(h.where, 10) || 'portal' };
+      });
       const v = leadVisits[l.id];
       if (v && (v.status || v.done)) l.visit = { status: str(v.status, 20), feedback: str(v.feedback, 40), note: str(v.note, 300), by: str(v.by, 80), at: str(v.at, 40), done: !!v.done };
       // Merge the durable portal follow-up log with any CRM-side activity (newest first, de-duped).
@@ -411,7 +418,7 @@ export async function clientSetBusiness(clientId: string, businessType: string):
 }
 
 /** Client moves a lead to one of their own pipeline stages. */
-export async function clientSetLeadStage(clientId: string, leadId: string, stageName: string, reason?: string, convert?: { amount: number; date: string; item?: string }): Promise<'ok' | 'bad'> {
+export async function clientSetLeadStage(clientId: string, leadId: string, stageName: string, reason?: string, convert?: { amount: number; date: string; item?: string }, opts?: { by?: string; auto?: boolean }): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const ok = await crmDb().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
@@ -436,6 +443,15 @@ export async function clientSetLeadStage(clientId: string, leadId: string, stage
       leadStages[leadId] = id;
       leadStageAt[leadId] = nowIso;
       const upd: Record<string, unknown> = { snapshot: s, leadStages, leadStageAt };
+      // Phase 3d: record every real stage change (who / when / from where) so a
+      // wrong stage can always be seen and restored. Kept to the last 50 per lead.
+      if ((prevId || 'new') !== id) {
+        const leadStageHistory = (snap.get('leadStageHistory') || {}) as Record<string, { from: string; to: string; by: string; at: string; where: string }[]>;
+        const hist = Array.isArray(leadStageHistory[leadId]) ? leadStageHistory[leadId] : [];
+        hist.push({ from: prevId || 'new', to: id, by: opts?.auto ? 'Automatic' : (str(opts?.by, 40) || 'Owner'), at: nowIso, where: 'portal' });
+        leadStageHistory[leadId] = hist.slice(-50);
+        upd['leadStageHistory'] = leadStageHistory;
+      }
       // "Lost" reason (optional), kept durably.
       const cleanReason = typeof reason === 'string' ? reason.trim().slice(0, 60) : '';
       if (id === 'lost' && cleanReason) {

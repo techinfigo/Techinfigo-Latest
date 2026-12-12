@@ -251,11 +251,11 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     autoAdvance(leads.find((x) => x.id === id), 'contacted'); // logged an activity → Contacted
   };
 
-  const doStageMove = async (id: string, stageName: string, reason?: string, convert?: { amount: number; date: string; item?: string }) => {
+  const doStageMove = async (id: string, stageName: string, reason?: string, convert?: { amount: number; date: string; item?: string }, auto?: boolean) => {
     const idx = stageList.findIndex((s) => s.name === stageName);
     const mapped = idx >= 0 ? stageToStatus(stageList[idx], idx) : undefined;
     setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, stage: stageName, ...(mapped ? { status: mapped } : {}) } : l)));
-    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, stage: stageName, ...(reason ? { reason } : {}), ...(convert ? { convert } : {}) }) }).catch(() => 0);
+    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, stage: stageName, ...(reason ? { reason } : {}), ...(convert ? { convert } : {}), ...(auto ? { auto: true } : {}) }) }).catch(() => 0);
   };
 
   // Step 6: Site Team marks a visit outcome.
@@ -281,7 +281,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     if (cur === 'converted' || cur === 'lost') return;
     if ((STAGE_RANK[targetId] ?? 0) <= (STAGE_RANK[cur] ?? 0)) return;
     const label = labelOfId(targetId);
-    if (label) void doStageMove(lead.id, label, 'auto');
+    if (label) void doStageMove(lead.id, label, undefined, undefined, true);
   };
 
   const onLeadStage = async (id: string, stageName: string) => {
@@ -678,7 +678,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </div>
         )}
 
-        {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} alert24={alert24} />}
+        {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} canChangeStage={!perms || perms.changeStage} alert24={alert24} />}
         {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={customers} businessType={businessType} canSeePhone={!perms || perms.seeFullPhone} />}
         {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} />}
         {tab === 'reports' && !isLocked('reports') && <ReportsTab reports={reports} businessType={businessType} />}
@@ -869,7 +869,7 @@ const WA_TEMPLATES = [
   { label: 'Still interested?', text: 'Hello! Are you still interested? We would love to help you. Let us know. 🙂' },
 ];
 
-function LeadsTab({ leads, invoices = [], business = '', stages, businessType, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone, canAdd = true, canEdit = true, canSeePhone = true, alert24 = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canSeePhone?: boolean; alert24?: boolean }) {
+function LeadsTab({ leads, invoices = [], business = '', stages, businessType, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone, canAdd = true, canEdit = true, canSeePhone = true, canChangeStage = true, alert24 = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canSeePhone?: boolean; canChangeStage?: boolean; alert24?: boolean }) {
   // Mask the DISPLAYED phone for staff without "see full phone" (call/WhatsApp still work).
   const showPhone = (p?: string) => { const d = (p || '').replace(/\D/g, ''); return canSeePhone ? (p || '') : (d ? `••••••${d.slice(-2)}` : ''); };
   const isV2 = (stages || []).some((s) => !!s.id); // 5-stage model has stage ids
@@ -996,6 +996,36 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                     </li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {l.stageHistory && l.stageHistory.length > 0 && (
+              <div>
+                <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">Stage history</p>
+                <ul className="grid gap-1.5">
+                  {[...l.stageHistory].reverse().map((h, i) => (
+                    <li key={i} className="rounded-xl bg-brandDark/[0.03] border border-brandDark/[0.06] px-3 py-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-brandDark/70">
+                        <span>{h.from} → <span className="text-brandDark">{h.to}</span></span>
+                        {h.at && <span className="rounded bg-brandDark/5 px-1.5 py-0.5 text-[10px] font-semibold text-brandDark/45">{timeAgo(h.at)}</span>}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-brandDark/55">by {h.by}</p>
+                    </li>
+                  ))}
+                </ul>
+                {canChangeStage && (() => {
+                  const last = l.stageHistory![l.stageHistory!.length - 1];
+                  const curId = stages.find((s) => s.name === l.stage)?.id;
+                  if (!last || last.from === last.to || last.fromId === curId) return null;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => { const lead = l; setViewLead(null); void onStage(lead.id, last.from); }}
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-brandDark/15 text-brandDark/70 text-xs font-bold px-3 h-9"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" strokeWidth={2.4} /> Restore previous stage ({last.from})
+                    </button>
+                  );
+                })()}
               </div>
             )}
           </div>

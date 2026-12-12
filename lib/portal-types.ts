@@ -33,6 +33,7 @@ export type PortalLead = {
   note?: string;
   at?: string;                  // ISO datetime the lead was added
   stageAt?: string;             // ISO datetime the pipeline stage was last changed
+  stageHistory?: { from: string; to: string; fromId: string; toId: string; by: string; at: string; where: string }[]; // Phase 3d
   visit?: { status?: string; feedback?: string; note?: string; by?: string; at?: string; done?: boolean }; // Step 6 site visit outcome
   nextFollowUp?: string;        // ISO datetime of the next planned call/visit
   activity?: PortalFollowUp[];  // recent logged activity, newest first
