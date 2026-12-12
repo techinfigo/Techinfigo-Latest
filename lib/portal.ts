@@ -918,6 +918,23 @@ export async function runMonthlyReports(nowMs = Date.now()): Promise<{ generated
   return { generated };
 }
 
+/**
+ * Phase 4: super-admin reads a client's portal-only data (things the CRM does not
+ * hold locally): the client's own Customers list, their portal team, and the
+ * business type. Leads stay the CRM's own records; this fills in the rest so the
+ * Clients workspace shows real money and staff numbers.
+ */
+export async function adminClientExtras(user: CrmUser, clientId: string): Promise<{ ok: boolean; businessType: string; stageV2: boolean; customers: PortalCustomer[]; members: { name: string; phone: string; role: string }[] }> {
+  const empty = { ok: false, businessType: 'general', stageV2: false, customers: [] as PortalCustomer[], members: [] as { name: string; phone: string; role: string }[] };
+  if (!isClientId(clientId)) return empty;
+  const snap = await crmDb().collection(PORTALS).doc(clientId).get();
+  if (!snap.exists || snap.get('uid') !== user.uid) return empty;
+  const customers = (Array.isArray(snap.get('customers')) ? snap.get('customers') : []) as PortalCustomer[];
+  const rawMembers = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string; phone?: string; role?: string }>) : [];
+  const members = rawMembers.map((m) => ({ name: str(m?.name, 80), phone: str(m?.phone, 20), role: str(m?.role, 20) || 'sales' })).filter((m) => m.name);
+  return { ok: true, businessType: String(snap.get('businessType') || '') || 'general', stageV2: String(snap.get('stageModel') || '') === 'v2', customers, members };
+}
+
 /** Super-admin: read a client's lead-capture webhook token (to show/copy the URL). */
 export async function portalWebhookToken(user: CrmUser, clientId: string): Promise<string | null> {
   const ref = crmDb().collection(PORTALS).doc(clientId);

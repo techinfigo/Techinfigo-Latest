@@ -3,7 +3,7 @@ import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { sendEmail, emailShell } from '../../../lib/email';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, adminClientExtras, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 import { readBackupStatus, runDailyBackup } from '../../../lib/backup';
 
 /**
@@ -98,6 +98,10 @@ export async function POST(request: Request) {
         if (!isClientId(body.clientId)) return bad('Bad client.');
         const token = await portalWebhookToken(user, body.clientId);
         return token ? NextResponse.json({ ok: true, token }, { headers }) : bad('No portal for this client.', 404);
+      }
+      case 'clientExtras': {
+        if (!isClientId(body.clientId)) return bad('Bad client.');
+        return NextResponse.json({ ok: true, ...(await adminClientExtras(user, body.clientId)) }, { headers });
       }
       case 'backupStatus':
         return NextResponse.json({ ok: true, backup: await readBackupStatus() }, { headers });
