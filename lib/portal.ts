@@ -23,7 +23,7 @@ const SESSION_DAYS = 30;
 /* ---------------------------------------------------------------- types */
 
 import type { PortalPlan, PortalLead, PortalSnapshot } from './portal-types';
-import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, permsForRole, PORTAL_LIMITS_DEFAULT, CLIENT_SETTINGS_DEFAULT, AUTOMATIONS_DEFAULT, type PortalStage, type ClientStageId, type MemberRole, type MemberPerms, type PortalLimits, type ClientSettings, type PortalCustomer, type ClientAutomations, type PortalReport } from './portal-types';
+import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, permsForRole, PORTAL_LIMITS_DEFAULT, CLIENT_SETTINGS_DEFAULT, AUTOMATIONS_DEFAULT, stage3DateKey, type PortalStage, type ClientStageId, type MemberRole, type MemberPerms, type PortalLimits, type ClientSettings, type PortalCustomer, type ClientAutomations, type PortalReport } from './portal-types';
 export type { PortalPlan, PortalInvoice, PortalService, PortalDoc, PortalLead, PortalSnapshot } from './portal-types';
 
 /* ------------------------------------------------------------- helpers */
@@ -502,7 +502,7 @@ export async function clientMarkVisit(clientId: string, leadId: string, outcome:
       leadVisits[leadId] = { ...prev, status: 'rescheduled', by: (opts.by || '').slice(0, 80), at: nowIso, done: false };
       if (opts.newDate) {
         const businessType = String(snap.get('businessType') || '') || 'general';
-        const key = businessType === 'realestate' ? 'sitevisit' : 'appointment';
+        const key = stage3DateKey(businessType);
         const leadDetails = (snap.get('leadDetails') || {}) as Record<string, Record<string, string>>;
         leadDetails[leadId] = { ...(leadDetails[leadId] || {}), [key]: String(opts.newDate).slice(0, 40) };
         upd['leadDetails'] = leadDetails;

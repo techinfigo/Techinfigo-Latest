@@ -71,7 +71,22 @@ export const LEAD_TEMPLATES: Record<string, LeadField[]> = {
     { key: 'possession', label: 'Possession', kind: 'chips', options: ['Ready', 'Under construction'] },
     { key: 'source', label: 'Source', kind: 'select', options: LEAD_SOURCES },
   ],
+  coaching: [
+    { key: 'course', label: 'Course interested', kind: 'text', placeholder: 'e.g. NEET, Class 10, Spoken English' },
+    { key: 'demo', label: 'Demo class date & time', kind: 'date' },
+    { key: 'budget', label: 'Fees / Budget', kind: 'text', placeholder: 'e.g. ₹15,000' },
+    { key: 'email', label: 'Email', kind: 'text', placeholder: 'name@email.com' },
+    { key: 'source', label: 'Source', kind: 'select', options: LEAD_SOURCES },
+  ],
 };
+
+/** The lead.details key that holds the stage-3 booking date for a business type
+ * (clinic = appointment, real estate = site visit, coaching = demo class). */
+export function stage3DateKey(businessType?: string): string {
+  if (businessType === 'realestate') return 'sitevisit';
+  if (businessType === 'coaching') return 'demo';
+  return 'appointment';
+}
 export function leadTemplate(businessType?: string): LeadField[] {
   return LEAD_TEMPLATES[businessType || 'general'] || LEAD_TEMPLATES.general;
 }
@@ -80,6 +95,7 @@ export const DETAIL_HIGHLIGHTS: Record<string, string[]> = {
   general: ['service', 'budget'],
   clinic: ['treatment', 'appointment', 'budget'],
   realestate: ['bhk', 'intent', 'ptype', 'budget', 'location'],
+  coaching: ['course', 'demo', 'budget'],
 };
 export function leadDetailSummary(details: Record<string, string> | undefined, businessType?: string): string {
   if (!details) return '';
@@ -89,7 +105,7 @@ export function leadDetailSummary(details: Record<string, string> | undefined, b
     const v = (details[k] || '').trim();
     if (!v) continue;
     if (k === 'bhk') parts.push(`${v}BHK`);
-    else if (k === 'appointment') { const d = new Date(v); parts.push(isNaN(d.getTime()) ? v : `Appt ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`); }
+    else if (k === 'appointment' || k === 'sitevisit' || k === 'demo') { const d = new Date(v); const pre = k === 'sitevisit' ? 'Visit' : k === 'demo' ? 'Demo' : 'Appt'; parts.push(isNaN(d.getTime()) ? v : `${pre} ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`); }
     else parts.push(v);
   }
   return parts.join(' · ');

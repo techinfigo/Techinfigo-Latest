@@ -4,7 +4,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, Users, FileBarChart, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice, MemberPerms, PortalCustomer, PortalReport, ClientAutomations } from '../../lib/portal-types';
-import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary, LOST_REASONS, customerLabel } from '../../lib/portal-types';
+import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary, LOST_REASONS, customerLabel, stage3DateKey } from '../../lib/portal-types';
 
 /**
  * The client's dashboard: this month at a glance, the content calendar with
@@ -213,7 +213,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       body: JSON.stringify({ leadId: id, edit: { ...fields, details: clean } }),
     }).catch(() => 0);
     // Appointment / site-visit date set → Interested.
-    if (clean && (clean.appointment || clean.sitevisit)) autoAdvance(leads.find((x) => x.id === id), 'interested');
+    if (clean && (clean.appointment || clean.sitevisit || clean.demo)) autoAdvance(leads.find((x) => x.id === id), 'interested');
   };
 
   const onSetPriority = async (id: string, priority: 'Hot' | 'Warm' | 'Cold' | '') => {
@@ -260,7 +260,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
 
   // Step 6: Site Team marks a visit outcome.
   const onVisit = async (leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', extra: { feedback?: string; note?: string; newDate?: string }) => {
-    const dateKey = businessType === 'realestate' ? 'sitevisit' : 'appointment';
+    const dateKey = stage3DateKey(businessType);
     setLeads((ls) => ls.map((l) => (l.id === leadId ? {
       ...l,
       visit: { status: outcome, feedback: extra.feedback, note: extra.note, by: me, at: new Date().toISOString(), done: outcome === 'visited' },
@@ -955,7 +955,11 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
     if (l.address) rows.push(['Area / Address', l.address]);
     if (l.company) rows.push(['Brand / Business', l.company]);
     if (l.nextFollowUp) { const d = new Date(l.nextFollowUp); rows.push(['Next follow-up', d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) + (d.getHours() ? ', ' + d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) : '')]); }
-    Object.entries(det).forEach(([k, v]) => { if (k !== 'source' && k !== 'email' && v) rows.push([tmpl.find((f) => f.key === k)?.label || k, v]); });
+    // Phase 3c: show only fields that belong to the client's CURRENT business type.
+    // Fields saved under a previous type stay in the data (nothing deleted) but are
+    // hidden, so the lead never shows a mix of two templates; switching the type back
+    // makes them appear again.
+    Object.entries(det).forEach(([k, v]) => { const f = tmpl.find((ff) => ff.key === k); if (f && k !== 'source' && k !== 'email' && v) rows.push([f.label, v]); });
     return (
       <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setViewLead(null)}>
         <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
@@ -2085,7 +2089,7 @@ function ReportsTab({ reports, businessType }: { reports: PortalReport[]; busine
 
 const VISIT_FEEDBACK = ['Liked it', 'Thinking', 'Not liked', 'Budget issue'];
 function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout }: { leads: PortalLead[]; businessType?: string; me?: string; theme: 'light' | 'dark'; onVisit: (leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', extra: { feedback?: string; note?: string; newDate?: string }) => void; onLogout: () => void }) {
-  const dateKey = businessType === 'realestate' ? 'sitevisit' : 'appointment';
+  const dateKey = stage3DateKey(businessType);
   const visits = leads.filter((l) => l.details?.[dateKey]).sort((a, b) => (a.details?.[dateKey] || '').localeCompare(b.details?.[dateKey] || ''));
   const [fbFor, setFbFor] = useState<string | null>(null);
   const [fb, setFb] = useState('');
@@ -2225,7 +2229,7 @@ function CalendarTab({ plans, todayKey, onAct, leads = [], invoices = [], busine
   const [showAppts, setShowAppts] = useState(true);
   const [showPays, setShowPays] = useState(true);
   // Step 9: appointment / site-visit entries from leads, for the current month.
-  const dateKey = businessType === 'realestate' ? 'sitevisit' : 'appointment';
+  const dateKey = stage3DateKey(businessType);
   const apptEvents = useMemo(() => leads
     .map((l) => ({ l, when: l.details?.[dateKey] || '' }))
     .filter((x) => x.when && x.when.slice(0, 7) === month)
