@@ -822,7 +822,7 @@ function Stat({ n, label, good, warn }: { n: number; label: string; good?: boole
   );
 }
 
-function KpiCard({ n, label, tone }: { n: number | string; label: string; tone?: 'yellow' | 'emerald' }) {
+function KpiCard({ n, label, tone, sub }: { n: number | string; label: string; tone?: 'yellow' | 'emerald'; sub?: string }) {
   const color = tone === 'yellow' ? 'text-brandYellow' : tone === 'emerald' ? 'text-emerald-600' : 'text-brandDark';
   const dot = tone === 'yellow' ? 'bg-brandYellow' : tone === 'emerald' ? 'bg-emerald-500' : 'bg-brandDark/20';
   return (
@@ -830,6 +830,7 @@ function KpiCard({ n, label, tone }: { n: number | string; label: string; tone?:
       <span className={`h-1.5 w-5 rounded-full ${dot}`} />
       <p className={`text-2xl font-black leading-none tracking-tight ${color}`}>{n}</p>
       <p className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 whitespace-nowrap">{label}</p>
+      {sub && <p className="text-[10px] font-semibold text-brandDark/35 whitespace-nowrap -mt-0.5">{sub}</p>}
     </div>
   );
 }
@@ -1222,6 +1223,18 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   useEffect(() => { setPage(1); }, [q, stageFKey]);
   const newCount = leads.filter((l) => l.status === 'New Lead').length;
   const wonCount = leads.filter((l) => l.status === 'Closed Won').length;
+  // Phase 4 / Part E §5: six lead cards (big total + small "today").
+  const tKey6 = new Date().toISOString().slice(0, 10);
+  const bookKey = stage3DateKey(businessType);
+  const bookDateOf = (l: PortalLead) => (l.details?.[bookKey] || '').slice(0, 10);
+  const newToday6 = leads.filter((l) => (l.at || '').slice(0, 10) === tKey6).length;
+  const followPending6 = leads.filter((l) => !!l.nextFollowUp && l.status !== 'Closed Won' && l.status !== 'Closed Lost').length;
+  const followToday6 = leads.filter((l) => (l.nextFollowUp || '').slice(0, 10) === tKey6).length;
+  const apptUpcoming6 = leads.filter((l) => bookDateOf(l) >= tKey6).length;
+  const apptToday6 = leads.filter((l) => bookDateOf(l) === tKey6).length;
+  const notVisited6 = leads.filter((l) => { const d = bookDateOf(l); return d && d < tKey6 && l.status !== 'Closed Won'; }).length;
+  const convRate6 = leads.length ? Math.round((wonCount / leads.length) * 100) : 0;
+  const apptWord6 = businessType === 'realestate' ? 'Site Visits' : businessType === 'coaching' ? 'Demos' : 'Appointments';
   const daysAgo = (at?: string) => (at ? Math.floor((Date.now() - new Date(at).getTime()) / 86400000) : 0);
   const isSameDay = (s?: string) => {
     if (!s) return false;
@@ -1759,11 +1772,13 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       {reviveModal}
       {perfModal}
       {/* KPI strip */}
-      <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x lg:grid lg:grid-cols-4 lg:gap-3 lg:overflow-visible">
-        <KpiCard n={leads.length} label="Total leads" />
-        <KpiCard n={newCount} label="New to call" tone="yellow" />
-        <KpiCard n={wonCount} label="Converted" tone="emerald" />
-        <KpiCard n={`${leads.length ? Math.round((wonCount / leads.length) * 100) : 0}%`} label="Conversion rate" />
+      <div className="flex gap-2.5 overflow-x-auto pb-1 snap-x lg:grid lg:grid-cols-6 lg:gap-3 lg:overflow-visible">
+        <KpiCard n={leads.length} label="Total leads" sub={newToday6 > 0 ? `+${newToday6} today` : undefined} />
+        <KpiCard n={newCount} label="Call pending" tone="yellow" sub="not contacted" />
+        <KpiCard n={followPending6} label="Follow-ups" sub={followToday6 > 0 ? `${followToday6} today` : undefined} />
+        <KpiCard n={apptUpcoming6} label={apptWord6} sub={notVisited6 > 0 ? `${notVisited6} not visited` : (apptToday6 > 0 ? `${apptToday6} today` : undefined)} />
+        <KpiCard n={wonCount} label={customerLabel(businessType)} tone="emerald" sub="converted" />
+        <KpiCard n={`${convRate6}%`} label="Conversion rate" />
       </div>
       {activeFilters > 0 && (
         <div className="flex items-center gap-2 text-xs font-bold text-brandDark/50">
