@@ -570,6 +570,25 @@ export async function clientMarkVisit(clientId: string, leadId: string, outcome:
       }
     } else {
       leadVisits[leadId] = { ...prev, status: outcome, feedback: (opts.feedback || '').slice(0, 40), note: (opts.note || '').slice(0, 300), by: (opts.by || '').slice(0, 80), at: nowIso, done: outcome === 'visited' };
+      // Phase 6b: after a visit (done or no-show), auto-set a next-day follow-up so the
+      // deal doesn't go cold — unless automation is off or a future follow-up already exists.
+      const settings = { ...CLIENT_SETTINGS_DEFAULT, ...((snap.get('clientSettings') || {}) as Partial<ClientSettings>) };
+      if (settings.autoStage !== false) {
+        const s = (upd['snapshot'] as PortalSnapshot | undefined) || cleanSnapshot(snap.get('snapshot'));
+        const l = s.leads.find((x) => x.id === leadId);
+        const today = nowIso.slice(0, 10);
+        const hasFuture = !!(l?.nextFollowUp && String(l.nextFollowUp).slice(0, 10) >= today);
+        const fuNote = outcome === 'visited' ? 'Site visit done — call to close the deal' : 'Did not come — call to re-book the visit';
+        const item = { type: 'Follow-up', note: fuNote, at: nowIso, ...(opts.by ? { by: opts.by.slice(0, 80) } : {}) };
+        if (l) {
+          if (!hasFuture) l.nextFollowUp = new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 16);
+          l.activity = [item, ...(l.activity || [])].slice(0, 20);
+          upd['snapshot'] = s;
+        }
+        const log = (snap.get('leadFollowUps') || {}) as Record<string, unknown[]>;
+        const existing = Array.isArray(log[leadId]) ? (log[leadId] as unknown[]) : [];
+        upd['leadFollowUps'] = { ...log, [leadId]: [item, ...existing].slice(0, 50) };
+      }
     }
     upd['leadVisits'] = leadVisits;
     tx.update(ref, upd);
