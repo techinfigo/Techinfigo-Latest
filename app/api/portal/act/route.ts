@@ -27,8 +27,17 @@ export async function POST(request: Request) {
   if (!rateLimit(`portalact:${session.clientId}`, 120, 60 * 60 * 1000).allowed) return NextResponse.json({ ok: false, error: 'Please try again shortly.' }, { status: 429, headers: H });
   const raw = (await request.json().catch(() => null)) as Record<string, unknown> | null;
 
+  // Phase 5a: enforce the member's role permissions on the SERVER (not just the screen).
+  // The owner (no memberName) can always act. A team member is checked against their perms.
+  const isOwner = !session.memberName;
+  const perms = session.memberPerms as Record<string, boolean | string> | null | undefined;
+  const can = (p: 'add' | 'edit' | 'del' | 'download' | 'changeStage' | 'markLost'): boolean =>
+    isOwner || (perms ? perms[p] === true : true); // members always have perms; fail-open only if missing
+  const denied = NextResponse.json({ ok: false, error: "You don't have permission for this. Ask the owner." }, { status: 403, headers: H });
+
   // New lead added by the client (walk-in / phone call).
   if (raw && raw.newLead && typeof raw.newLead === 'object') {
+    if (!can('add')) return denied;
     const nl = raw.newLead as Record<string, unknown>;
     const name = typeof nl.name === 'string' ? nl.name.trim().slice(0, 120) : '';
     const phone = typeof nl.phone === 'string' ? nl.phone.trim().slice(0, 20) : '';
@@ -48,8 +57,9 @@ export async function POST(request: Request) {
     return sr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
-  // Client picks their business-type pipeline.
+  // Client picks their business-type pipeline. (Owner-only, like settings.)
   if (raw && typeof raw.setBusiness === 'string') {
+    if (!isOwner) return NextResponse.json({ ok: false, error: 'Only the owner can change the business type.' }, { status: 403, headers: H });
     const br = await clientSetBusiness(session.clientId, raw.setBusiness.slice(0, 40)).catch((e) => { console.error('[portal set business]', e); return 'bad' as const; });
     return br === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
@@ -63,6 +73,7 @@ export async function POST(request: Request) {
 
   // Client edits a lead's details (name / phone / brand / note).
   if (raw && typeof raw.leadId === 'string' && raw.edit && typeof raw.edit === 'object') {
+    if (!can('edit')) return denied;
     const e = raw.edit as Record<string, unknown>;
     const fields = {
       name: typeof e.name === 'string' ? e.name.trim().slice(0, 120) : undefined,
@@ -89,6 +100,9 @@ export async function POST(request: Request) {
 
   // Client moves a lead to one of their own pipeline stages.
   if (raw && typeof raw.leadId === 'string' && typeof raw.stage === 'string') {
+    if (!can('changeStage')) return denied;
+    // Moving to Lost (a reason, and not a conversion) needs the markLost permission too.
+    if (typeof raw.reason === 'string' && raw.reason && !raw.convert && !can('markLost')) return denied;
     const reason = typeof raw.reason === 'string' ? raw.reason.slice(0, 60) : undefined;
     let convert: { amount: number; date: string; item?: string } | undefined;
     if (raw.convert && typeof raw.convert === 'object') {
@@ -118,6 +132,7 @@ export async function POST(request: Request) {
 
   // Lead update (status / note) — kept separate from calendar actions.
   if (raw && typeof raw.leadId === 'string') {
+    if (!can('edit') && !can('changeStage')) return denied;
     const leadId = raw.leadId.slice(0, 80);
     const status = typeof raw.status === 'string' ? raw.status : '';
     const note = typeof raw.note === 'string' ? raw.note.trim().slice(0, 500) : '';
