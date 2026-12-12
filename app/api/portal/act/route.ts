@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientSetSettings, clientMarkVisit, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -53,6 +53,19 @@ export async function POST(request: Request) {
     if (!name && !phone) return NextResponse.json({ ok: false, error: 'Enter a name or phone number.' }, { status: 400, headers: H });
     const ar = await clientAddLead(session.clientId, name, phone, note, address, details, spoke).catch((e) => { console.error('[portal add lead]', e); return 'bad' as const; });
     return ar === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+
+  // Phase 7a: add a repeat sale to an existing customer.
+  if (raw && raw.addSale && typeof raw.addSale === 'object') {
+    if (!can('changeStage')) return denied;
+    const sa = raw.addSale as Record<string, unknown>;
+    const customerId = typeof sa.customerId === 'string' ? sa.customerId.slice(0, 80) : '';
+    const amount = Math.max(0, Math.round(Number(sa.amount) || 0));
+    const date = typeof sa.date === 'string' ? sa.date.slice(0, 10) : '';
+    const item = typeof sa.item === 'string' ? sa.item.slice(0, 120) : '';
+    if (!customerId || !amount || !date) return NextResponse.json({ ok: false, error: 'Enter an amount and date.' }, { status: 400, headers: H });
+    const sr = await clientAddCustomerPurchase(session.clientId, customerId, { amount, date, item }).catch((e) => { console.error('[portal add sale]', e); return 'bad' as const; });
+    return sr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Owner (Client Admin) changes their own settings (Layer 2). Team members can't.

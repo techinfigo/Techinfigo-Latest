@@ -546,6 +546,28 @@ async function autoAdvanceStage(clientId: string, leadId: string, targetId: Clie
   } catch (e) { console.error('[auto stage]', e); }
 }
 
+/** Phase 7a: add a repeat sale to an existing customer (updates total + repeat flag). */
+export async function clientAddCustomerPurchase(clientId: string, customerId: string, sale: { amount: number; date: string; item?: string }): Promise<'ok' | 'bad'> {
+  const amount = Math.max(0, Math.round(Number(sale.amount) || 0));
+  const date = String(sale.date || '').slice(0, 10);
+  if (!amount || !date) return 'bad';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false;
+    const customers = (Array.isArray(snap.get('customers')) ? (snap.get('customers') as PortalCustomer[]) : []).map((c) => ({ ...c, purchases: Array.isArray(c.purchases) ? [...c.purchases] : [] }));
+    const cust = customers.find((c) => c.id === customerId);
+    if (!cust) return false;
+    cust.purchases.push({ amount, date, item: String(sale.item || '').slice(0, 120), leadId: cust.leadId || '', at: new Date().toISOString() });
+    cust.total = cust.purchases.reduce((t, p) => t + (p.amount || 0), 0);
+    cust.repeat = cust.purchases.length > 1;
+    tx.update(ref, { customers });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, customerId, repeatSale: true, amount, at: Date.now() });
+    return true;
+  });
+  return ok ? 'ok' : 'bad';
+}
+
 /** Step 6: Site Team marks a visit outcome (visited / did-not-come / rescheduled). */
 export async function clientMarkVisit(clientId: string, leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', opts: { feedback?: string; note?: string; newDate?: string; by?: string }): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);

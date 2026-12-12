@@ -158,6 +158,18 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     setMenu(false);
     await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ settings: { autoStage: next } }) }).catch(() => 0);
   };
+  // Phase 7a: customers list kept in local state so a new sale shows at once.
+  const [custList, setCustList] = useState<PortalCustomer[]>(customers);
+  useEffect(() => { setCustList(customers); }, [customers]);
+  const onAddSale = async (customerId: string, sale: { amount: number; date: string; item: string }) => {
+    setCustList((cs) => cs.map((c) => {
+      if (c.id !== customerId) return c;
+      const purchases = [...(c.purchases || []), { amount: sale.amount, date: sale.date, item: sale.item, leadId: c.leadId || '', at: new Date().toISOString() }];
+      return { ...c, purchases, total: purchases.reduce((t, p) => t + (p.amount || 0), 0), repeat: purchases.length > 1 };
+    }));
+    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ addSale: { customerId, amount: sale.amount, date: sale.date, item: sale.item } }) }).catch(() => 0);
+  };
+
   const stageList: PortalStage[] = stages && stages.length ? stages : stagesForType(businessType);
   const newLeads = leads.filter((l) => l.status === 'New Lead').length;
   const leadStats = {
@@ -717,7 +729,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         )}
 
         {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} canChangeStage={!perms || perms.changeStage} alert24={alert24} />}
-        {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={customers} businessType={businessType} canSeePhone={!perms || perms.seeFullPhone} />}
+        {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={custList} businessType={businessType} canSeePhone={!perms || perms.seeFullPhone} canAddSale={!perms || perms.changeStage} onAddSale={onAddSale} />}
         {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} />}
         {tab === 'reports' && !isLocked('reports') && <ReportsTab reports={reports} businessType={businessType} />}
         {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} leads={leads} invoices={data.invoices} businessType={businessType} isOwner={isOwner} showPayments={!isLocked('payments') && isOwner} onGoLeads={() => setTab('leads')} onGoFinances={() => setTab('payments')} />}
@@ -2272,12 +2284,17 @@ function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout }: { l
 
 /* ------------------------------------------------------------ customers */
 
-function CustomersTab({ customers, businessType, canSeePhone = true }: { customers: PortalCustomer[]; businessType?: string; canSeePhone?: boolean }) {
+function CustomersTab({ customers, businessType, canSeePhone = true, canAddSale = false, onAddSale }: { customers: PortalCustomer[]; businessType?: string; canSeePhone?: boolean; canAddSale?: boolean; onAddSale?: (customerId: string, sale: { amount: number; date: string; item: string }) => void }) {
   const label = customerLabel(businessType);
   const sorted = [...customers].sort((a, b) => (b.firstAt || '').localeCompare(a.firstAt || ''));
   const totalSales = sorted.reduce((t, c) => t + (c.total || 0), 0);
   const mask = (p?: string) => { const d = (p || '').replace(/\D/g, ''); return canSeePhone ? (p || '') : (d ? `••••••${d.slice(-2)}` : ''); };
   const inr = (n: number) => '₹' + (n || 0).toLocaleString('en-IN');
+  const [saleFor, setSaleFor] = useState<PortalCustomer | null>(null);
+  const [amt, setAmt] = useState('');
+  const [dt, setDt] = useState(new Date().toISOString().slice(0, 10));
+  const [itm, setItm] = useState('');
+  const openSale = (c: PortalCustomer) => { setSaleFor(c); setAmt(''); setDt(new Date().toISOString().slice(0, 10)); setItm(''); };
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto">
       <div className="flex items-center justify-between mb-4">
@@ -2316,8 +2333,35 @@ function CustomersTab({ customers, businessType, canSeePhone = true }: { custome
                   ))}
                 </div>
               )}
+              {canAddSale && onAddSale && (
+                <button type="button" onClick={() => openSale(c)} className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-brandDark/[0.06] hover:bg-brandDark/10 text-brandDark text-xs font-bold px-3 py-1.5">
+                  <span className="text-sm leading-none">+</span> Add sale
+                </button>
+              )}
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Add repeat sale modal */}
+      {saleFor && onAddSale && (
+        <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4" onClick={() => setSaleFor(null)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-black text-brandDark">Add a sale</h3>
+            <p className="text-xs text-brandDark/50 mb-3">For {saleFor.name}. Adds to their total and marks them Repeat.</p>
+            <div className="grid gap-3">
+              <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">Amount (₹) <span className="text-rose-500">*</span></span>
+                <input value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" placeholder="e.g. 5000" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" autoFocus /></label>
+              <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">Date <span className="text-rose-500">*</span></span>
+                <input type="date" value={dt} onChange={(e) => setDt(e.target.value)} className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+              <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">What they bought <span className="font-medium text-brandDark/35">(optional)</span></span>
+                <input value={itm} onChange={(e) => setItm(e.target.value)} placeholder="e.g. Repeat order" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+            </div>
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button type="button" onClick={() => setSaleFor(null)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+              <button type="button" disabled={!(Number(amt) > 0) || !dt} onClick={() => { const c = saleFor; const a = Number(amt); setSaleFor(null); if (c && a > 0 && dt) onAddSale(c.id, { amount: a, date: dt, item: itm.trim() }); }} className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Save sale</button>
+            </div>
+          </div>
         </div>
       )}
     </div>
