@@ -4,7 +4,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, Users, FileBarChart, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice, MemberPerms, PortalCustomer, PortalReport, ClientAutomations } from '../../lib/portal-types';
-import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary, LOST_REASONS, customerLabel, stage3DateKey } from '../../lib/portal-types';
+import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary, LOST_REASONS, customerLabel, stage3DateKey, clientStageLabel } from '../../lib/portal-types';
 
 /**
  * The client's dashboard: this month at a glance, the content calendar with
@@ -375,8 +375,10 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   ];
 
   // Step 6: Site Team members get a dedicated visits-only screen.
+  // They see visits assigned to them AND any unassigned ones (so the owner
+  // doesn't have to hand-assign every lead to the field person).
   if (memberRole === 'siteteam') {
-    return <SiteTeamView leads={leads.filter((l) => (l.owner || '') === me)} businessType={businessType} me={me} theme={theme} onVisit={onVisit} onLogout={logout} />;
+    return <SiteTeamView leads={leads.filter((l) => !l.owner || l.owner === me)} businessType={businessType} me={me} theme={theme} onVisit={onVisit} onLogout={logout} />;
   }
 
   return (
@@ -2135,7 +2137,12 @@ function ReportsTab({ reports, businessType }: { reports: PortalReport[]; busine
 const VISIT_FEEDBACK = ['Liked it', 'Thinking', 'Not liked', 'Budget issue'];
 function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout }: { leads: PortalLead[]; businessType?: string; me?: string; theme: 'light' | 'dark'; onVisit: (leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', extra: { feedback?: string; note?: string; newDate?: string }) => void; onLogout: () => void }) {
   const dateKey = stage3DateKey(businessType);
-  const visits = leads.filter((l) => l.details?.[dateKey]).sort((a, b) => (a.details?.[dateKey] || '').localeCompare(b.details?.[dateKey] || ''));
+  const visitStageLabel = clientStageLabel(businessType || 'general', 'interested');
+  // Show a lead if it has a visit date OR it is sitting in the "Site Visit Scheduled"
+  // stage (so moving a lead to that stage is enough — no date hunting needed).
+  const visits = leads
+    .filter((l) => l.details?.[dateKey] || l.stage === visitStageLabel)
+    .sort((a, b) => (a.details?.[dateKey] || '9999').localeCompare(b.details?.[dateKey] || '9999'));
   const [fbFor, setFbFor] = useState<string | null>(null);
   const [fb, setFb] = useState('');
   const [fbNote, setFbNote] = useState('');
@@ -2150,7 +2157,7 @@ function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout }: { l
           <button type="button" onClick={onLogout} className="text-sm font-bold text-red-500">Log out</button>
         </div>
         {visits.length === 0 ? (
-          <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">No visits assigned to you yet.</div>
+          <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">No visits yet. When a lead is moved to the Site Visit stage (or given a visit date), it shows here.</div>
         ) : (
           <div className="grid gap-3">
             {visits.map((l) => {
@@ -2160,7 +2167,7 @@ function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout }: { l
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-black truncate">{l.name}</div>
-                      <div className="text-xs font-semibold text-brandDark/50">📅 {fmt(l.details?.[dateKey])}</div>
+                      <div className="text-xs font-semibold text-brandDark/50">📅 {l.details?.[dateKey] ? fmt(l.details?.[dateKey]) : 'Date not set'}</div>
                       {l.address && <div className="text-xs text-brandDark/45 truncate">📍 {l.address}</div>}
                     </div>
                     {l.phone && <a href={`tel:${l.phone}`} className="grid place-items-center h-9 w-9 rounded-xl border border-brandDark/10 bg-brandDark/5 shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
