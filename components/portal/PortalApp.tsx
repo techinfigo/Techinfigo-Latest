@@ -1317,6 +1317,10 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
         : { pill: 'bg-brandDark/[0.06] text-brandDark/60', accent: 'border-l-transparent', row: 'hover:bg-brandYellow/[0.05]', card: 'border-brandDark/10' };
   const isOpenLead = (l: PortalLead) => l.status !== 'Closed Won' && l.status !== 'Closed Lost';
   const needsStep = (l: PortalLead) => isOpenLead(l) && !l.nextFollowUp;
+  // Phase 8b: how long a lead has sat in its current stage, and whether it's going cold.
+  const stageAgeDays = (l: PortalLead) => daysAgo(l.stageAt || l.at);
+  const lastTouchAt = (l: PortalLead) => (l.activity && l.activity[0]?.at) ? l.activity[0].at : l.at;
+  const isStale = (l: PortalLead) => isOpenLead(l) && !l.nextFollowUp && daysAgo(lastTouchAt(l)) >= 4;
 
   // A live "Today" badge on leads that came in today — so fresh leads stand out.
   const TodayTag = ({ at }: { at?: string }) => (!isSameDay(at) ? null : (
@@ -1925,6 +1929,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <StageSelect l={l} size="sm" />
+                  {isOpenLead(l) && stageAgeDays(l) >= 1 && <span className="text-[10px] font-semibold text-brandDark/35">{stageAgeDays(l)}d in stage</span>}
                   {l.visit?.done && <span className="flex w-fit items-center gap-1 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-black">✓ Visited</span>}
                   {l.visit?.status === 'noshow' && <span className="flex w-fit items-center gap-1 rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-[10px] font-black">✗ No show</span>}
                 </div>
@@ -1934,6 +1939,8 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                 <button type="button" onClick={() => openFu(l)} className={`mt-1.5 inline-flex items-center gap-1 rounded-md text-[11px] font-bold px-2 py-0.5 ${fuTone(fs).pill}`}><Clock className="w-3 h-3" strokeWidth={2.4} /> {fs === 'today' ? 'Follow-up today' : fs === 'overdue' ? 'Follow-up overdue' : `Next: ${fuLabel(l.nextFollowUp)}`}</button>
               ) : l.status === 'New Lead' && daysAgo(l.at) >= 1 ? (
                 <span className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-rose-100 text-rose-800 text-[11px] font-bold px-2 py-0.5"><Clock className="w-3 h-3" strokeWidth={2.4} /> Call today</span>
+              ) : isStale(l) ? (
+                <button type="button" onClick={() => openFu(l)} className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-rose-100 text-rose-800 ring-1 ring-rose-300 text-[11px] font-bold px-2 py-0.5"><Clock className="w-3 h-3" strokeWidth={2.4} /> Quiet {daysAgo(lastTouchAt(l))}d — follow up</button>
               ) : needsStep(l) ? (
                 <button type="button" onClick={() => openFu(l)} className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-100 text-amber-800 ring-1 ring-amber-300 text-[11px] font-bold px-2 py-0.5"><Clock className="w-3 h-3" strokeWidth={2.4} /> Set next step</button>
               ) : null}
@@ -1993,6 +2000,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                     {/* Status */}
                     <td className="px-4 py-3">
                       <StageSelect l={l} size="sm" />
+                      {isOpenLead(l) && stageAgeDays(l) >= 1 && <span className="mt-1 block text-[10px] font-semibold text-brandDark/35">{stageAgeDays(l)}d in stage{isStale(l) ? <span className="text-rose-500 font-black"> · quiet {daysAgo(lastTouchAt(l))}d</span> : null}</span>}
                       {l.visit?.done && <span title={`${l.visit.feedback || 'Visited'}${l.visit.by ? ' · by ' + l.visit.by : ''}${l.visit.at ? ' · ' + new Date(l.visit.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''}`} className="mt-1 flex w-fit items-center gap-1 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-black">✓ Visited{l.visit.feedback ? ` · ${l.visit.feedback}` : ''}</span>}
                       {l.visit?.status === 'noshow' && <span className="mt-1 flex w-fit items-center gap-1 rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-[10px] font-black">✗ Did not come</span>}
                       {l.visit?.status === 'rescheduled' && <span className="mt-1 flex w-fit items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-black">↻ Rescheduled</span>}
