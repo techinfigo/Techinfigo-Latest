@@ -417,6 +417,18 @@ export async function clientSetBusiness(clientId: string, businessType: string):
   return 'ok';
 }
 
+/**
+ * Phase 4 (b): super-admin (Techinfigo) moves a client lead's stage from the
+ * Clients workspace. Verifies the client belongs to this account, then reuses the
+ * same stage-change logic (history, convert → customer, etc.), tagged as the admin.
+ */
+export async function adminSetLeadStage(user: CrmUser, clientId: string, leadId: string, stageName: string, reason?: string, convert?: { amount: number; date: string; item?: string }): Promise<'ok' | 'bad'> {
+  if (!isClientId(clientId)) return 'bad';
+  const snap = await crmDb().collection(PORTALS).doc(clientId).get();
+  if (!snap.exists || snap.get('uid') !== user.uid) return 'bad';
+  return clientSetLeadStage(clientId, leadId, stageName, reason, convert, { by: 'Techinfigo (Super Admin)' });
+}
+
 /** Client moves a lead to one of their own pipeline stages. */
 export async function clientSetLeadStage(clientId: string, leadId: string, stageName: string, reason?: string, convert?: { amount: number; date: string; item?: string }, opts?: { by?: string; auto?: boolean }): Promise<'ok' | 'bad'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);

@@ -3,7 +3,7 @@ import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { sendEmail, emailShell } from '../../../lib/email';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, adminClientExtras, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, adminClientExtras, adminSetLeadStage, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 import { readBackupStatus, runDailyBackup } from '../../../lib/backup';
 
 /**
@@ -102,6 +102,18 @@ export async function POST(request: Request) {
       case 'clientExtras': {
         if (!isClientId(body.clientId)) return bad('Bad client.');
         return NextResponse.json({ ok: true, ...(await adminClientExtras(user, body.clientId)) }, { headers });
+      }
+      case 'adminSetStage': {
+        if (!isClientId(body.clientId) || typeof body.leadId !== 'string' || typeof body.stage !== 'string') return bad('Bad request.');
+        let convert: { amount: number; date: string; item?: string } | undefined;
+        if (body.convert && typeof body.convert === 'object') {
+          const c = body.convert as Record<string, unknown>;
+          const amount = Math.max(0, Math.round(Number(c.amount) || 0));
+          const date = typeof c.date === 'string' ? c.date.slice(0, 10) : '';
+          if (amount > 0 && date) convert = { amount, date, item: typeof c.item === 'string' ? c.item.slice(0, 120) : '' };
+        }
+        const r = await adminSetLeadStage(user, body.clientId, body.leadId.slice(0, 80), body.stage.slice(0, 60), typeof body.reason === 'string' ? body.reason : undefined, convert);
+        return r === 'ok' ? NextResponse.json({ ok: true }, { headers }) : bad('Could not change the stage.', 409);
       }
       case 'backupStatus':
         return NextResponse.json({ ok: true, backup: await readBackupStatus() }, { headers });
