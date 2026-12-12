@@ -167,8 +167,9 @@ export const CLIENT_STAGE_KIND: Record<ClientStageId, 'open' | 'won' | 'lost'> =
 };
 export const CLIENT_STAGE_LABELS: Record<string, Record<ClientStageId, string>> = {
   general: { new: 'New Lead', contacted: 'Contacted', interested: 'Interested', converted: 'Converted', lost: 'Lost' },
-  clinic: { new: 'New Enquiry', contacted: 'Called', interested: 'Interested', converted: 'Patient Visited', lost: 'Lost' },
-  realestate: { new: 'New Lead', contacted: 'Contacted', interested: 'Interested', converted: 'Booking Done', lost: 'Lost' },
+  clinic: { new: 'New Enquiry', contacted: 'Contacted', interested: 'Appointment Booked', converted: 'Patient Visited', lost: 'Lost' },
+  realestate: { new: 'New Lead', contacted: 'Contacted', interested: 'Site Visit Scheduled', converted: 'Booking Done', lost: 'Lost' },
+  coaching: { new: 'New Enquiry', contacted: 'Contacted', interested: 'Demo Scheduled', converted: 'Admission Done', lost: 'Lost' },
 };
 /** Reasons required when a client lead is marked Lost. */
 export const LOST_REASONS = ['Not Interested', 'Junk / Wrong Lead', 'Too Expensive', 'Bought Elsewhere', 'No Response'];
