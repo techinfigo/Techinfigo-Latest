@@ -1229,12 +1229,17 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   const tKey6 = new Date().toISOString().slice(0, 10);
   const bookKey = stage3DateKey(businessType);
   const bookDateOf = (l: PortalLead) => (l.details?.[bookKey] || '').slice(0, 10);
+  const visitStageLabel6 = clientStageLabel(businessType || 'general', 'interested');
+  // A lead counts as a "site visit / appointment" if it is sitting in that stage
+  // OR has a visit date set. This way moving a lead to the stage fills the counter.
+  const inVisitStage6 = (l: PortalLead) => l.stage === visitStageLabel6 || !!bookDateOf(l);
   const newToday6 = leads.filter((l) => (l.at || '').slice(0, 10) === tKey6).length;
   const followPending6 = leads.filter((l) => !!l.nextFollowUp && l.status !== 'Closed Won' && l.status !== 'Closed Lost').length;
   const followToday6 = leads.filter((l) => (l.nextFollowUp || '').slice(0, 10) === tKey6).length;
-  const apptUpcoming6 = leads.filter((l) => bookDateOf(l) >= tKey6).length;
+  const apptUpcoming6 = leads.filter((l) => inVisitStage6(l) && l.status !== 'Closed Won' && l.status !== 'Closed Lost').length;
   const apptToday6 = leads.filter((l) => bookDateOf(l) === tKey6).length;
-  const notVisited6 = leads.filter((l) => { const d = bookDateOf(l); return d && d < tKey6 && l.status !== 'Closed Won'; }).length;
+  const visitedDone6 = leads.filter((l) => l.visit?.done).length;
+  const notVisited6 = leads.filter((l) => { const d = bookDateOf(l); return d && d < tKey6 && !l.visit?.done && l.status !== 'Closed Won'; }).length;
   const convRate6 = leads.length ? Math.round((wonCount / leads.length) * 100) : 0;
   const apptWord6 = businessType === 'realestate' ? 'Site Visits' : businessType === 'coaching' ? 'Demos' : 'Appointments';
   const daysAgo = (at?: string) => (at ? Math.floor((Date.now() - new Date(at).getTime()) / 86400000) : 0);
@@ -1778,7 +1783,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
         <KpiCard n={leads.length} label="Total leads" sub={newToday6 > 0 ? `+${newToday6} today` : undefined} />
         <KpiCard n={newCount} label="Call pending" tone="yellow" sub="not contacted" />
         <KpiCard n={followPending6} label="Follow-ups" sub={followToday6 > 0 ? `${followToday6} today` : undefined} />
-        <KpiCard n={apptUpcoming6} label={apptWord6} sub={notVisited6 > 0 ? `${notVisited6} not visited` : (apptToday6 > 0 ? `${apptToday6} today` : undefined)} />
+        <KpiCard n={apptUpcoming6} label={apptWord6} sub={visitedDone6 > 0 ? `${visitedDone6} visited` : notVisited6 > 0 ? `${notVisited6} not visited` : (apptToday6 > 0 ? `${apptToday6} today` : undefined)} />
         <KpiCard n={wonCount} label={customerLabel(businessType)} tone="emerald" sub="converted" />
         <KpiCard n={`${convRate6}%`} label="Conversion rate" />
       </div>
