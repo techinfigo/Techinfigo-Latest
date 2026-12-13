@@ -24,11 +24,46 @@ const sections: LegalSection[] = [
           websites, manage Google Business Profiles, run ads, do SEO and handle social media for businesses.
         </p>
         <p>
-          This policy explains what personal information we collect through our website (techinfigo.com), WhatsApp, calls
-          and our work with clients, why we collect it, and the choices you have. It is written to follow India&apos;s Digital
-          Personal Data Protection Act, 2023 and the Information Technology Act, 2000.
+          This policy explains what personal information we collect through our website (techinfigo.com), our Android app,
+          WhatsApp, calls and our work with clients, why we collect it, and the choices you have. It is written to follow
+          India&apos;s Digital Personal Data Protection Act, 2023 and the Information Technology Act, 2000.
         </p>
         <p>Office: {ADDRESS}.</p>
+      </>
+    ),
+  },
+  {
+    id: 'app',
+    label: 'Our Mobile App',
+    title: 'The Techinfigo CRM app (Lead Catcher)',
+    body: (
+      <>
+        <p>
+          Techinfigo offers an Android app to our clients that helps a business capture its own sales enquiries (&quot;leads&quot;)
+          in one place. This section explains exactly what the app does with data. It applies only to people who install and
+          sign in to the app; it does not affect visitors to our website.
+        </p>
+        <p><B>Notification access.</B> With your explicit permission, the app uses Android&apos;s Notification Listener to read
+          incoming notifications <B>only</B> from the messaging and business apps you choose (for example WhatsApp Business,
+          Google Business Profile and SMS), so that a new enquiry can be turned into a lead automatically. You turn this on
+          yourself in Android settings, and you can turn it off at any time.</p>
+        <p><B>What the app reads and keeps.</B> From those chosen notifications, the app captures only what is needed to follow
+          up a lead:</p>
+        <LegalList
+          items={[
+            'The sender name or phone number shown in the notification',
+            'The message text of the enquiry (what the customer asked)',
+            'The app it came from and the time it arrived',
+          ]}
+        />
+        <p><B>What the app does NOT do.</B> The app does not read your personal chats for its own use, does not collect your
+          contacts, photos, location, call logs or files, and does not record audio. Notifications from apps you have not
+          selected are ignored. The captured lead data belongs to your business and is stored in your own Techinfigo CRM
+          account (secured by Google Firebase). We do <B>not</B> sell this data or share it with advertisers, and we do not use
+          it to build any profile of you or your customers beyond helping you manage your own leads.</p>
+        <p><B>Your control.</B> You can delete a lead, turn off notification access, or close your account at any time. When you
+          ask us to delete your account, we remove your lead data from active systems as described in &quot;How long we keep
+          it&quot; below. To request this, contact us at the details in the last section.</p>
       </>
     ),
   },
