@@ -3,7 +3,7 @@ import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { sendEmail, emailShell } from '../../../lib/email';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, adminClientExtras, adminSetLeadStage, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, adminClientExtras, adminSetLeadStage, adminListBugs, adminAddBug, adminSetBugStatus, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 import { readBackupStatus, runDailyBackup } from '../../../lib/backup';
 
 /**
@@ -102,6 +102,17 @@ export async function POST(request: Request) {
       case 'clientExtras': {
         if (!isClientId(body.clientId)) return bad('Bad client.');
         return NextResponse.json({ ok: true, ...(await adminClientExtras(user, body.clientId)) }, { headers });
+      }
+      case 'bugList':
+        return NextResponse.json({ ok: true, bugs: await adminListBugs(user) }, { headers });
+      case 'bugAdd': {
+        const r = await adminAddBug(user, typeof body.text === 'string' ? body.text : '');
+        return r === 'ok' ? NextResponse.json({ ok: true }, { headers }) : bad('Please enter the problem.');
+      }
+      case 'bugStatus': {
+        const bugId = typeof body.bugId === 'string' ? body.bugId : '';
+        const status = body.status === 'fixed' ? 'fixed' : 'open';
+        return (await adminSetBugStatus(user, bugId, status)) ? NextResponse.json({ ok: true }, { headers }) : bad('Not found.', 404);
       }
       case 'adminSetStage': {
         if (!isClientId(body.clientId) || typeof body.leadId !== 'string' || typeof body.stage !== 'string') return bad('Bad request.');

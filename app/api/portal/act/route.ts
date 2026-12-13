@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -53,6 +53,14 @@ export async function POST(request: Request) {
     if (!name && !phone) return NextResponse.json({ ok: false, error: 'Enter a name or phone number.' }, { status: 400, headers: H });
     const ar = await clientAddLead(session.clientId, name, phone, note, address, details, spoke).catch((e) => { console.error('[portal add lead]', e); return 'bad' as const; });
     return ar === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+
+  // Phase 11b: report a problem (any logged-in portal user).
+  if (raw && typeof raw.reportBug === 'string') {
+    const t = raw.reportBug.trim();
+    if (!t) return NextResponse.json({ ok: false, error: 'Please describe the problem.' }, { status: 400, headers: H });
+    const r = await clientReportBug(session.clientId, t, session.memberName || 'Client owner').catch((e) => { console.error('[portal reportBug]', e); return 'bad' as const; });
+    return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Could not send. Please try again.' }, { status: 500, headers: H });
   }
 
   // Phase 7a: add a repeat sale to an existing customer.

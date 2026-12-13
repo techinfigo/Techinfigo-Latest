@@ -16,6 +16,48 @@ import { send, type CrmUser } from './crm-push';
  */
 
 export const PORTALS = 'portals';
+export const CRM_BUGS = 'crmBugs';
+
+export type CrmBug = { id: string; clientId: string; clientName: string; by: string; text: string; status: string; at: number };
+
+/** Phase 11b: a client (or their staff) reports a problem from the portal. */
+export async function clientReportBug(clientId: string, text: string, by: string): Promise<'ok' | 'bad'> {
+  const t = String(text || '').trim().slice(0, 1000);
+  if (!t) return 'bad';
+  const snap = await crmDb().collection(PORTALS).doc(clientId).get();
+  if (!snap.exists) return 'bad';
+  const uid = String(snap.get('uid') || '');
+  const snapshot = snap.get('snapshot') as { business?: string } | undefined;
+  const clientName = String(snapshot?.business || snap.get('business') || '') || clientId;
+  await crmDb().collection(CRM_BUGS).add({ uid, clientId, clientName, by: String(by || 'Client').slice(0, 80), text: t, status: 'open', at: Date.now() });
+  return 'ok';
+}
+
+/** Phase 11b: the CRM owner lists bug reports for their own clients. */
+export async function adminListBugs(user: CrmUser): Promise<CrmBug[]> {
+  const q = await crmDb().collection(CRM_BUGS).where('uid', '==', user.uid).limit(300).get();
+  return q.docs
+    .map((d) => ({ id: d.id, clientId: String(d.get('clientId') || ''), clientName: String(d.get('clientName') || ''), by: String(d.get('by') || ''), text: String(d.get('text') || ''), status: String(d.get('status') || 'open'), at: Number(d.get('at') || 0) }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 100);
+}
+
+/** Phase 11b: the owner adds their own bug note from the CRM. */
+export async function adminAddBug(user: CrmUser, text: string): Promise<'ok' | 'bad'> {
+  const t = String(text || '').trim().slice(0, 1000);
+  if (!t) return 'bad';
+  await crmDb().collection(CRM_BUGS).add({ uid: user.uid, clientId: '', clientName: 'Me (CRM)', by: user.email || 'Owner', text: t, status: 'open', at: Date.now() });
+  return 'ok';
+}
+
+/** Phase 11b: the owner marks a bug open / fixed (only their own). */
+export async function adminSetBugStatus(user: CrmUser, bugId: string, status: 'open' | 'fixed'): Promise<boolean> {
+  const ref = crmDb().collection(CRM_BUGS).doc(String(bugId || '').slice(0, 120));
+  const snap = await ref.get();
+  if (!snap.exists || String(snap.get('uid')) !== user.uid) return false;
+  await ref.update({ status });
+  return true;
+}
 export const PORTAL_ACTIONS = 'portalActions';
 export const PORTAL_COOKIE = 'tf_portal';
 const SESSION_DAYS = 30;

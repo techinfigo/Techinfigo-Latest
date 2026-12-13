@@ -335,6 +335,22 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     window.location.reload();
   };
 
+  // Phase 11b: report a problem.
+  const [bugOpen, setBugOpen] = useState(false);
+  const [bugText, setBugText] = useState('');
+  const [bugSent, setBugSent] = useState(false);
+  const [bugBusy, setBugBusy] = useState(false);
+  const sendBug = async () => {
+    const t = bugText.trim();
+    if (!t) return;
+    setBugBusy(true);
+    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reportBug: t }) }).catch(() => 0);
+    setBugBusy(false);
+    setBugSent(true);
+    setBugText('');
+    setTimeout(() => { setBugOpen(false); setBugSent(false); }, 1800);
+  };
+
   const [alertsOn, setAlertsOn] = useState(false);
   const [alertsBusy, setAlertsBusy] = useState(false);
   useEffect(() => {
@@ -743,10 +759,36 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           <a className="underline font-bold" href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer">
             WhatsApp us
           </a>
+          {' '}· <button type="button" onClick={() => { setBugOpen(true); setBugSent(false); }} className="underline font-bold">Report a problem</button>
         </p>
       </main>
         </div>
       </div>
+
+      {/* Report a problem modal */}
+      {bugOpen && (
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-black/50 p-4" onClick={() => setBugOpen(false)}>
+          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            {bugSent ? (
+              <div className="text-center py-4">
+                <p className="text-3xl mb-2">✅</p>
+                <p className="font-black text-brandDark">Thank you!</p>
+                <p className="text-sm text-brandDark/50">We&rsquo;ve received your report and will look into it.</p>
+              </div>
+            ) : (
+              <>
+                <h3 className="text-base font-black text-brandDark">Report a problem</h3>
+                <p className="text-xs text-brandDark/50 mb-3">Tell us what went wrong or what&rsquo;s not working. It goes straight to the Techinfigo team.</p>
+                <textarea value={bugText} onChange={(e) => setBugText(e.target.value)} rows={4} maxLength={1000} placeholder="e.g. The leads list is not loading on my phone…" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm resize-none" autoFocus />
+                <div className="mt-4 flex items-center justify-end gap-2">
+                  <button type="button" onClick={() => setBugOpen(false)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+                  <button type="button" disabled={!bugText.trim() || bugBusy} onClick={() => void sendBug()} className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">{bugBusy ? 'Sending…' : 'Send'}</button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Phone tab bar */}
       <nav className="sm:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-brandDark/10 grid grid-cols-6" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
