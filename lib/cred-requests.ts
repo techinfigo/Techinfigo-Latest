@@ -177,3 +177,32 @@ export async function removeRequest(user: CrmUser, id: string): Promise<boolean>
   await ref.delete();
   return true;
 }
+
+/**
+ * I3: a client's submitted logins (plaintext answers) are meant to be copied into
+ * the CRM's encrypted vault quickly. This deletes any submitted request whose
+ * answers are older than ANSWER_KEEP_DAYS, so plaintext credentials never linger
+ * in Firestore. Open (not-yet-filled) links are left alone — they expire on their
+ * own. Run from the daily cron. Returns how many were purged.
+ */
+export const ANSWER_KEEP_DAYS = 7;
+export async function purgeOldCredAnswers(): Promise<{ purged: number }> {
+  const cutoff = Date.now() - ANSWER_KEEP_DAYS * 864e5;
+  let purged = 0;
+  try {
+    const snap = await crmDb()
+      .collection(CRED_REQUESTS)
+      .where('status', '==', 'submitted')
+      .where('submittedAt', '<', cutoff)
+      .get();
+    const batch = crmDb().batch();
+    snap.docs.forEach((d) => {
+      batch.delete(d.ref);
+      purged++;
+    });
+    if (purged) await batch.commit();
+  } catch (e) {
+    console.error('[cred-requests purge] failed:', e);
+  }
+  return { purged };
+}

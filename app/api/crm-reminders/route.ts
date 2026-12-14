@@ -3,6 +3,7 @@ import { runReminders } from '../../../lib/crm-reminders';
 import { runPortalLeadReminders } from '../../../lib/portal-reminders';
 import { runMonthlyReports } from '../../../lib/portal';
 import { runDailyBackup } from '../../../lib/backup';
+import { purgeOldCredAnswers } from '../../../lib/cred-requests';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
 
 /**
@@ -45,7 +46,13 @@ async function handle(request: Request) {
       console.error('[daily-backup] failed:', e);
       return { ok: false, skipped: 'error' };
     });
-    return NextResponse.json({ ok: true, ...result, portalReminders: portal, monthlyReports: monthly, backup });
+    // I3: delete submitted credential answers older than 7 days so plaintext
+    // client logins never linger in Firestore after being copied to the vault.
+    const credPurge = await purgeOldCredAnswers().catch((e) => {
+      console.error('[cred-requests purge] failed:', e);
+      return { purged: 0 };
+    });
+    return NextResponse.json({ ok: true, ...result, portalReminders: portal, monthlyReports: monthly, backup, credPurge });
   } catch (error) {
     console.error('[crm-reminders] failed:', error);
     return NextResponse.json({ ok: false, error: 'Reminder run failed.' }, { status: 500 });
