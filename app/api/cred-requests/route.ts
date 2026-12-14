@@ -4,6 +4,7 @@ import { isCrmConfigured } from '../../../lib/crm';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
 import { createRequest, isCredRequestId, listForOwner, removeRequest } from '../../../lib/cred-requests';
 import { SITE } from '../../../config/site';
+import { allowOrigin } from '../../../lib/cors';
 
 /**
  * "Fill your logins" links, for the CRM (another domain, so CORS; signed in
@@ -17,14 +18,16 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 function cors(request: Request): Record<string, string> {
-  return {
-    'Access-Control-Allow-Origin': request.headers.get('origin') || '*',
+  const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Max-Age': '86400',
     'Cache-Control': 'no-store',
     Vary: 'Origin',
   };
+  const origin = allowOrigin(request); // I8: only the CRM's own origin, not any origin
+  if (origin) headers['Access-Control-Allow-Origin'] = origin;
+  return headers;
 }
 
 export async function OPTIONS(request: Request) {

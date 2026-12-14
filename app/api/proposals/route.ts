@@ -4,6 +4,7 @@ import { isCrmConfigured } from '../../../lib/crm';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
 import { cleanDesign, publishProposal } from '../../../lib/proposals';
 import { SITE } from '../../../config/site';
+import { allowOrigin } from '../../../lib/cors';
 
 /**
  * Proposal links for the CRM.
@@ -16,13 +17,15 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 function cors(request: Request): Record<string, string> {
-  return {
-    'Access-Control-Allow-Origin': request.headers.get('origin') || '*',
+  const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Max-Age': '86400',
     Vary: 'Origin',
   };
+  const origin = allowOrigin(request); // I8: only the CRM's own origin, not any origin
+  if (origin) headers['Access-Control-Allow-Origin'] = origin;
+  return headers;
 }
 
 export async function OPTIONS(request: Request) {

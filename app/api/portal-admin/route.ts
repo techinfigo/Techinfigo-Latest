@@ -5,6 +5,7 @@ import { sendEmail, emailShell } from '../../../lib/email';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
 import { ackActions, adminClientExtras, adminSetLeadStage, adminListBugs, adminAddBug, adminSetBugStatus, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 import { readBackupStatus, runDailyBackup } from '../../../lib/backup';
+import { allowOrigin } from '../../../lib/cors';
 
 /**
  * Client portal, CRM side (another domain: CORS; signed in with the CRM
@@ -20,14 +21,16 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 function cors(request: Request): Record<string, string> {
-  return {
-    'Access-Control-Allow-Origin': request.headers.get('origin') || '*',
+  const headers: Record<string, string> = {
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Max-Age': '86400',
     'Cache-Control': 'no-store',
     Vary: 'Origin',
   };
+  const origin = allowOrigin(request); // I8: only the CRM's own origin, not any origin
+  if (origin) headers['Access-Control-Allow-Origin'] = origin;
+  return headers;
 }
 
 export async function OPTIONS(request: Request) {

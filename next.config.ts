@@ -11,8 +11,27 @@ const nextConfig: NextConfig = {
       },
     ],
   },
-  // Phase 10b: standard security headers (no strict CSP yet — that needs separate testing).
+  // Phase 10b + I8: standard security headers, plus a Content-Security-Policy in
+  // REPORT-ONLY mode. Report-only blocks NOTHING — the browser only reports what
+  // WOULD be blocked (to /api/csp-report and the console), so we can watch for a
+  // while and tune the policy before ever enforcing it. Enforcing (switching the
+  // header name to 'Content-Security-Policy') is a later, separate step.
   async headers() {
+    const csp = [
+      "default-src 'self'",
+      "base-uri 'self'",
+      "object-src 'none'",
+      "frame-ancestors 'self'",
+      // Next.js ships small inline bootstrap scripts; 'unsafe-inline'/'unsafe-eval'
+      // keep them working while we are only REPORTING.
+      "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com data:",
+      "img-src 'self' data: blob: https:",
+      "connect-src 'self' https:",
+      "form-action 'self'",
+      "report-uri /api/csp-report",
+    ].join('; ');
     return [
       {
         source: '/:path*',
@@ -22,6 +41,7 @@ const nextConfig: NextConfig = {
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
           { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+          { key: 'Content-Security-Policy-Report-Only', value: csp },
         ],
       },
     ];
