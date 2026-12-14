@@ -18,6 +18,9 @@ import { send, type CrmUser } from './crm-push';
 export const PORTALS = 'portals';
 export const CRM_BUGS = 'crmBugs';
 
+// I1 (fail-closed): a logged-in member whose permissions are missing gets nothing.
+const DENY_ALL_PERMS: MemberPerms = { view: false, add: false, edit: false, del: false, download: false, leadScope: 'assigned', changeStage: false, markLost: false, seeFullPhone: false, settings: false };
+
 export type CrmBug = { id: string; clientId: string; clientName: string; by: string; text: string; status: string; at: number };
 
 /** Phase 11b: a client (or their staff) reports a problem from the portal. */
@@ -188,8 +191,9 @@ function sessionKey(): Uint8Array {
   return createHash('sha256').update(`techinfigo-client-portal:${secret}`).digest();
 }
 
-export async function makeSession(clientId: string, passVersion: number, member?: string): Promise<string> {
-  return new SignJWT({ pv: passVersion, ...(member ? { mn: member.slice(0, 80) } : {}) })
+// I1: a team member is identified by a stable id + a session version, never by name.
+export async function makeSession(clientId: string, passVersion: number, member?: { id: string; v: number }): Promise<string> {
+  return new SignJWT({ pv: passVersion, ...(member ? { mid: member.id, mv: member.v } : {}) })
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(clientId)
     .setAudience('client-portal')
@@ -238,7 +242,7 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     // Durable follow-up log, kept outside the CRM snapshot so a resync never wipes it.
     const leadFollowUps = (snap.get('leadFollowUps') || {}) as Record<string, Array<{ type?: string; note?: string; at?: string; by?: string }>>;
     // The client's team member names — used as the "Owner / Assigned to" options.
-    const members = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string; perms?: MemberPerms; role?: string }>) : [];
+    const members = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ id?: string; v?: number; active?: boolean; name?: string; perms?: MemberPerms; role?: string }>) : [];
     const leadVisits = (snap.get('leadVisits') || {}) as Record<string, { status?: string; feedback?: string; note?: string; by?: string; at?: string; done?: boolean }>;
     const snapshot = cleanSnapshot(snap.get('snapshot'));
     // Leads deleted in the CRM are tombstoned so they never show here again.
@@ -286,10 +290,24 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
           .slice(0, 50);
       }
     }
-    const memberName = String((payload as Record<string, unknown>).mn || '').trim() || undefined;
-    // Step 3: the logged-in team member's permissions (null = the owner, full access).
-    const myMember = memberName ? members.find((m) => String(m?.name || '').trim() === memberName) : null;
-    const memberPerms = (myMember && myMember.perms) ? myMember.perms : null;
+    // I1: resolve the signed-in team member by id + version (never by name), fail-closed.
+    const p = payload as Record<string, unknown>;
+    const mid = String(p.mid || '').trim();
+    let memberName: string | undefined;
+    let memberPerms: MemberPerms | null = null;       // null = the owner (full access)
+    let myMember: { name?: string; perms?: MemberPerms; role?: string } | null = null;
+    if (mid) {
+      const found = members.find((m) => String(m?.id || '') === mid);
+      if (!found) return null;                          // member removed → logged out
+      if (found.active === false) return null;          // member deactivated → logged out
+      if (Number(found.v || 1) !== Number(p.mv ?? -1)) return null; // version changed (e.g. password changed)
+      myMember = found;
+      memberName = String(found.name || '').trim() || undefined;
+      memberPerms = found.perms || DENY_ALL_PERMS;      // fail-closed: a member without perms gets nothing
+    } else if (p.mn) {
+      // A name-based session from before the I1 fix: invalid now, force one re-login.
+      return null;
+    }
     const memberRole = myMember ? String(myMember.role || '') : '';
     const limits = { ...PORTAL_LIMITS_DEFAULT, ...((snap.get('limits') || {}) as Partial<PortalLimits>) };
     const settings = { ...CLIENT_SETTINGS_DEFAULT, ...((snap.get('clientSettings') || {}) as Partial<ClientSettings>) };
@@ -323,10 +341,18 @@ export async function login(phoneRaw: unknown, password: unknown): Promise<strin
   const teamDocs = await crmDb().collection(PORTALS).where('memberPhones', 'array-contains', phone).limit(3).get();
   for (const d of teamDocs.docs) {
     if (!d.get('enabled')) continue;
-    const members = Array.isArray(d.get('members')) ? (d.get('members') as Array<{ phone?: string; passHash?: string; name?: string }>) : [];
+    const members = Array.isArray(d.get('members')) ? (d.get('members') as Array<{ id?: string; v?: number; active?: boolean; phone?: string; passHash?: string; name?: string }>) : [];
     const m = members.find((x) => x && x.phone === phone);
-    if (m && checkPassword(password, String(m.passHash || ''))) {
-      return makeSession(d.id, Number(d.get('passVersion') || 0), String(m.name || '').trim());
+    if (m && m.active !== false && checkPassword(password, String(m.passHash || ''))) {
+      let mid = String(m.id || '');
+      const mv = Number(m.v || 1);
+      // Existing members (added before the I1 fix) have no id yet — assign one now and keep it.
+      if (!mid) {
+        mid = `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+        const updated = members.map((x) => (x === m ? { ...x, id: mid, v: mv, active: true } : x));
+        await d.ref.update({ members: updated }).catch(() => {});
+      }
+      return makeSession(d.id, Number(d.get('passVersion') || 0), { id: mid, v: mv });
     }
   }
   return null;
@@ -800,14 +826,14 @@ export async function setPortalTeam(user: CrmUser, raw: Record<string, unknown>)
   if (!snap.exists) return 'Set up the portal first.';
   if (snap.get('uid') !== user.uid) return 'Not allowed.';
   const ownerPhone = String(snap.get('phone') || '');
-  const existing = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string; phone?: string; passHash?: string; role?: string; perms?: MemberPerms }>) : [];
+  const existing = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ id?: string; v?: number; active?: boolean; name?: string; phone?: string; passHash?: string; role?: string; perms?: MemberPerms }>) : [];
   const inRaw = Array.isArray(raw.members) ? (raw.members as Array<Record<string, unknown>>) : [];
   // Step 3: the Super-Admin team-size limit for this client (default 5).
   const limits = (snap.get('limits') || {}) as Partial<PortalLimits>;
   const maxTeam = Math.max(0, Math.min(50, Number(limits.maxTeam ?? PORTAL_LIMITS_DEFAULT.maxTeam)));
   if (inRaw.length > maxTeam) return `This client is allowed up to ${maxTeam} team member${maxTeam === 1 ? '' : 's'}.`;
   const roles: MemberRole[] = ['manager', 'sales', 'reception', 'siteteam', 'custom'];
-  const members: { name: string; phone: string; passHash: string; role: MemberRole; perms: MemberPerms }[] = [];
+  const members: { id: string; v: number; active: boolean; name: string; phone: string; passHash: string; role: MemberRole; perms: MemberPerms }[] = [];
   const seen = new Set<string>();
   for (const it of inRaw) {
     const name = typeof it.name === 'string' ? it.name.trim().slice(0, 60) : '';
@@ -820,11 +846,15 @@ export async function setPortalTeam(user: CrmUser, raw: Record<string, unknown>)
     const pass = typeof it.password === 'string' ? it.password : '';
     if (pass && (pass.length < 6 || pass.length > 100)) return 'Password must be at least 6 characters.';
     let passHash = prev && prev.passHash ? String(prev.passHash) : '';
-    if (pass) passHash = hashPassword(pass);
+    // I1: a stable id per member, and a version that bumps when the password changes
+    // (so an old session for that member is logged out at once).
+    const id = String(prev?.id || `m_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`);
+    let v = Number(prev?.v || 1);
+    if (pass) { passHash = hashPassword(pass); if (prev) v = v + 1; }
     if (!passHash) return `Set a password for ${name || phone}.`;
     // Role → permissions (Layer 3). Default to 'sales' if none given.
     const role: MemberRole = roles.includes(it.role as MemberRole) ? (it.role as MemberRole) : (prev?.role as MemberRole) || 'sales';
-    members.push({ name: name || phone, phone, passHash, role, perms: permsForRole(role) });
+    members.push({ id, v, active: true, name: name || phone, phone, passHash, role, perms: permsForRole(role) });
   }
   // A member's number can't clash with another client's owner login or team.
   for (const m of members) {
@@ -834,10 +864,9 @@ export async function setPortalTeam(user: CrmUser, raw: Record<string, unknown>)
     if (clashTeam.docs.some((d) => d.id !== clientId)) return `${m.phone} is already a team member of another client.`;
   }
   const newPhones = members.map((m) => m.phone);
-  const oldPhones = existing.map((x) => String(x?.phone || '')).filter(Boolean);
-  const removed = oldPhones.some((p) => !newPhones.includes(p));
+  // I1: removing a member drops their id, so only THAT member is logged out (their
+  // id-based session no longer resolves). The owner and other members stay signed in.
   const update: Record<string, unknown> = { members, memberPhones: newPhones, updatedAt: Date.now() };
-  if (removed) update.passVersion = Number(snap.get('passVersion') || 0) + 1; // removing a member signs them out now
   await ref.set(update, { merge: true });
   return { team: members.map((m) => ({ name: m.name, phone: m.phone, role: m.role })) };
 }

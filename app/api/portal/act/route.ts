@@ -32,7 +32,7 @@ export async function POST(request: Request) {
   const isOwner = !session.memberName;
   const perms = session.memberPerms as Record<string, boolean | string> | null | undefined;
   const can = (p: 'add' | 'edit' | 'del' | 'download' | 'changeStage' | 'markLost'): boolean =>
-    isOwner || (perms ? perms[p] === true : true); // members always have perms; fail-open only if missing
+    isOwner || (perms ? perms[p] === true : false); // I1: fail-CLOSED — missing perms = no access
   const denied = NextResponse.json({ ok: false, error: "You don't have permission for this. Ask the owner." }, { status: 403, headers: H });
   // Phase 5b: an 'assigned'-scope member can only act on leads they can see
   // (their own or unassigned). session.snapshot is already scoped for them.
