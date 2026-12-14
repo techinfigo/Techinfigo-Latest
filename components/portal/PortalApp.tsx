@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, Mic, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, Users, FileBarChart, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, Users, FileBarChart, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice, MemberPerms, PortalCustomer, PortalReport, ClientAutomations } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary, LOST_REASONS, customerLabel, stage3DateKey, clientStageLabel } from '../../lib/portal-types';
@@ -1184,51 +1184,8 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
     </div>
   ) : null;
 
-  // Voice → lead: the phone's speech-to-text captures what you say, then the
-  // server (Gemini) pulls out the details and fills the form.
-  const [voice, setVoice] = useState<'idle' | 'listening' | 'thinking'>('idle');
-  const [voiceMsg, setVoiceMsg] = useState('');
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const recRef = useRef<any>(null);
-  const parseVoice = async (text: string) => {
-    setVoice('thinking');
-    try {
-      const r = await fetch('/api/portal/parse-lead', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
-      const j = await r.json();
-      if (j.ok && j.lead) {
-        const p = j.lead as { name?: string; phone?: string; company?: string; service?: string; budget?: string; followUpDate?: string; notes?: string };
-        if (p.name) setNm(p.name);
-        if (p.phone && !ph) setPh(p.phone);
-        const bits = [p.service, p.company ? `Brand: ${p.company}` : '', p.budget ? `Budget: ${p.budget}` : '', p.followUpDate ? `Follow-up: ${p.followUpDate}` : '', p.notes].filter(Boolean);
-        setNt(bits.join(' · ') || text);
-        setVoiceMsg('');
-      } else {
-        setNt((n) => n || text);
-        setVoiceMsg(j.error || 'Please check the details below.');
-      }
-    } catch {
-      setNt((n) => n || text);
-      setVoiceMsg('Please check the details below.');
-    }
-    setVoice('idle');
-  };
-  const startVoice = () => {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const SR = typeof window !== 'undefined' ? ((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition) : null;
-    if (!SR) { setVoiceMsg('Voice typing is not available here — please type, or use Chrome.'); return; }
-    if (voice === 'listening') { try { recRef.current?.stop(); } catch { /* ignore */ } return; }
-    const rec = new SR();
-    recRef.current = rec;
-    rec.lang = 'en-IN';
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    rec.onresult = (e: any) => { const t = e?.results?.[0]?.[0]?.transcript || ''; if (t) parseVoice(t); };
-    rec.onerror = () => { setVoice('idle'); setVoiceMsg('Could not hear you — please try again, or type.'); };
-    rec.onend = () => setVoice((v) => (v === 'listening' ? 'idle' : v));
-    setVoiceMsg(''); setVoice('listening');
-    try { rec.start(); } catch { setVoice('idle'); }
-  };
+  // I9: "voice fill" (speech → Gemini → lead) is turned off for now. Clients type
+  // the details in by hand. The code was removed here and the server route disabled.
 
   const addModal = adding ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={closeAdd}>
@@ -1238,10 +1195,6 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
           <button type="button" onClick={closeAdd} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
         </div>
         <div className="nice-scroll overflow-y-auto px-5 py-4">
-          <button type="button" onClick={startVoice} className={`mb-3 w-full inline-flex items-center justify-center gap-2 rounded-xl py-3 text-sm font-black transition ${voice === 'listening' ? 'bg-rose-500 text-white animate-pulse' : voice === 'thinking' ? 'bg-brandDark/70 text-brandYellow' : 'bg-brandDark text-brandYellow'}`}>
-            <Mic className="w-4 h-4" strokeWidth={2.4} /> {voice === 'listening' ? 'Listening… tap to stop' : voice === 'thinking' ? 'Reading what you said…' : 'Speak the details'}
-          </button>
-          {voiceMsg && <p className="mb-2 -mt-1 text-xs font-semibold text-amber-700">{voiceMsg}</p>}
           <div className="grid gap-x-4 gap-2.5 sm:grid-cols-2">
             <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Name</span>
               <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Caller's name" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
