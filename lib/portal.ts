@@ -360,7 +360,7 @@ export async function login(phoneRaw: unknown, password: unknown): Promise<strin
 
 /** Client changes their own password; returns a fresh session token. */
 export async function changePassword(clientId: string, oldPass: string, newPass: string): Promise<string | 'wrong' | 'weak'> {
-  if (typeof newPass !== 'string' || newPass.length < 6 || newPass.length > 100) return 'weak';
+  if (typeof newPass !== 'string' || newPass.length < 8 || newPass.length > 100) return 'weak';
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const snap = await ref.get();
   if (!snap.exists || !checkPassword(String(oldPass || ''), String(snap.get('passHash') || ''))) return 'wrong';
@@ -844,7 +844,7 @@ export async function setPortalTeam(user: CrmUser, raw: Record<string, unknown>)
     seen.add(phone);
     const prev = existing.find((x) => x && x.phone === phone);
     const pass = typeof it.password === 'string' ? it.password : '';
-    if (pass && (pass.length < 6 || pass.length > 100)) return 'Password must be at least 6 characters.';
+    if (pass && (pass.length < 8 || pass.length > 100)) return 'Password must be at least 8 characters.';
     let passHash = prev && prev.passHash ? String(prev.passHash) : '';
     // I1: a stable id per member, and a version that bumps when the password changes
     // (so an old session for that member is logged out at once).
@@ -893,7 +893,7 @@ export async function setupPortal(user: CrmUser, raw: Record<string, unknown>): 
   const phone = cleanPhone(raw.phone);
   if (!phone) return 'Enter the client’s 10-digit mobile number.';
   const password = typeof raw.password === 'string' ? raw.password : '';
-  if (password && (password.length < 6 || password.length > 100)) return 'Password must be at least 6 characters.';
+  if (password && (password.length < 8 || password.length > 100)) return 'Password must be at least 8 characters.';
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const snap = await ref.get();
   if (snap.exists && snap.get('uid') !== user.uid) return 'Not allowed.';
