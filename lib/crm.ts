@@ -58,7 +58,7 @@ function clean<T extends Record<string, unknown>>(obj: T): Record<string, unknow
 
 export async function sendToCrm(
   lead: NewLead,
-  extra: { status: EnquiryStatus; spamReasons: string[]; needs: string[]; sourceName?: string | null; checkup?: CheckupPayload | null; clientId?: string | null },
+  extra: { status: EnquiryStatus; spamReasons: string[]; needs: string[]; sourceName?: string | null; checkup?: CheckupPayload | null; clientId?: string | null; isTest?: boolean },
 ): Promise<string> {
   const ref = await crmDb()
     .collection(ENQUIRIES)
@@ -75,6 +75,7 @@ export async function sendToCrm(
         sourceForm: lead.sourceForm,
         sourceName: extra.sourceName ?? null,
         clientId: extra.clientId ?? null,
+        isTest: extra.isTest ? true : null,
         landingPage: lead.landingPage,
         submittedFrom: lead.submittedFrom,
         utmSource: lead.utmSource,
@@ -90,7 +91,7 @@ export async function sendToCrm(
     );
   // Phone alert to the owner's devices. Never throws: a failed alert must not
   // lose or delay the enquiry itself. Spam is stored silently.
-  if (extra.status === 'new') {
+  if (extra.status === 'new' && !extra.isTest) {
     const { notifyNewEnquiry } = await import('./crm-push');
     await notifyNewEnquiry({
       id: ref.id,

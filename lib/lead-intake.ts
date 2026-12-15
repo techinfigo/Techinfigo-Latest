@@ -74,6 +74,7 @@ export async function intakeExternalLead(lead: ExternalLead): Promise<{ stored: 
     needs: [],
     sourceName: lead.sourceName ?? null,
     clientId: lead.clientId ?? null,
+    isTest: lead.isTest,
   });
   if (!reasons.length || lead.isTest) await recordReceived(lead.statsKey, lead.isTest);
   return { stored: true, id };
