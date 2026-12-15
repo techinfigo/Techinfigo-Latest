@@ -1895,37 +1895,58 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
         <KpiCard n={wonCount} label={customerLabel(businessType)} tone="emerald" sub="converted" />
         <KpiCard n={`${convRate6}%`} label="Conversion rate" />
       </div>
-      {funHasIds && funnel6.total > 0 && (
-        <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
-          <div className="flex items-center justify-between mb-2.5">
-            <h3 className="text-xs font-black uppercase tracking-wide text-brandDark/40">Conversion funnel</h3>
+      {funHasIds && funnel6.total > 0 && (() => {
+        // Lead stages with conversion built into each card (Option I).
+        const fstages = [
+          { label: 'All leads', n: funnel6.total },
+          { label: 'Contacted', n: funnel6.contacted },
+          { label: apptWord6, n: funnel6.visit },
+          { label: bookedLabel6, n: funnel6.booked },
+        ].map((s, i, arr) => {
+          const pct = funnel6.total ? Math.round((s.n / funnel6.total) * 100) : 0;
+          const prev = i > 0 ? arr[i - 1].n : s.n;
+          const dropN = i > 0 ? Math.max(0, prev - s.n) : 0;
+          const drop = i > 0 && prev > 0 ? Math.round((dropN / prev) * 100) : 0;
+          const last = i === arr.length - 1;
+          const note = i === 0 ? 'All leads in'
+            : drop === 0 ? 'All moved ahead'
+            : last ? `${pct}% overall · ${dropN} didn't book`
+            : `${dropN} dropped off`;
+          return { ...s, pct, drop, dropN, last, note };
+        });
+        // Biggest drop step for the insight line.
+        let big = { from: '', to: '', drop: 0 };
+        fstages.forEach((s, i) => { if (i > 0 && s.drop > big.drop) big = { from: fstages[i - 1].label, to: s.label, drop: s.drop }; });
+        return (
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-black uppercase tracking-wide text-brandDark/40">Lead stages</h3>
             <span className="text-xs text-brandDark/50">Overall <b className="text-brandDark">{convRate6}%</b>{funnel6.lost > 0 ? ` · Lost ${funnel6.lost}` : ''}</span>
           </div>
-          <div className="space-y-2">
-            {([
-              { label: 'All leads', n: funnel6.total },
-              { label: 'Contacted', n: funnel6.contacted },
-              { label: apptWord6, n: funnel6.visit },
-              { label: bookedLabel6, n: funnel6.booked },
-            ]).map((s, i, arr) => {
-              const pct = funnel6.total ? Math.round((s.n / funnel6.total) * 100) : 0;
-              const prev = i > 0 ? arr[i - 1].n : s.n;
-              const drop = i > 0 && prev > 0 ? Math.round(((prev - s.n) / prev) * 100) : 0;
-              return (
-                <div key={s.label}>
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="font-bold text-brandDark">{s.label}</span>
-                    <span className="text-brandDark/50 tabular-nums">{s.n} · {pct}%{i > 0 && drop > 0 ? <span className="text-rose-500 ml-1">↓{drop}%</span> : null}</span>
-                  </div>
-                  <div className="h-3 rounded-full bg-brandDark/[0.06] overflow-hidden">
-                    <div className={`h-full rounded-full ${i === arr.length - 1 ? 'bg-emerald-500' : 'bg-brandYellow'}`} style={{ width: `${Math.max(3, pct)}%` }} />
-                  </div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 lg:gap-3">
+            {fstages.map((s) => (
+              <div key={s.label} className="relative overflow-hidden rounded-2xl bg-white border border-brandDark/10 shadow-sm p-4">
+                <div className={`absolute top-0 inset-x-0 h-1 ${s.last ? 'bg-emerald-500' : 'bg-brandYellow'}`} />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wide text-brandDark/50 truncate">{s.label}</span>
+                  {s.drop > 0
+                    ? <span className="shrink-0 text-[10px] font-black px-1.5 py-0.5 rounded-full bg-rose-500/10 text-rose-500">↓{s.drop}%</span>
+                    : <span className="shrink-0 text-[10px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600">{s.pct}%</span>}
                 </div>
-              );
-            })}
+                <div className={`text-3xl font-black leading-tight mt-1.5 ${s.last ? 'text-emerald-600' : 'text-brandDark'}`}>{s.n}</div>
+                <div className="text-[11px] text-brandDark/55 mt-0.5 truncate">{s.note}</div>
+              </div>
+            ))}
           </div>
+          {big.drop > 0 && (
+            <div className="flex items-center gap-2 text-xs text-brandDark/55">
+              <span className="h-1.5 w-1.5 rounded-full bg-rose-500 shrink-0" />
+              <span><b className="text-brandDark">Biggest drop: {big.from} → {big.to} ({big.drop}%).</b> Focus follow-up here to convert more.</span>
+            </div>
+          )}
         </div>
-      )}
+        );
+      })()}
       {activeFilters > 0 && (
         <div className="flex items-center gap-2 text-xs font-bold text-brandDark/50">
           <span>Showing {shown.length} of {leads.length}</span>
