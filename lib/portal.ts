@@ -19,7 +19,7 @@ export const PORTALS = 'portals';
 export const CRM_BUGS = 'crmBugs';
 
 // I1 (fail-closed): a logged-in member whose permissions are missing gets nothing.
-const DENY_ALL_PERMS: MemberPerms = { view: false, add: false, edit: false, del: false, download: false, leadScope: 'assigned', changeStage: false, markLost: false, seeFullPhone: false, settings: false };
+const DENY_ALL_PERMS: MemberPerms = { view: false, add: false, edit: false, del: false, download: false, leadScope: 'assigned', changeStage: false, markLost: false, markVisit: false, seeFullPhone: false, settings: false };
 
 export type CrmBug = { id: string; clientId: string; clientName: string; by: string; text: string; status: string; at: number };
 

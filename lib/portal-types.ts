@@ -271,6 +271,7 @@ export type MemberPerms = {
   leadScope: 'assigned' | 'all';
   changeStage: boolean;
   markLost: boolean;
+  markVisit: boolean; // L2: marking a site visit is its own permission (any role can be given it)
   seeFullPhone: boolean;
   settings: boolean; // team members never get this by default
 };
@@ -278,10 +279,11 @@ export type MemberRole = 'manager' | 'sales' | 'reception' | 'siteteam' | 'custo
 
 /** Ready-made roles (the Client Admin picks one, then can fine-tune). */
 export const ROLE_PRESETS: Record<Exclude<MemberRole, 'custom'>, MemberPerms> = {
-  manager:   { view: true, add: true, edit: true, del: false, download: false, leadScope: 'all', changeStage: true, markLost: true, seeFullPhone: true, settings: false },
-  sales:     { view: true, add: true, edit: true, del: false, download: false, leadScope: 'assigned', changeStage: true, markLost: true, seeFullPhone: true, settings: false },
-  reception: { view: true, add: true, edit: false, del: false, download: false, leadScope: 'all', changeStage: true, markLost: false, seeFullPhone: true, settings: false },
-  siteteam:  { view: true, add: false, edit: false, del: false, download: false, leadScope: 'assigned', changeStage: false, markLost: false, seeFullPhone: true, settings: false },
+  manager:   { view: true, add: true, edit: true, del: false, download: false, leadScope: 'all', changeStage: true, markLost: true, markVisit: true, seeFullPhone: true, settings: false },
+  sales:     { view: true, add: true, edit: true, del: false, download: false, leadScope: 'assigned', changeStage: true, markLost: true, markVisit: false, seeFullPhone: true, settings: false },
+  reception: { view: true, add: true, edit: false, del: false, download: false, leadScope: 'all', changeStage: true, markLost: false, markVisit: true, seeFullPhone: true, settings: false },
+  // L2: Site Team can now add walk-in leads (add:true) and mark visits by default.
+  siteteam:  { view: true, add: true, edit: false, del: false, download: false, leadScope: 'assigned', changeStage: false, markLost: false, markVisit: true, seeFullPhone: true, settings: false },
 };
 export function permsForRole(role: MemberRole, custom?: Partial<MemberPerms>): MemberPerms {
   if (role === 'custom') return { ...ROLE_PRESETS.sales, ...(custom || {}) };

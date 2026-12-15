@@ -119,6 +119,10 @@ export async function POST(request: Request) {
   // Site Team marks a visit outcome (Step 6).
   if (raw && typeof raw.leadId === 'string' && raw.visit && typeof raw.visit === 'object') {
     const v = raw.visit as Record<string, unknown>;
+    // L2: marking a visit is its own permission. Back-compat: members created before
+    // this flag had no markVisit field and could always mark — so only an explicit
+    // false denies. The owner (isOwner) is always allowed.
+    if (!isOwner && perms && perms.markVisit === false) return denied;
     if (!canTouch(raw.leadId)) return notMine;
     const outcome = (v.outcome === 'visited' || v.outcome === 'noshow' || v.outcome === 'rescheduled') ? v.outcome : null;
     if (!outcome) return NextResponse.json({ ok: false, error: 'Bad request.' }, { status: 400, headers: H });
