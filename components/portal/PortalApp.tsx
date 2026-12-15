@@ -798,7 +798,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
 
         {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} canChangeStage={!perms || perms.changeStage} alert24={alert24} />}
         {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={custList} businessType={businessType} canSeePhone={!perms || perms.seeFullPhone} canAddSale={!perms || perms.changeStage} onAddSale={onAddSale} />}
-        {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} />}
+        {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} webhookToken={webhookToken} business={data.business} isOwner={isOwner} />}
         {tab === 'reports' && !isLocked('reports') && <ReportsTab reports={reports} businessType={businessType} />}
         {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} leads={leads} invoices={data.invoices} businessType={businessType} isOwner={isOwner} showPayments={!isLocked('payments') && isOwner} onGoLeads={() => setTab('leads')} onGoFinances={() => setTab('payments')} />}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
@@ -2166,44 +2166,120 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
 
 /* ------------------------------------------------------------ lead sources */
 
-function LeadSourcesTab({ leads }: { leads: PortalLead[] }) {
-  const bySource = new Map<string, { count: number; last: string; conv: number }>();
-  for (const l of leads) {
-    const src = (l.source || 'Other').trim() || 'Other';
-    const cur = bySource.get(src) || { count: 0, last: '', conv: 0 };
-    cur.count += 1;
-    if ((l.at || '') > cur.last) cur.last = l.at || '';
-    if (l.stage && /converted|visited|booking|patient visited/i.test(l.stage)) cur.conv += 1;
-    bySource.set(src, cur);
-  }
-  const rows = [...bySource.entries()].sort((a, b) => b[1].count - a[1].count);
-  const ago = (iso: string) => {
-    if (!iso) return '—';
-    const days = Math.floor((Date.now() - Date.parse(iso)) / 86400000);
-    return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days}d ago`;
+// Part N (Phase A): "Lead Sources" — connect a source, send a test, see live status.
+// Uses only the existing per-client webhook token + lead snapshot, so it adds
+// easy setup on top of the existing lead model without changing the base CRM.
+type SrcKey = 'website' | 'meta' | 'google' | 'whatsapp' | 'other';
+function classifySource(src: string): SrcKey {
+  const s = (src || '').toLowerCase();
+  if (/whats|wa\b/.test(s)) return 'whatsapp';
+  if (/face|meta|insta|\bfb\b|\big\b/.test(s)) return 'meta';
+  if (/google|gmb|g-ads|gads/.test(s)) return 'google';
+  if (/web|site|form|landing/.test(s)) return 'website';
+  return 'other';
+}
+function LeadSourcesTab({ leads, webhookToken, business, isOwner = true }: { leads: PortalLead[]; webhookToken?: string; business?: string; isOwner?: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const [testState, setTestState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle');
+  const hookUrl = webhookToken ? `https://www.techinfigo.com/api/hooks/in/${webhookToken}` : '';
+  const copy = async () => { if (!hookUrl) return; try { await navigator.clipboard.writeText(hookUrl); setCopied(true); setTimeout(() => setCopied(false), 1500); } catch { /* ignore */ } };
+  const sendTest = async () => {
+    if (!hookUrl) return;
+    setTestState('sending');
+    try {
+      const body = new URLSearchParams({ name: 'Test Lead', phone: '9000000000', email: 'test@techinfigo.com', message: 'This is a test lead from the Lead Sources page.', source: 'Test', test: '1' });
+      const r = await fetch(hookUrl, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+      setTestState(r.ok ? 'sent' : 'error');
+    } catch { setTestState('error'); }
   };
+
+  // Live status per source, from the leads already in the snapshot (real arrivals only).
+  const monthKey = new Date().toISOString().slice(0, 7);
+  const stat: Record<SrcKey, { count: number; month: number; last: string }> = {
+    website: { count: 0, month: 0, last: '' }, meta: { count: 0, month: 0, last: '' }, google: { count: 0, month: 0, last: '' }, whatsapp: { count: 0, month: 0, last: '' }, other: { count: 0, month: 0, last: '' },
+  };
+  for (const l of leads) {
+    if ((l.name || '').startsWith('[TEST]')) continue; // test leads never count
+    const k = classifySource(l.source || '');
+    stat[k].count += 1;
+    if ((l.at || '').slice(0, 7) === monthKey) stat[k].month += 1;
+    if ((l.at || '') > stat[k].last) stat[k].last = l.at || '';
+  }
+  const ago = (iso: string) => {
+    if (!iso) return 'no leads yet';
+    const h = Math.floor((Date.now() - Date.parse(iso)) / 3600000);
+    return h < 1 ? 'just now' : h < 24 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
+  };
+  const statusOf = (s: { count: number; last: string }): { label: string; cls: string; dot: string } => {
+    if (s.count === 0) return { label: 'Not connected', cls: 'bg-brandDark/5 text-brandDark/50', dot: 'bg-brandDark/30' };
+    const days = s.last ? Math.floor((Date.now() - Date.parse(s.last)) / 86400000) : 99;
+    if (days >= 7) return { label: 'No leads in 7 days', cls: 'bg-amber-100 text-amber-800', dot: 'bg-amber-500' };
+    return { label: 'Connected', cls: 'bg-emerald-100 text-emerald-700', dot: 'bg-emerald-500' };
+  };
+
+  const cards: { key: SrcKey; badge: string; name: string; desc: string; how: React.ReactNode }[] = [
+    { key: 'website', badge: '🌐', name: 'Website form', desc: 'Enquiries from your website land here automatically.', how: <>For a site we built, this is already wired. For your own form tool (WordPress, Elementor, Shopify), add a <b>Webhook</b> action and paste your link below.</> },
+    { key: 'meta', badge: 'f', name: 'Meta (Facebook / Instagram) lead ads', desc: 'Lead-form leads from your FB / Instagram ads.', how: <>One-click Facebook connect is coming soon. For now, in <b>Zapier</b>: Facebook Lead Ads → <b>Webhooks POST</b> → paste your link below.</> },
+    { key: 'google', badge: 'G', name: 'Google Ads / Google Forms', desc: 'Leads from Google Ads lead forms or Google Forms.', how: <>In Google Ads lead form, add a <b>Webhook</b> with your link and key below. For Google Forms, connect via Zapier / Apps Script.</> },
+    { key: 'whatsapp', badge: 'W', name: 'WhatsApp', desc: 'Enquiries from WhatsApp chats and click-to-chat.', how: <>Use the Lead Catcher app for a normal number, or connect a WhatsApp Business API (Interakt / AiSensy). <a className="font-bold underline" href={whatsappUrl('Hello, I want to connect WhatsApp leads to my portal.')} target="_blank" rel="noopener noreferrer">Ask us to set it up</a>.</> },
+    { key: 'other', badge: '⚡', name: 'Other tool (Zapier / Make / IndiaMART…)', desc: 'Any other tool that can send a webhook.', how: <>Paste your link + key below into Zapier, Make, Pabbly, IndiaMART or your website. Any tool that can POST a webhook works.</> },
+  ];
+
   return (
-    <div className="p-4 sm:p-6 max-w-3xl mx-auto">
-      <h2 className="text-xl font-black text-brandDark mb-1">Lead Sources</h2>
-      <p className="text-xs text-brandDark/50 mb-4">Where your leads come from. A source with no leads for a while may be disconnected.</p>
-      {rows.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">No leads yet.</div>
-      ) : (
-        <div className="grid gap-2.5">
-          {rows.map(([src, s]) => (
-            <div key={src} className="rounded-2xl bg-white border-2 border-brandDark/10 p-4 flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <div className="font-black text-brandDark truncate">{src}</div>
-                <div className="text-xs text-brandDark/45">Last lead: {ago(s.last)}{s.conv > 0 ? ` · ${s.conv} converted` : ''}</div>
+    <div className="p-4 sm:p-6 max-w-3xl mx-auto grid gap-4">
+      <div>
+        <h2 className="text-xl font-black text-brandDark">Lead Sources</h2>
+        <p className="text-xs text-brandDark/50 mt-0.5">Connect where your leads come from, send a test, and see live status. A source turns green only after a real lead has actually arrived.</p>
+      </div>
+
+      {/* Webhook link + test */}
+      <div className="rounded-3xl bg-brandDark text-brandBg p-5 shadow-xl">
+        <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-brandYellow"><Blocks className="w-4 h-4" strokeWidth={2.4} /> Your lead-capture link</p>
+        <p className="mt-1.5 text-sm text-brandBg/60">Paste this into any tool to send leads here. Then send a test to make sure it works.</p>
+        {hookUrl ? (
+          <>
+            {isOwner && (
+              <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2">
+                <code className="flex-1 min-w-0 rounded-xl bg-brandSurface/80 ring-1 ring-brandBg/10 px-3 py-2.5 text-xs sm:text-sm text-brandBg overflow-x-auto whitespace-nowrap">{hookUrl}</code>
+                <button type="button" onClick={copy} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shrink-0 w-full sm:w-auto">{copied ? <><Check className="w-4 h-4" strokeWidth={2.6} /> Copied</> : <><Download className="w-4 h-4" strokeWidth={2.4} /> Copy link</>}</button>
               </div>
-              <div className="text-right shrink-0">
-                <div className="text-lg font-black text-brandDark tabular-nums">{s.count}</div>
-                <div className="text-[11px] text-brandDark/40">leads</div>
+            )}
+            <div className="mt-3 flex flex-wrap items-center gap-2.5">
+              <button type="button" onClick={sendTest} disabled={testState === 'sending'} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 text-white font-black px-4 py-2.5 text-sm disabled:opacity-60">{testState === 'sending' ? 'Sending…' : <><Check className="w-4 h-4" strokeWidth={2.6} /> Send test lead</>}</button>
+              {testState === 'sent' && <span className="text-sm font-bold text-emerald-300">Test sent — it appears in your Leads in a few seconds, tagged [TEST]. It won&apos;t count in your totals.</span>}
+              {testState === 'error' && <span className="text-sm font-bold text-rose-300">Couldn&apos;t send — try again, or <a className="underline" href={whatsappUrl('Hello, my Lead Sources test is not working.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</span>}
+            </div>
+            {!isOwner && <p className="mt-2 text-[11px] text-brandBg/45">The raw link &amp; key are managed by Techinfigo. You can still connect your accounts and send a test.</p>}
+          </>
+        ) : (
+          <p className="mt-3 rounded-xl bg-brandSurface/80 px-3 py-2.5 text-sm text-brandBg/70">Your link is being set up — refresh in a moment, or <a className="underline font-bold" href={whatsappUrl('Hello, I need my lead-capture link.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
+        )}
+      </div>
+
+      {/* Source cards */}
+      <div className="grid gap-2.5">
+        {cards.map((c) => {
+          const s = stat[c.key];
+          const st = statusOf(s);
+          return (
+            <div key={c.key} className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
+              <div className="flex items-start gap-3">
+                <span className="grid place-items-center h-10 w-10 rounded-xl bg-brandDark text-brandYellow font-black text-sm shrink-0">{c.badge}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-black text-brandDark text-sm leading-tight">{c.name}</p>
+                    <span className={`shrink-0 inline-flex items-center gap-1.5 text-[10px] font-black px-2 py-1 rounded-full ${st.cls}`}><span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />{st.label}</span>
+                  </div>
+                  <p className="text-xs text-brandDark/55 mt-0.5">{c.desc}</p>
+                  <p className="text-[11px] text-brandDark/40 mt-1">Last lead: {ago(s.last)}{s.month > 0 ? ` · ${s.month} this month` : ''}{s.count > 0 ? ` · ${s.count} total` : ''}</p>
+                  <p className="text-xs text-brandDark/55 mt-2 border-t border-brandDark/[0.06] pt-2">{c.how}</p>
+                </div>
               </div>
             </div>
-          ))}
-        </div>
-      )}
+          );
+        })}
+      </div>
+      <p className="text-[11px] text-brandDark/40 text-center">Need help connecting a source? <a className="font-bold underline" href={whatsappUrl(`Hello, I need help connecting a lead source for ${business || 'my business'}.`)} target="_blank" rel="noopener noreferrer">WhatsApp Techinfigo</a></p>
     </div>
   );
 }
