@@ -3,6 +3,13 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, Users, FileBarChart, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
+
+// The real WhatsApp glyph (lucide's MessageCircle is a generic chat bubble).
+const WhatsAppIcon = ({ className }: { className?: string }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+    <path d="M.057 24l1.687-6.163a11.867 11.867 0 01-1.587-5.945C.16 5.335 5.495 0 12.05 0a11.817 11.817 0 018.413 3.488 11.824 11.824 0 013.48 8.414c-.003 6.557-5.338 11.892-11.893 11.892a11.9 11.9 0 01-5.688-1.448L.057 24zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884a9.82 9.82 0 001.516 5.26l-.999 3.648 3.971-1.067zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
+  </svg>
+);
 import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice, MemberPerms, PortalCustomer, PortalReport, ClientAutomations } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary, LOST_REASONS, customerLabel, stage3DateKey, clientStageLabel } from '../../lib/portal-types';
 
@@ -656,7 +663,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                             </div>
                             <span className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${bdg.cls}`}><span className={`h-1.5 w-1.5 rounded-full ${bdg.dot}`} />{bdg.text}</span>
                             {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-                            {digits && <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></a>}
+                            {digits && <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></a>}
                           </div>
                         );
                       })}
@@ -900,7 +907,7 @@ function LockedScreen({ label, onLeads, waUrl }: { label: string; onLeads: () =>
         <p className="mt-2 font-medium text-brandDark/55 max-w-sm mx-auto">We&apos;re setting this up for you. It will unlock here soon — for now, everything you need to handle your leads is ready.</p>
         <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-2.5">
           <button type="button" onClick={onLeads} className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-brandYellow text-brandDark font-black px-6 py-3 shadow-glow"><Target className="w-4 h-4" strokeWidth={2.6} /> Go to my leads</button>
-          <a href={waUrl} target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-white border-2 border-brandDark/15 text-brandDark/75 font-bold px-6 py-3"><MessageCircle className="w-4 h-4" strokeWidth={2.4} /> Ask Techinfigo</a>
+          <a href={waUrl} target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-white border-2 border-brandDark/15 text-brandDark/75 font-bold px-6 py-3"><WhatsAppIcon className="w-4 h-4" /> Ask Techinfigo</a>
         </div>
       </div>
     </div>
@@ -1031,7 +1038,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
               <p className="text-xs text-brandDark/55 truncate">{t.text}</p>
             </button>
           ))}
-          <button type="button" onClick={() => sendWa('')} className="mt-1 rounded-xl bg-emerald-500 text-white text-sm font-black px-4 py-3 inline-flex items-center justify-center gap-2"><MessageCircle className="w-4 h-4" strokeWidth={2.4} /> Open blank chat</button>
+          <button type="button" onClick={() => sendWa('')} className="mt-1 rounded-xl bg-emerald-500 text-white text-sm font-black px-4 py-3 inline-flex items-center justify-center gap-2"><WhatsAppIcon className="w-4 h-4" /> Open blank chat</button>
         </div>
       </div>
     </div>
@@ -1126,7 +1133,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
           </div>
           <div className="flex items-center gap-1.5 px-5 py-3 border-t border-brandDark/10 shrink-0">
             {l.phone && <a href={`tel:${l.phone}`} onClick={() => markReached(l, 'call')} title="Call" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-            {digits && <button type="button" onClick={() => { markReached(l, 'wa'); setViewLead(null); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
+            {digits && <button type="button" onClick={() => { markReached(l, 'wa'); setViewLead(null); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
             {l.email && <a href={`mailto:${l.email}`} title="Email" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Mail className="w-4 h-4 text-sky-600" strokeWidth={2.4} /></a>}
             <button type="button" onClick={() => { setViewLead(null); openFu(l); }} className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-brandDark/15 text-brandDark/70 text-sm font-bold px-3 h-10"><Clock className="w-4 h-4" strokeWidth={2.4} /> Follow-up{(l.activity?.length || 0) > 0 ? <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brandDark text-white text-[10px] font-black">{l.activity!.length}</span> : null}</button>
             <button type="button" onClick={() => { setViewLead(null); openEdit(l); }} className="inline-flex items-center gap-1.5 rounded-xl bg-brandDark text-white text-sm font-bold px-3 h-10"><PenLine className="w-4 h-4" strokeWidth={2.4} /> Edit</button>
@@ -1399,7 +1406,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
           <p className="text-[11px] font-semibold text-brandDark/40">New leads, follow-ups and converted are counted from your own activity. Send this to the owner in one tap.</p>
         </div>
         <div className="flex items-center gap-2 px-5 py-3 border-t border-brandDark/10 shrink-0">
-          <button type="button" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(reportText)}`, '_blank', 'noopener')} className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 text-white text-sm font-black px-4 py-3"><MessageCircle className="w-4 h-4" strokeWidth={2.4} /> Send on WhatsApp</button>
+          <button type="button" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(reportText)}`, '_blank', 'noopener')} className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 text-white text-sm font-black px-4 py-3"><WhatsAppIcon className="w-4 h-4" /> Send on WhatsApp</button>
         </div>
       </div>
     </div>
@@ -1444,7 +1451,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                     </button>
                     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${lost ? 'bg-brandDark/5 text-brandDark/60' : days >= 60 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}`}>{lost ? 'Lost — retry' : `${days}d quiet`}</span>
                     {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-                    {digits && <button type="button" onClick={() => { setReviveOpen(false); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
+                    {digits && <button type="button" onClick={() => { setReviveOpen(false); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
                   </li>
                 );
               })}
@@ -1590,7 +1597,9 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       const r = btnRef.current?.getBoundingClientRect();
       if (!r) return;
       const w = Math.max(r.width, 196);
-      const left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
+      // The trigger is right-aligned in the card, so align the menu's right edge to
+      // the trigger's right edge (open leftward) and keep it inside the screen.
+      const left = Math.min(Math.max(8, r.right - w), window.innerWidth - w - 8);
       const estH = stages.length * 42 + 14;
       let top = r.bottom + 6;
       if (top + estH > window.innerHeight - 8) top = Math.max(8, r.top - 6 - estH);
@@ -1663,7 +1672,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
               {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-9 w-9 rounded-xl border border-brandDark/10 bg-brandDark/[0.05]"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-              {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-9 w-9 rounded-xl border border-brandDark/10 bg-brandDark/[0.05]"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
+              {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-9 w-9 rounded-xl border border-brandDark/10 bg-brandDark/[0.05]"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
               <button type="button" onClick={() => setFuFor(null)} aria-label="Close" className="w-9 h-9 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
             </div>
           </div>
@@ -1901,7 +1910,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                   </button>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${r.tone}`}>{r.label}</span>
                   {l.phone && <a href={`tel:${l.phone}`} onClick={() => markReached(l, 'call')} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-                  {digits && <button type="button" onClick={() => { markReached(l, 'wa'); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
+                  {digits && <button type="button" onClick={() => { markReached(l, 'wa'); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
                 </li>
               );
             })}
@@ -1946,7 +1955,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
 
               <div className="mt-2.5 flex items-center gap-1.5">
                 {l.phone && <a href={`tel:${l.phone}`} aria-label="Call" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-                {digits && <button type="button" onClick={() => setWaFor(l)} aria-label="WhatsApp" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><MessageCircle className="w-4 h-4 text-emerald-600" strokeWidth={2.4} /></button>}
+                {digits && <button type="button" onClick={() => setWaFor(l)} aria-label="WhatsApp" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
                 {l.email && <a href={`mailto:${l.email}`} aria-label="Email" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Mail className="w-4 h-4 text-sky-600" strokeWidth={2.4} /></a>}
                 <button type="button" onClick={() => setViewLead(l)} aria-label="View details" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Eye className="w-4 h-4 text-brandDark/70" strokeWidth={2.4} /></button>
                 <button type="button" onClick={() => openEdit(l)} aria-label="Edit lead" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><PenLine className="w-4 h-4 text-violet-600" strokeWidth={2.4} /></button>
@@ -2042,7 +2051,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                       <div className="flex items-center justify-end gap-1.5 flex-nowrap">
                         <button type="button" onClick={() => setViewLead(l)} title="View details" className="grid place-items-center p-1.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-slate-100 transition shadow-sm"><Eye className="w-3.5 h-3.5 text-brandDark" strokeWidth={2.4} /></button>
                         {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center p-1.5 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 transition shadow-sm"><Phone className="w-3.5 h-3.5 text-blue-600" strokeWidth={2.4} /></a>}
-                        {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center p-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 transition shadow-sm"><MessageCircle className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2.4} /></button>}
+                        {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center p-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 transition shadow-sm"><WhatsAppIcon className="w-3.5 h-3.5 text-emerald-600" /></button>}
                         {l.email && <a href={`mailto:${l.email}`} title="Email" className="grid place-items-center p-1.5 rounded-lg border border-pink-200 bg-pink-50/70 hover:bg-pink-100 transition shadow-sm"><Mail className="w-3.5 h-3.5 text-pink-600" strokeWidth={2.4} /></a>}
                         <button type="button" onClick={() => openFu(l)} title="Log / Follow-up" className={`grid place-items-center p-1.5 rounded-lg border transition shadow-sm ${fuFor === l.id ? 'bg-brandDark border-brandDark' : 'border-purple-200 bg-purple-50/70 hover:bg-purple-100'}`}><PenLine className={`w-3.5 h-3.5 ${fuFor === l.id ? 'text-white' : 'text-purple-600'}`} strokeWidth={2.4} /></button>
                       </div>
@@ -2116,7 +2125,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                           {fs ? <p className={`mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${fuTone(fs).pill}`}><Clock className="w-3 h-3" strokeWidth={2.4} /> {fs === 'today' ? 'Today' : fs === 'overdue' ? 'Overdue' : fuLabel(l.nextFollowUp)}</p> : needsStep(l) ? <button type="button" onClick={() => openFu(l)} className="mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 ring-1 ring-amber-300"><Clock className="w-3 h-3" strokeWidth={2.4} /> Set step</button> : null}
                           <div className="mt-2 flex gap-1.5">
                             {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-7 w-7 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-3.5 h-3.5 text-brandDark/80" strokeWidth={2.4} /></a>}
-                            {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-7 w-7 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><MessageCircle className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2.4} /></button>}
+                            {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-7 w-7 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><WhatsAppIcon className="w-3.5 h-3.5 text-emerald-600" /></button>}
                             <button type="button" onClick={() => openFu(l)} title="Log / Follow-up" className="grid place-items-center h-7 w-7 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><PenLine className="w-3.5 h-3.5 text-violet-600" strokeWidth={2.4} /></button>
                           </div>
                         </div>
