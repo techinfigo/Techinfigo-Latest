@@ -768,22 +768,41 @@ export async function clientEditLead(clientId: string, leadId: string, fields: {
   return 'ok';
 }
 
-export async function clientAddLead(clientId: string, name: string, phone: string, note: string, address = '', details: Record<string, string> = {}, spoke?: boolean): Promise<'ok' | 'bad'> {
+export async function clientAddLead(clientId: string, name: string, phone: string, note: string, address = '', details: Record<string, string> = {}, spoke?: boolean, addedBy?: string): Promise<'ok' | 'bad' | 'dup'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const leadId = `plead-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   const d = detailsMap(details);
+  const phoneKey = String(phone || '').replace(/\D/g, '').slice(-10);
+  const noteWithBy = addedBy ? `${note ? note + ' · ' : ''}Added by ${addedBy}` : note;
   let owner = '';
   let business = '';
+  let duplicate = false;
   const ok = await crmDb().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists || !snap.get('enabled')) return false;
     const s = cleanSnapshot(snap.get('snapshot'));
+
+    // L2-b: duplicate check by phone (last 10 digits). If the number already exists,
+    // add the note to that lead instead of creating a duplicate.
+    if (phoneKey.length === 10) {
+      const existing = s.leads.find((l) => String(l.phone || '').replace(/\D/g, '').slice(-10) === phoneKey);
+      if (existing) {
+        duplicate = true;
+        const add = noteWithBy || 'Walk-in / enquiry again';
+        existing.note = existing.note ? `${existing.note} · ${add}` : add;
+        owner = String(snap.get('uid') || '');
+        business = s.business;
+        tx.update(ref, { snapshot: s });
+        tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: owner, clientId, leadId: existing.id, leadNoteAppend: add, at: Date.now() });
+        return true;
+      }
+    }
     // Step 4: on the 5-stage model, "already spoke" starts the lead at Contacted.
     const stageV2 = String(snap.get('stageModel') || '') === 'v2';
     const startId: ClientStageId = (stageV2 && spoke) ? 'contacted' : 'new';
     const startStatus = (stageV2 && spoke) ? 'Contacted' : 'New Lead';
     const nowIso = new Date().toISOString();
-    s.leads.unshift({ id: leadId, name: name || 'Lead', phone: phone || '', source: d.source || 'Added by you', status: startStatus, ...(d.email ? { email: d.email } : {}), ...(note ? { note } : {}), ...(address ? { address } : {}), ...(Object.keys(d).length ? { details: d } : {}), at: nowIso });
+    s.leads.unshift({ id: leadId, name: name || 'Lead', phone: phone || '', source: d.source || 'Added by you', status: startStatus, ...(d.email ? { email: d.email } : {}), ...(noteWithBy ? { note: noteWithBy } : {}), ...(address ? { address } : {}), ...(Object.keys(d).length ? { details: d } : {}), at: nowIso });
     owner = String(snap.get('uid') || '');
     business = s.business;
     const upd: Record<string, unknown> = { snapshot: s };
@@ -801,6 +820,10 @@ export async function clientAddLead(clientId: string, name: string, phone: strin
     return true;
   });
   if (!ok) return 'bad';
+  if (duplicate) {
+    await send({ title: `\ud83c\udfaf ${business || 'Client'}: repeat enquiry \u2014 ${name || phone}`, body: noteWithBy || 'Added to the existing lead.', path: '/', tag: `portal-lead-${clientId}` }).catch(() => 0);
+    return 'dup';
+  }
   // Lead added with a visit date already \u2192 jump straight to the Site Visit stage.
   if (d.appointment || d.sitevisit || d.demo) await autoAdvanceStage(clientId, leadId, 'interested');
   await send({

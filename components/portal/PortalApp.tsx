@@ -427,7 +427,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   // They see visits assigned to them AND any unassigned ones (so the owner
   // doesn't have to hand-assign every lead to the field person).
   if (memberRole === 'siteteam') {
-    return <SiteTeamView leads={leads.filter((l) => !l.owner || l.owner === me)} businessType={businessType} me={me} theme={theme} onVisit={onVisit} onLogout={logout} />;
+    return <SiteTeamView leads={leads.filter((l) => !l.owner || l.owner === me)} businessType={businessType} me={me} theme={theme} onVisit={onVisit} onLogout={logout} onAddLead={onAddLead} canAdd={!perms || perms.add} />;
   }
 
   return (
@@ -2237,14 +2237,24 @@ function ReportsTab({ reports, businessType }: { reports: PortalReport[]; busine
 /* ------------------------------------------------------------ site team */
 
 const VISIT_FEEDBACK = ['Liked it', 'Thinking', 'Not liked', 'Budget issue'];
-function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout }: { leads: PortalLead[]; businessType?: string; me?: string; theme: 'light' | 'dark'; onVisit: (leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', extra: { feedback?: string; note?: string; newDate?: string }) => void; onLogout: () => void }) {
+function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout, onAddLead, canAdd }: { leads: PortalLead[]; businessType?: string; me?: string; theme: 'light' | 'dark'; onVisit: (leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', extra: { feedback?: string; note?: string; newDate?: string }) => void; onLogout: () => void; onAddLead?: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; canAdd?: boolean }) {
   const dateKey = stage3DateKey(businessType);
   const visitStageLabel = clientStageLabel(businessType || 'general', 'interested');
-  // Show a lead if it has a visit date OR it is sitting in the "Site Visit Scheduled"
-  // stage (so moving a lead to that stage is enough — no date hunting needed).
-  const visits = leads
+  // L2-b: three views — visits given to them, leads they added, and all of theirs.
+  const [tab, setTab] = useState<'visits' | 'mine' | 'all'>('visits');
+  const [adding, setAdding] = useState(false);
+  const [nm, setNm] = useState(''); const [ph, setPh] = useState(''); const [nt, setNt] = useState('');
+  const addedByMe = (l: PortalLead) => (l.owner || '') === me || /added by/i.test(l.note || '');
+  const visitList = leads
     .filter((l) => l.details?.[dateKey] || l.stage === visitStageLabel)
     .sort((a, b) => (a.details?.[dateKey] || '9999').localeCompare(b.details?.[dateKey] || '9999'));
+  const mineList = leads.filter(addedByMe);
+  const visits = tab === 'visits' ? visitList : tab === 'mine' ? mineList : leads;
+  const submitAdd = () => {
+    if (!onAddLead || (!nm.trim() && !ph.trim())) return;
+    onAddLead(nm.trim(), ph.trim(), nt.trim(), '', { source: 'Site walk-in' }, false);
+    setNm(''); setPh(''); setNt(''); setAdding(false);
+  };
   const [fbFor, setFbFor] = useState<string | null>(null);
   const [fb, setFb] = useState('');
   const [fbNote, setFbNote] = useState('');
@@ -2254,12 +2264,33 @@ function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout }: { l
   return (
     <div className={`portal-root min-h-[100svh] bg-brandBg text-brandDark${theme === 'dark' ? ' portal-dark' : ''}`}>
       <div className="max-w-xl mx-auto p-4 sm:p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div><h1 className="text-xl font-black">Your Visits</h1><p className="text-xs text-brandDark/50">Hi {me || 'there'} — today &amp; upcoming</p></div>
+        <div className="flex items-center justify-between mb-3">
+          <div><h1 className="text-xl font-black">Site Team</h1><p className="text-xs text-brandDark/50">Hi {me || 'there'}</p></div>
           <button type="button" onClick={onLogout} className="text-sm font-bold text-red-500">Log out</button>
         </div>
+
+        {/* Tabs + add */}
+        <div className="flex items-center gap-2 mb-4 flex-wrap">
+          {([['visits', `Given for visit · ${visitList.length}`], ['mine', `Added by me · ${mineList.length}`], ['all', `All mine · ${leads.length}`]] as const).map(([id, label]) => (
+            <button key={id} type="button" onClick={() => setTab(id)} className={`text-xs font-bold px-3 py-1.5 rounded-full border-2 transition ${tab === id ? 'border-brandYellow bg-brandYellow/15 text-brandDark' : 'border-brandDark/10 text-brandDark/55'}`}>{label}</button>
+          ))}
+          {canAdd && onAddLead && <button type="button" onClick={() => setAdding((v) => !v)} className="ml-auto text-xs font-black px-3 py-1.5 rounded-full bg-brandDark text-brandBg">+ Walk-in lead</button>}
+        </div>
+
+        {adding && canAdd && onAddLead && (
+          <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4 mb-4 grid gap-2.5">
+            <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Name" className="rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" />
+            <input value={ph} onChange={(e) => setPh(e.target.value)} inputMode="tel" placeholder="Phone" className="rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" />
+            <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="Note (optional)" className="rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setAdding(false)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+              <button type="button" disabled={!nm.trim() && !ph.trim()} onClick={submitAdd} className="text-sm font-black rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Add lead</button>
+            </div>
+          </div>
+        )}
+
         {visits.length === 0 ? (
-          <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">No visits yet. When a lead is moved to the Site Visit stage (or given a visit date), it shows here.</div>
+          <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">{tab === 'visits' ? 'No visits yet. When a lead is moved to the Site Visit stage (or given a visit date), it shows here.' : tab === 'mine' ? 'You have not added any leads yet. Use “+ Walk-in lead”.' : 'No leads yet.'}</div>
         ) : (
           <div className="grid gap-3">
             {visits.map((l) => {

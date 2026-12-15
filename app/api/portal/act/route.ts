@@ -51,7 +51,8 @@ export async function POST(request: Request) {
     const details = parseDetails(nl.details);
     const spoke = typeof nl.spoke === 'boolean' ? nl.spoke : undefined;
     if (!name && !phone) return NextResponse.json({ ok: false, error: 'Enter a name or phone number.' }, { status: 400, headers: H });
-    const ar = await clientAddLead(session.clientId, name, phone, note, address, details, spoke).catch((e) => { console.error('[portal add lead]', e); return 'bad' as const; });
+    const ar = await clientAddLead(session.clientId, name, phone, note, address, details, spoke, session.memberName || undefined).catch((e) => { console.error('[portal add lead]', e); return 'bad' as const; });
+    if (ar === 'dup') return NextResponse.json({ ok: true, duplicate: true, message: 'Already a lead — your note was added to it.' }, { headers: H });
     return ar === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
