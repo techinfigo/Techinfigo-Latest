@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useMemo, useState, useEffect, useRef } from 'react';
-import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, Users, FileBarChart, type LucideIcon } from 'lucide-react';
+import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, Users, FileBarChart, LogOut, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
 
 // The real WhatsApp glyph (lucide's MessageCircle is a generic chat bubble).
@@ -550,11 +550,27 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
               <button type="button" onClick={toggleTheme} aria-label="Switch light / dark mode" className="w-7 h-7 rounded-full bg-brandBg/10 text-brandBg grid place-items-center shrink-0">{theme === 'dark' ? <Sun className="w-3.5 h-3.5" strokeWidth={2.4} /> : <Moon className="w-3.5 h-3.5" strokeWidth={2.4} />}</button>
               <button type="button" onClick={() => setMenu((m) => !m)} className={`text-brandBg/50 hover:text-brandBg leading-none shrink-0 ${collapsed ? 'w-7 h-7 rounded-full bg-brandBg/10 grid place-items-center text-sm' : 'px-1 text-lg'}`} aria-label="Account menu">⋯</button>
               {menu && (
-                <div className={`absolute z-30 w-52 rounded-2xl bg-brandSurface ring-1 ring-brandBg/10 shadow-3xl p-2 text-sm font-semibold grid gap-0.5 ${collapsed ? 'bottom-0 left-full ml-2' : 'bottom-12 right-0'}`}>
-                  {isOwner && isV2 && <button type="button" onClick={toggleAutoStage} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandBg/10">{autoStageOn ? '✅' : '⬜'} Auto-move stages: {autoStageOn ? 'On' : 'Off'}</button>}
-                  <button type="button" onClick={() => { setPwOpen(true); setMenu(false); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandBg/10">🔑 Change password</button>
-                  <a href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-xl hover:bg-brandBg/10">💬 WhatsApp Techinfigo</a>
-                  <button type="button" onClick={logout} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandBg/10 text-red-400">↩️ Log out</button>
+                <div className={`absolute z-30 w-64 rounded-2xl bg-brandSurface ring-1 ring-brandBg/10 shadow-3xl p-1.5 text-sm font-semibold grid gap-0.5 ${collapsed ? 'bottom-0 left-full ml-2' : 'bottom-12 right-0'}`}>
+                  {isOwner && isV2 && (
+                    <button type="button" onClick={toggleAutoStage} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandBg/10 transition">
+                      <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandBg/10 text-brandBg/70 shrink-0"><RotateCcw className="w-4 h-4" strokeWidth={2.2} /></span>
+                      <span className="flex-1 text-left whitespace-nowrap text-brandBg/90">Auto-move stages</span>
+                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${autoStageOn ? 'bg-emerald-500/20 text-emerald-300' : 'bg-brandBg/10 text-brandBg/45'}`}>{autoStageOn ? 'ON' : 'OFF'}</span>
+                    </button>
+                  )}
+                  <button type="button" onClick={() => { setPwOpen(true); setMenu(false); }} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandBg/10 transition">
+                    <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandBg/10 text-brandBg/70 shrink-0"><Lock className="w-4 h-4" strokeWidth={2.2} /></span>
+                    <span className="flex-1 text-left whitespace-nowrap text-brandBg/90">Change password</span>
+                  </button>
+                  <a href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer" className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandBg/10 transition">
+                    <span className="grid place-items-center w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 shrink-0"><WhatsAppIcon className="w-4 h-4" /></span>
+                    <span className="flex-1 text-left whitespace-nowrap text-brandBg/90">WhatsApp Techinfigo</span>
+                  </a>
+                  <div className="my-1 h-px bg-brandBg/10" />
+                  <button type="button" onClick={logout} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-red-500/10 transition text-red-400">
+                    <span className="grid place-items-center w-8 h-8 rounded-lg bg-red-500/10 text-red-400 shrink-0"><LogOut className="w-4 h-4" strokeWidth={2.2} /></span>
+                    <span className="flex-1 text-left whitespace-nowrap">Log out</span>
+                  </button>
                 </div>
               )}
             </div>
@@ -577,13 +593,39 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
               <div className="relative">
                 <button type="button" onClick={() => setMenu((m) => !m)} className="w-9 h-9 rounded-full bg-brandYellow text-brandDark font-black" aria-label="Account menu">{(data.person || data.business || 'C').charAt(0).toUpperCase()}</button>
                 {menu && (
-                  <div className="absolute right-0 mt-2 w-52 rounded-2xl bg-white border border-brandDark/10 shadow-3xl p-2 text-sm font-semibold z-30">
-                    {!alertsOn && (<button type="button" disabled={alertsBusy} onClick={() => { enableAlerts(); setMenu(false); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandDark/5">🔔 Turn on lead alerts</button>)}
-                    {alertsOn && <p className="px-3 py-2 text-xs text-emerald-600 font-bold">🔔 Lead alerts on</p>}
-                    {isOwner && isV2 && <button type="button" onClick={toggleAutoStage} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandDark/5">{autoStageOn ? '✅' : '⬜'} Auto-move stages: {autoStageOn ? 'On' : 'Off'}</button>}
-                    <button type="button" onClick={() => { setPwOpen(true); setMenu(false); }} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandDark/5">🔑 Change password</button>
-                    <a href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-xl hover:bg-brandDark/5">💬 WhatsApp Techinfigo</a>
-                    <button type="button" onClick={logout} className="w-full text-left px-3 py-2 rounded-xl hover:bg-brandDark/5 text-red-600">↩️ Log out</button>
+                  <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-brandDark/10 shadow-3xl p-1.5 text-sm font-semibold z-30 grid gap-0.5">
+                    {!alertsOn && (
+                      <button type="button" disabled={alertsBusy} onClick={() => { enableAlerts(); setMenu(false); }} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandDark/5 transition disabled:opacity-50">
+                        <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandYellow/20 text-brandDark shrink-0"><Bell className="w-4 h-4" strokeWidth={2.2} /></span>
+                        <span className="flex-1 text-left whitespace-nowrap">Turn on lead alerts</span>
+                      </button>
+                    )}
+                    {alertsOn && (
+                      <div className="w-full flex items-center gap-3 px-2.5 py-2.5">
+                        <span className="grid place-items-center w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 shrink-0"><Bell className="w-4 h-4" strokeWidth={2.2} /></span>
+                        <span className="flex-1 text-left whitespace-nowrap text-emerald-600">Lead alerts on</span>
+                      </div>
+                    )}
+                    {isOwner && isV2 && (
+                      <button type="button" onClick={toggleAutoStage} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandDark/5 transition">
+                        <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandDark/5 text-brandDark/60 shrink-0"><RotateCcw className="w-4 h-4" strokeWidth={2.2} /></span>
+                        <span className="flex-1 text-left whitespace-nowrap">Auto-move stages</span>
+                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${autoStageOn ? 'bg-emerald-100 text-emerald-700' : 'bg-brandDark/5 text-brandDark/40'}`}>{autoStageOn ? 'ON' : 'OFF'}</span>
+                      </button>
+                    )}
+                    <button type="button" onClick={() => { setPwOpen(true); setMenu(false); }} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandDark/5 transition">
+                      <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandDark/5 text-brandDark/60 shrink-0"><Lock className="w-4 h-4" strokeWidth={2.2} /></span>
+                      <span className="flex-1 text-left whitespace-nowrap">Change password</span>
+                    </button>
+                    <a href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer" className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandDark/5 transition">
+                      <span className="grid place-items-center w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 shrink-0"><WhatsAppIcon className="w-4 h-4" /></span>
+                      <span className="flex-1 text-left whitespace-nowrap">WhatsApp Techinfigo</span>
+                    </a>
+                    <div className="my-1 h-px bg-brandDark/10" />
+                    <button type="button" onClick={logout} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-red-50 transition text-red-600">
+                      <span className="grid place-items-center w-8 h-8 rounded-lg bg-red-50 text-red-600 shrink-0"><LogOut className="w-4 h-4" strokeWidth={2.2} /></span>
+                      <span className="flex-1 text-left whitespace-nowrap">Log out</span>
+                    </button>
                   </div>
                 )}
               </div>
