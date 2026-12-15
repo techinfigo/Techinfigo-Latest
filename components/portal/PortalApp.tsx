@@ -2098,7 +2098,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
 
       {/* Pipeline (Kanban) view */}
       {view === 'pipeline' && (
-        <div className="overflow-x-auto pb-3 -mx-1 px-1 [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-brandDark/[0.06] [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-brandDark/25 hover:[&::-webkit-scrollbar-thumb]:bg-brandDark/40" style={{ scrollbarWidth: 'thin' }}>
+        <div className="nice-scroll overflow-x-auto pb-3 -mx-1 px-1">
           <div className="flex gap-4 min-w-max pr-4">
             {stages.map((st) => {
               const col = searched.filter((l) => stageName(l) === st.name);
