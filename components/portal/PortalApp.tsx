@@ -12,7 +12,7 @@ import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetail
  * snapshot the CRM keeps up to date; nothing internal is ever in it.
  */
 
-type Tab = 'home' | 'leads' | 'customers' | 'sources' | 'reports' | 'calendar' | 'payments' | 'docs' | 'apps';
+type Tab = 'home' | 'leads' | 'customers' | 'sources' | 'reports' | 'calendar' | 'payments' | 'docs' | 'apps' | 'access';
 // Which tabs are unlocked is set per client in the CRM (Portal tab). Leads is
 // always on; anything not in the client's list shows a "Coming soon" lock.
 const DEFAULT_OPEN_TABS: Tab[] = ['leads'];
@@ -96,7 +96,7 @@ function badge(p: PortalPlan): { text: string; cls: string } {
 export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, alert24 = true, isOwner = true, customers = [], memberRole = '', reports = [], automations }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; alert24?: boolean; isOwner?: boolean; customers?: PortalCustomer[]; memberRole?: string; reports?: PortalReport[]; automations?: ClientAutomations }) {
   // Leads is always available; the rest come from the client's CRM settings.
   const unlocked: Tab[] = (openTabs && openTabs.length ? (openTabs as Tab[]) : DEFAULT_OPEN_TABS);
-  const isLocked = (t: Tab) => t !== 'leads' && !(t === 'reports' && !!automations?.monthlyReport) && !unlocked.includes(t);
+  const isLocked = (t: Tab) => t !== 'leads' && t !== 'access' && !(t === 'reports' && !!automations?.monthlyReport) && !unlocked.includes(t);
   const [tab, setTab] = useState<Tab>('leads');
   // Light / dark theme — remembered per device, defaults to the phone's setting.
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
@@ -421,6 +421,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     { t: 'payments', Icon: Receipt, label: 'Finances', count: dueInvoices.length },
     { t: 'docs', Icon: FileText, label: 'Documents' },
     { t: 'apps', Icon: Blocks, label: 'Connect' },
+    { t: 'access', Icon: SlidersHorizontal, label: isOwner ? 'Team & Access' : 'My access' },
   ];
 
   // Step 6: Site Team members get a dedicated visits-only screen.
@@ -752,6 +753,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
         {tab === 'apps' && !isLocked('apps') && <IntegrationsTab data={data} webhookToken={webhookToken} />}
+        {tab === 'access' && <AccessTab perms={perms} isOwner={isOwner} me={me} team={team} tabs={tabs} isLocked={isLocked} businessName={data.business} />}
         {isLocked(tab) && <LockedScreen label={tabs.find((t) => t.t === tab)?.label || 'This feature'} onLeads={() => setTab('leads')} waUrl={whatsappUrl(`Hello, I'd like to activate more features for ${data.business}.`)} />}
 
         <p className="mt-8 text-center text-xs text-brandDark/40">
@@ -2237,6 +2239,67 @@ function ReportsTab({ reports, businessType }: { reports: PortalReport[]; busine
 /* ------------------------------------------------------------ site team */
 
 const VISIT_FEEDBACK = ['Liked it', 'Thinking', 'Not liked', 'Budget issue'];
+// Part M (M4): the Client Admin / staff see what their business has and what they can do.
+function AccessTab({ perms, isOwner, me, team, tabs, isLocked, businessName }: { perms: MemberPerms | null; isOwner: boolean; me?: string; team: string[]; tabs: { t: Tab; label: string }[]; isLocked: (t: Tab) => boolean; businessName: string }) {
+  const yes = <Check className="w-4 h-4 text-emerald-600 inline" strokeWidth={3} />;
+  const no = <span className="text-brandDark/25 font-bold">✕</span>;
+  const can = (v: boolean | undefined) => (isOwner || v ? yes : no);
+  const rows: [string, boolean | undefined][] = [
+    ['See leads', perms?.view], ['Add leads', perms?.add], ['Edit leads', perms?.edit],
+    ['Delete leads', perms?.del], ['Download / export', perms?.download], ['Change stage', perms?.changeStage],
+    ['Mark Lost', perms?.markLost], ['Mark visit', perms?.markVisit], ['See full phone numbers', perms?.seeFullPhone],
+  ];
+  const scope = isOwner || !perms ? 'All leads' : perms.leadScope === 'all' ? 'All leads' : 'Only my leads';
+  const modules = tabs.filter((t) => t.t !== 'access');
+
+  return (
+    <div className="max-w-2xl mx-auto space-y-5">
+      <div>
+        <h1 className="text-xl font-black text-brandDark">{isOwner ? 'Team & Access' : 'My access'}</h1>
+        <p className="text-xs text-brandDark/50">{isOwner ? `What ${businessName} has, and what your team can do.` : `Hi ${me || 'there'} — this is what you can do here.`}</p>
+      </div>
+
+      {/* What you / this member can do */}
+      <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
+        <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/45 mb-3">{isOwner ? 'Owner — full access' : 'What you can do'}</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
+          {rows.map(([label, v]) => (
+            <div key={label} className="flex items-center justify-between text-sm"><span className="text-brandDark/80 font-semibold">{label}</span>{can(v)}</div>
+          ))}
+          <div className="flex items-center justify-between text-sm"><span className="text-brandDark/80 font-semibold">Leads you see</span><span className="font-bold text-brandDark">{scope}</span></div>
+        </div>
+      </div>
+
+      {/* Modules the business has */}
+      <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
+        <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/45 mb-3">Your features</p>
+        <div className="flex flex-wrap gap-2">
+          {modules.map((m) => {
+            const locked = isLocked(m.t);
+            return (
+              <span key={m.t} className={`text-xs font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 ${locked ? 'bg-brandDark/5 text-brandDark/40' : 'bg-emerald-50 text-emerald-700'}`}>
+                {locked ? <Lock className="w-3 h-3" /> : <Check className="w-3 h-3" strokeWidth={3} />}{m.label}{locked ? '' : ' · On'}
+              </span>
+            );
+          })}
+        </div>
+        <p className="text-[11px] text-brandDark/40 mt-3 flex items-center gap-1"><Lock className="w-3 h-3" /> Locked features are managed by Techinfigo — message us to turn one on.</p>
+      </div>
+
+      {/* Team (owner only) */}
+      {isOwner && team.length > 0 && (
+        <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
+          <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/45 mb-3">Your team · {team.length}</p>
+          <div className="flex flex-wrap gap-2">
+            {team.map((n, i) => <span key={i} className="text-sm font-semibold px-3 py-1.5 rounded-full bg-brandDark/5 text-brandDark">{n}</span>)}
+          </div>
+          <p className="text-[11px] text-brandDark/40 mt-3 flex items-center gap-1"><Lock className="w-3 h-3" /> Staff roles & permissions are managed by Techinfigo. Message us to change them.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout, onAddLead, canAdd }: { leads: PortalLead[]; businessType?: string; me?: string; theme: 'light' | 'dark'; onVisit: (leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', extra: { feedback?: string; note?: string; newDate?: string }) => void; onLogout: () => void; onAddLead?: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; canAdd?: boolean }) {
   const dateKey = stage3DateKey(businessType);
   const visitStageLabel = clientStageLabel(businessType || 'general', 'interested');
