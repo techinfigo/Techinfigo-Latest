@@ -550,7 +550,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
               <button type="button" onClick={toggleTheme} aria-label="Switch light / dark mode" className="w-7 h-7 rounded-full bg-brandBg/10 text-brandBg grid place-items-center shrink-0">{theme === 'dark' ? <Sun className="w-3.5 h-3.5" strokeWidth={2.4} /> : <Moon className="w-3.5 h-3.5" strokeWidth={2.4} />}</button>
               <button type="button" onClick={() => setMenu((m) => !m)} className={`text-brandBg/50 hover:text-brandBg leading-none shrink-0 ${collapsed ? 'w-7 h-7 rounded-full bg-brandBg/10 grid place-items-center text-sm' : 'px-1 text-lg'}`} aria-label="Account menu">⋯</button>
               {menu && (
-                <div className={`absolute z-30 w-64 rounded-2xl bg-brandSurface ring-1 ring-brandBg/10 shadow-3xl p-1.5 text-sm font-semibold grid gap-0.5 ${collapsed ? 'bottom-0 left-full ml-2' : 'bottom-12 right-0'}`}>
+                <div className={`absolute z-30 w-64 rounded-2xl bg-brandSurface ring-1 ring-brandBg/10 shadow-3xl p-1.5 text-sm font-semibold grid gap-0.5 ${collapsed ? 'bottom-0 left-full ml-2' : 'bottom-12 left-0'}`}>
                   {isOwner && isV2 && (
                     <button type="button" onClick={toggleAutoStage} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandBg/10 transition">
                       <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandBg/10 text-brandBg/70 shrink-0"><RotateCcw className="w-4 h-4" strokeWidth={2.2} /></span>
