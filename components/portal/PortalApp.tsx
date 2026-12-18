@@ -95,9 +95,9 @@ function badge(p: PortalPlan): { text: string; cls: string } {
   if (p.changeRequested && p.status !== 'Done' && p.status !== 'Approved') return { text: '✏️ Change requested', cls: 'bg-amber-100 text-amber-900' };
   if (p.status === 'Done') return { text: isContent(p.kind) ? '✅ Posted' : '✅ Done', cls: 'bg-emerald-100 text-emerald-900' };
   if (p.status === 'Approved') return { text: '👍 Approved', cls: 'bg-sky-100 text-sky-900' };
-  if (needsApproval(p)) return { text: '⏳ Waiting for your approval', cls: 'bg-brandYellow/30 text-brandDark' };
+  if (needsApproval(p)) return { text: '⏳ Waiting for your approval', cls: 'bg-brandYellow/30 text-ink' };
   if (p.status === 'Making') return { text: '🎨 Being made', cls: 'bg-violet-100 text-violet-900' };
-  return { text: '🗓️ Planned', cls: 'bg-brandDark/5 text-brandDark/70' };
+  return { text: '🗓️ Planned', cls: 'bg-brandDark/5 text-ink/70' };
 }
 
 export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, alert24 = true, isOwner = true, customers = [], memberRole = '', reports = [], automations }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; alert24?: boolean; isOwner?: boolean; customers?: PortalCustomer[]; memberRole?: string; reports?: PortalReport[]; automations?: ClientAutomations }) {
@@ -439,7 +439,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   // They see visits assigned to them AND any unassigned ones (so the owner
   // doesn't have to hand-assign every lead to the field person).
   if (memberRole === 'siteteam') {
-    return <SiteTeamView leads={leads.filter((l) => !l.owner || l.owner === me)} businessType={businessType} me={me} theme={theme} onVisit={onVisit} onLogout={logout} onAddLead={onAddLead} canAdd={!perms || perms.add} />;
+    return <SiteTeamView leads={leads.filter((l) => !l.owner || l.owner === me)} businessType={businessType} me={me} theme={theme} crm={crm} onVisit={onVisit} onLogout={logout} onAddLead={onAddLead} canAdd={!perms || perms.add} />;
   }
 
   return (
@@ -448,7 +448,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           whose portal this is once the look matches the CRM. */}
       {crm && (
         <div className="sticky top-0 z-50 flex items-center gap-2.5 px-4 py-2 bg-brandDark text-brandBg border-b border-white/10">
-          <span className="w-6 h-6 rounded-md bg-brandYellow text-brandDark grid place-items-center text-xs font-black shrink-0">{(data.business || 'C').charAt(0).toUpperCase()}</span>
+          <span className="w-6 h-6 rounded-md bg-brandYellow text-ink grid place-items-center text-xs font-black shrink-0">{(data.business || 'C').charAt(0).toUpperCase()}</span>
           <span className="text-sm font-bold truncate">{data.business || 'Client portal'}</span>
           <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-brandBg/50">Client portal</span>
         </div>
@@ -456,21 +456,21 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       {/* "Lost" reason prompt */}
       {lostPrompt && (
         <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4" onClick={() => { setLostPrompt(null); setLostReason(''); }}>
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-black text-brandDark">Why is this lead lost?</h3>
-            <p className="text-xs text-brandDark/50 mb-3">Pick a reason so your reports stay accurate.</p>
+          <div className="w-full max-w-sm rounded-2xl bg-cardbg p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-black text-ink">Why is this lead lost?</h3>
+            <p className="text-xs text-ink/50 mb-3">Pick a reason so your reports stay accurate.</p>
             <div className="grid gap-1.5">
               {LOST_REASONS.map((r) => (
                 <button
                   key={r}
                   type="button"
                   onClick={() => setLostReason(r)}
-                  className={`text-left text-sm font-semibold rounded-xl px-3 py-2 border-2 transition ${lostReason === r ? 'border-brandYellow bg-brandYellow/15 text-brandDark' : 'border-brandDark/10 text-brandDark/70 hover:border-brandDark/25'}`}
+                  className={`text-left text-sm font-semibold rounded-xl px-3 py-2 border-2 transition ${lostReason === r ? 'border-brandYellow bg-brandYellow/15 text-ink' : 'border-ink/10 text-ink/70 hover:border-ink/25'}`}
                 >{r}</button>
               ))}
             </div>
             <div className="mt-4 flex items-center justify-end gap-2">
-              <button type="button" onClick={() => { setLostPrompt(null); setLostReason(''); }} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+              <button type="button" onClick={() => { setLostPrompt(null); setLostReason(''); }} className="text-sm font-semibold text-ink/60 px-3 py-2">Cancel</button>
               <button
                 type="button"
                 disabled={!lostReason}
@@ -484,19 +484,19 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       {/* Step 5: convert box — amount + date + item */}
       {convertPrompt && (
         <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4" onClick={() => setConvertPrompt(null)}>
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-black text-brandDark">Converted — add the sale</h3>
-            <p className="text-xs text-brandDark/50 mb-3">This adds them to your {customerLabel(businessType)} list.</p>
+          <div className="w-full max-w-sm rounded-2xl bg-cardbg p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-black text-ink">Converted — add the sale</h3>
+            <p className="text-xs text-ink/50 mb-3">This adds them to your {customerLabel(businessType)} list.</p>
             <div className="grid gap-3">
-              <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">Amount (₹) <span className="text-rose-500">*</span></span>
-                <input value={convAmount} onChange={(e) => setConvAmount(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" placeholder="e.g. 5000" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
-              <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">Date <span className="text-rose-500">*</span></span>
-                <input type="date" value={convDate} onChange={(e) => setConvDate(e.target.value)} className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
-              <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">What they bought <span className="font-medium text-brandDark/35">(optional)</span></span>
-                <input value={convItem} onChange={(e) => setConvItem(e.target.value)} placeholder="e.g. Cataract surgery" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+              <label className="grid gap-1"><span className="text-xs font-bold text-ink/60">Amount (₹) <span className="text-rose-500">*</span></span>
+                <input value={convAmount} onChange={(e) => setConvAmount(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" placeholder="e.g. 5000" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
+              <label className="grid gap-1"><span className="text-xs font-bold text-ink/60">Date <span className="text-rose-500">*</span></span>
+                <input type="date" value={convDate} onChange={(e) => setConvDate(e.target.value)} className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
+              <label className="grid gap-1"><span className="text-xs font-bold text-ink/60">What they bought <span className="font-medium text-ink/35">(optional)</span></span>
+                <input value={convItem} onChange={(e) => setConvItem(e.target.value)} placeholder="e.g. Cataract surgery" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
             </div>
             <div className="mt-4 flex items-center justify-end gap-2">
-              <button type="button" onClick={() => setConvertPrompt(null)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+              <button type="button" onClick={() => setConvertPrompt(null)} className="text-sm font-semibold text-ink/60 px-3 py-2">Cancel</button>
               <button type="button" disabled={!(Number(convAmount) > 0) || !convDate}
                 onClick={() => { const p = convertPrompt; const amt = Number(convAmount); const dt = convDate; const it = convItem.trim(); setConvertPrompt(null); if (p && amt > 0 && dt) void doStageMove(p.id, p.stageName, undefined, { amount: amt, date: dt, item: it }); }}
                 className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Save sale</button>
@@ -507,13 +507,13 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       {/* Book the visit date & time when moving to the Site Visit stage */}
       {visitPrompt && (
         <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4" onClick={() => setVisitPrompt(null)}>
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-black text-brandDark">Book the {businessType === 'realestate' ? 'site visit' : businessType === 'coaching' ? 'demo class' : 'appointment'}</h3>
-            <p className="text-xs text-brandDark/50 mb-3">Pick when they will come. You can skip and add it later.</p>
-            <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">Date &amp; time</span>
-              <input type="datetime-local" value={visitDate} onChange={(e) => setVisitDate(e.target.value)} className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+          <div className="w-full max-w-sm rounded-2xl bg-cardbg p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-black text-ink">Book the {businessType === 'realestate' ? 'site visit' : businessType === 'coaching' ? 'demo class' : 'appointment'}</h3>
+            <p className="text-xs text-ink/50 mb-3">Pick when they will come. You can skip and add it later.</p>
+            <label className="grid gap-1"><span className="text-xs font-bold text-ink/60">Date &amp; time</span>
+              <input type="datetime-local" value={visitDate} onChange={(e) => setVisitDate(e.target.value)} className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
             <div className="mt-4 flex items-center justify-end gap-2">
-              <button type="button" onClick={() => void confirmVisit(false)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Skip</button>
+              <button type="button" onClick={() => void confirmVisit(false)} className="text-sm font-semibold text-ink/60 px-3 py-2">Skip</button>
               <button type="button" disabled={!visitDate} onClick={() => void confirmVisit(true)} className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Save date</button>
             </div>
           </div>
@@ -531,14 +531,14 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                 <p className="text-[11px] font-semibold text-brandBg/40 leading-tight">by Techinfigo</p>
               </div>
             )}
-            <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} className={`${collapsed ? '' : 'ml-auto'} w-7 h-7 rounded-lg bg-brandBg/10 hover:bg-brandBg/20 text-brandBg grid place-items-center shrink-0 text-sm font-black`}>{collapsed ? '»' : '«'}</button>
+            <button type="button" onClick={toggleCollapsed} aria-label={collapsed ? 'Expand menu' : 'Collapse menu'} className={`${collapsed ? '' : 'ml-auto'} w-7 h-7 rounded-lg bg-canvas/10 hover:bg-canvas/20 text-brandBg grid place-items-center shrink-0 text-sm font-black`}>{collapsed ? '»' : '«'}</button>
           </div>
           <nav className="mt-7 grid gap-1 w-full">
             {tabs.map((x) => { const lk = isLocked(x.t); return (
-              <button key={x.t} type="button" onClick={() => setTab(x.t)} title={collapsed ? x.label : undefined} className={`relative flex items-center ${collapsed ? 'justify-center px-0' : 'gap-3 px-3'} py-2.5 rounded-xl text-sm font-bold transition ${tab === x.t ? 'bg-brandYellow text-brandDark' : lk ? 'text-brandBg/35 hover:bg-brandBg/5' : 'text-brandBg/70 hover:bg-brandBg/10'}`}>
+              <button key={x.t} type="button" onClick={() => setTab(x.t)} title={collapsed ? x.label : undefined} className={`relative flex items-center ${collapsed ? 'justify-center px-0' : 'gap-3 px-3'} py-2.5 rounded-xl text-sm font-bold transition ${tab === x.t ? 'bg-brandYellow text-ink' : lk ? 'text-brandBg/35 hover:bg-canvas/5' : 'text-brandBg/70 hover:bg-canvas/10'}`}>
                 <x.Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={2.4} />
                 {!collapsed && x.label}
-                {!collapsed && (lk ? <Lock className="ml-auto w-3.5 h-3.5 opacity-70" strokeWidth={2.6} /> : x.count ? <span className={`ml-auto inline-grid place-items-center min-w-5 h-5 px-1 rounded-full text-[11px] ${tab === x.t ? 'bg-brandDark text-brandYellow' : 'bg-brandYellow text-brandDark'}`}>{x.count}</span> : null)}
+                {!collapsed && (lk ? <Lock className="ml-auto w-3.5 h-3.5 opacity-70" strokeWidth={2.6} /> : x.count ? <span className={`ml-auto inline-grid place-items-center min-w-5 h-5 px-1 rounded-full text-[11px] ${tab === x.t ? 'bg-brandDark text-brandYellow' : 'bg-brandYellow text-ink'}`}>{x.count}</span> : null)}
                 {collapsed && lk && <Lock className="absolute top-1 right-1 w-2.5 h-2.5 opacity-60" strokeWidth={2.8} />}
                 {collapsed && !lk && x.count ? <span className="absolute top-1 right-1.5 w-2 h-2 rounded-full bg-brandYellow" /> : null}
               </button>
@@ -549,7 +549,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
               <div className="rounded-2xl bg-brandSurface/70 ring-1 ring-brandBg/10 p-3.5">
                 <p className="flex items-center gap-1.5 text-xs font-bold text-brandYellow"><Bell className="w-3.5 h-3.5" strokeWidth={2.4} /> Lead alerts</p>
                 <p className="text-[11px] text-brandBg/50 mt-1 leading-snug">Get a phone buzz the second a new lead arrives.</p>
-                <button type="button" disabled={alertsBusy} onClick={enableAlerts} className="mt-2.5 w-full rounded-lg bg-brandYellow text-brandDark text-xs font-black py-2 disabled:opacity-50">{alertsBusy ? 'Turning on…' : 'Turn on'}</button>
+                <button type="button" disabled={alertsBusy} onClick={enableAlerts} className="mt-2.5 w-full rounded-lg bg-brandYellow text-ink text-xs font-black py-2 disabled:opacity-50">{alertsBusy ? 'Turning on…' : 'Turn on'}</button>
               </div>
             )}
             {!alertsOn && collapsed && (
@@ -557,30 +557,30 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
             )}
             {alertsOn && !collapsed && <p className="flex items-center gap-1.5 rounded-xl bg-brandSurface/70 px-3 py-2 text-xs font-bold text-emerald-400"><Bell className="w-3.5 h-3.5" strokeWidth={2.4} /> Lead alerts on</p>}
             <div className={`relative border-t border-brandBg/10 pt-3 ${collapsed ? 'grid gap-2 justify-items-center' : 'flex items-center gap-2'}`}>
-              <div className="w-9 h-9 rounded-full bg-brandYellow text-brandDark grid place-items-center font-black shrink-0">{(data.person || data.business || 'C').charAt(0).toUpperCase()}</div>
+              <div className="w-9 h-9 rounded-full bg-brandYellow text-ink grid place-items-center font-black shrink-0">{(data.person || data.business || 'C').charAt(0).toUpperCase()}</div>
               {!collapsed && <p className="min-w-0 flex-1 text-xs font-bold truncate">{data.person || data.business}</p>}
-              <button type="button" onClick={refresh} aria-label="Refresh" title="Refresh — get the latest" className="w-7 h-7 rounded-full bg-brandBg/10 text-brandBg grid place-items-center shrink-0"><RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} strokeWidth={2.4} /></button>
-              <button type="button" onClick={toggleTheme} aria-label="Switch light / dark mode" className="w-7 h-7 rounded-full bg-brandBg/10 text-brandBg grid place-items-center shrink-0">{theme === 'dark' ? <Sun className="w-3.5 h-3.5" strokeWidth={2.4} /> : <Moon className="w-3.5 h-3.5" strokeWidth={2.4} />}</button>
-              <button type="button" onClick={() => setMenu((m) => !m)} className={`text-brandBg/50 hover:text-brandBg leading-none shrink-0 ${collapsed ? 'w-7 h-7 rounded-full bg-brandBg/10 grid place-items-center text-sm' : 'px-1 text-lg'}`} aria-label="Account menu">⋯</button>
+              <button type="button" onClick={refresh} aria-label="Refresh" title="Refresh — get the latest" className="w-7 h-7 rounded-full bg-canvas/10 text-brandBg grid place-items-center shrink-0"><RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} strokeWidth={2.4} /></button>
+              <button type="button" onClick={toggleTheme} aria-label="Switch light / dark mode" className="w-7 h-7 rounded-full bg-canvas/10 text-brandBg grid place-items-center shrink-0">{theme === 'dark' ? <Sun className="w-3.5 h-3.5" strokeWidth={2.4} /> : <Moon className="w-3.5 h-3.5" strokeWidth={2.4} />}</button>
+              <button type="button" onClick={() => setMenu((m) => !m)} className={`text-brandBg/50 hover:text-brandBg leading-none shrink-0 ${collapsed ? 'w-7 h-7 rounded-full bg-canvas/10 grid place-items-center text-sm' : 'px-1 text-lg'}`} aria-label="Account menu">⋯</button>
               {menu && (<>
                 <div className="fixed inset-0 z-20" onClick={() => setMenu(false)} />
                 <div className={`absolute z-30 w-64 rounded-2xl bg-brandSurface ring-1 ring-brandBg/10 shadow-3xl p-1.5 text-sm font-semibold grid gap-0.5 ${collapsed ? 'bottom-0 left-full ml-2' : 'bottom-12 left-0'}`}>
                   {isOwner && isV2 && (
-                    <button type="button" onClick={toggleAutoStage} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandBg/10 transition">
-                      <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandBg/10 text-brandBg/70 shrink-0"><RotateCcw className="w-4 h-4" strokeWidth={2.2} /></span>
+                    <button type="button" onClick={toggleAutoStage} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-canvas/10 transition">
+                      <span className="grid place-items-center w-8 h-8 rounded-lg bg-canvas/10 text-brandBg/70 shrink-0"><RotateCcw className="w-4 h-4" strokeWidth={2.2} /></span>
                       <span className="flex-1 text-left whitespace-nowrap text-brandBg/90">Auto-move stages</span>
-                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${autoStageOn ? 'bg-emerald-500/20 text-emerald-300' : 'bg-brandBg/10 text-brandBg/45'}`}>{autoStageOn ? 'ON' : 'OFF'}</span>
+                      <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${autoStageOn ? 'bg-emerald-500/20 text-emerald-300' : 'bg-canvas/10 text-brandBg/45'}`}>{autoStageOn ? 'ON' : 'OFF'}</span>
                     </button>
                   )}
-                  <button type="button" onClick={() => { setPwOpen(true); setMenu(false); }} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandBg/10 transition">
-                    <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandBg/10 text-brandBg/70 shrink-0"><Lock className="w-4 h-4" strokeWidth={2.2} /></span>
+                  <button type="button" onClick={() => { setPwOpen(true); setMenu(false); }} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-canvas/10 transition">
+                    <span className="grid place-items-center w-8 h-8 rounded-lg bg-canvas/10 text-brandBg/70 shrink-0"><Lock className="w-4 h-4" strokeWidth={2.2} /></span>
                     <span className="flex-1 text-left whitespace-nowrap text-brandBg/90">Change password</span>
                   </button>
-                  <a href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer" className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandBg/10 transition">
+                  <a href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer" className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-canvas/10 transition">
                     <span className="grid place-items-center w-8 h-8 rounded-lg bg-emerald-500/15 text-emerald-400 shrink-0"><WhatsAppIcon className="w-4 h-4" /></span>
                     <span className="flex-1 text-left whitespace-nowrap text-brandBg/90">WhatsApp Techinfigo</span>
                   </a>
-                  <div className="my-1 h-px bg-brandBg/10" />
+                  <div className="my-1 h-px bg-canvas/10" />
                   <button type="button" onClick={logout} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-red-500/10 transition text-red-400">
                     <span className="grid place-items-center w-8 h-8 rounded-lg bg-red-500/10 text-red-400 shrink-0"><LogOut className="w-4 h-4" strokeWidth={2.2} /></span>
                     <span className="flex-1 text-left whitespace-nowrap">Log out</span>
@@ -602,16 +602,16 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                 <p className="font-black text-sm leading-tight truncate">{data.business || 'Your dashboard'}</p>
                 <p className="text-[11px] font-semibold text-brandBg/45 leading-tight">by Techinfigo</p>
               </div>
-              <button type="button" onClick={refresh} aria-label="Refresh" title="Refresh — get the latest" className="ml-auto w-9 h-9 rounded-full bg-brandBg/10 text-brandBg grid place-items-center"><RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} strokeWidth={2.4} /></button>
-              <button type="button" onClick={toggleTheme} aria-label="Switch light / dark mode" className="w-9 h-9 rounded-full bg-brandBg/10 text-brandBg grid place-items-center">{theme === 'dark' ? <Sun className="w-4 h-4" strokeWidth={2.4} /> : <Moon className="w-4 h-4" strokeWidth={2.4} />}</button>
+              <button type="button" onClick={refresh} aria-label="Refresh" title="Refresh — get the latest" className="ml-auto w-9 h-9 rounded-full bg-canvas/10 text-brandBg grid place-items-center"><RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} strokeWidth={2.4} /></button>
+              <button type="button" onClick={toggleTheme} aria-label="Switch light / dark mode" className="w-9 h-9 rounded-full bg-canvas/10 text-brandBg grid place-items-center">{theme === 'dark' ? <Sun className="w-4 h-4" strokeWidth={2.4} /> : <Moon className="w-4 h-4" strokeWidth={2.4} />}</button>
               <div className="relative">
-                <button type="button" onClick={() => setMenu((m) => !m)} className="w-9 h-9 rounded-full bg-brandYellow text-brandDark font-black" aria-label="Account menu">{(data.person || data.business || 'C').charAt(0).toUpperCase()}</button>
+                <button type="button" onClick={() => setMenu((m) => !m)} className="w-9 h-9 rounded-full bg-brandYellow text-ink font-black" aria-label="Account menu">{(data.person || data.business || 'C').charAt(0).toUpperCase()}</button>
                 {menu && (<>
                   <div className="fixed inset-0 z-20" onClick={() => setMenu(false)} />
-                  <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-white border border-brandDark/10 shadow-3xl p-1.5 text-sm font-semibold z-30 grid gap-0.5">
+                  <div className="absolute right-0 mt-2 w-64 rounded-2xl bg-cardbg border border-ink/10 shadow-3xl p-1.5 text-sm font-semibold z-30 grid gap-0.5">
                     {!alertsOn && (
                       <button type="button" disabled={alertsBusy} onClick={() => { enableAlerts(); setMenu(false); }} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandDark/5 transition disabled:opacity-50">
-                        <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandYellow/20 text-brandDark shrink-0"><Bell className="w-4 h-4" strokeWidth={2.2} /></span>
+                        <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandYellow/20 text-ink shrink-0"><Bell className="w-4 h-4" strokeWidth={2.2} /></span>
                         <span className="flex-1 text-left whitespace-nowrap">Turn on lead alerts</span>
                       </button>
                     )}
@@ -623,13 +623,13 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                     )}
                     {isOwner && isV2 && (
                       <button type="button" onClick={toggleAutoStage} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandDark/5 transition">
-                        <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandDark/5 text-brandDark/60 shrink-0"><RotateCcw className="w-4 h-4" strokeWidth={2.2} /></span>
+                        <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandDark/5 text-ink/60 shrink-0"><RotateCcw className="w-4 h-4" strokeWidth={2.2} /></span>
                         <span className="flex-1 text-left whitespace-nowrap">Auto-move stages</span>
-                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${autoStageOn ? 'bg-emerald-100 text-emerald-700' : 'bg-brandDark/5 text-brandDark/40'}`}>{autoStageOn ? 'ON' : 'OFF'}</span>
+                        <span className={`text-[10px] font-black px-2 py-0.5 rounded-full shrink-0 ${autoStageOn ? 'bg-emerald-100 text-emerald-700' : 'bg-brandDark/5 text-ink/40'}`}>{autoStageOn ? 'ON' : 'OFF'}</span>
                       </button>
                     )}
                     <button type="button" onClick={() => { setPwOpen(true); setMenu(false); }} className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandDark/5 transition">
-                      <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandDark/5 text-brandDark/60 shrink-0"><Lock className="w-4 h-4" strokeWidth={2.2} /></span>
+                      <span className="grid place-items-center w-8 h-8 rounded-lg bg-brandDark/5 text-ink/60 shrink-0"><Lock className="w-4 h-4" strokeWidth={2.2} /></span>
                       <span className="flex-1 text-left whitespace-nowrap">Change password</span>
                     </button>
                     <a href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer" className="w-full flex items-center gap-3 px-2.5 py-2.5 rounded-xl hover:bg-brandDark/5 transition">
@@ -660,11 +660,11 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
 
             {/* Call Today band */}
             {callToday > 0 && (
-              <button type="button" onClick={() => setTab('leads')} className="rounded-[24px] bg-brandYellow text-brandDark p-5 sm:p-6 text-left flex items-center gap-4 shadow-glow">
+              <button type="button" onClick={() => setTab('leads')} className="rounded-[24px] bg-brandYellow text-ink p-5 sm:p-6 text-left flex items-center gap-4 shadow-glow">
                 <span className="grid place-items-center h-12 w-12 rounded-2xl bg-brandDark/10 shrink-0"><Phone className="w-6 h-6" strokeWidth={2.4} /></span>
                 <div className="flex-1 min-w-0">
                   <p className="text-xl font-black leading-tight">{callToday} {callToday === 1 ? 'lead needs' : 'leads need'} you today</p>
-                  <p className="text-sm font-semibold text-brandDark/70">{newLeads} new to call{followDue > 0 ? ` + ${followDue} follow-up${followDue === 1 ? '' : 's'} due` : ''} — fastest reply wins the customer.</p>
+                  <p className="text-sm font-semibold text-ink/70">{newLeads} new to call{followDue > 0 ? ` + ${followDue} follow-up${followDue === 1 ? '' : 's'} due` : ''} — fastest reply wins the customer.</p>
                 </div>
                 <span className="hidden sm:inline-flex items-center gap-1.5 rounded-xl bg-brandDark text-white font-black px-5 py-3 shrink-0">Open leads <ArrowRight className="w-4 h-4" strokeWidth={2.6} /></span>
               </button>
@@ -693,19 +693,19 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
             </div>
 
             {leadStats.total === 0 && content.length === 0 && (
-              <div className="rounded-[24px] bg-white border-2 border-dashed border-brandDark/15 p-8 text-center">
-                <div className="mx-auto w-16 h-16 rounded-2xl bg-brandDark/5 grid place-items-center text-brandDark/40"><Target className="w-8 h-8" strokeWidth={2} /></div>
+              <div className="rounded-[24px] bg-cardbg border-2 border-dashed border-ink/15 p-8 text-center">
+                <div className="mx-auto w-16 h-16 rounded-2xl bg-brandDark/5 grid place-items-center text-ink/40"><Target className="w-8 h-8" strokeWidth={2} /></div>
                 <p className="mt-4 text-lg font-black">Your dashboard is ready</p>
-                <p className="mt-1 font-medium text-brandDark/55 max-w-md mx-auto">As soon as leads come from your ads, website or walk-ins, they&apos;ll show here — ready to call. Your first lead is on its way!</p>
+                <p className="mt-1 font-medium text-ink/55 max-w-md mx-auto">As soon as leads come from your ads, website or walk-ins, they&apos;ll show here — ready to call. Your first lead is on its way!</p>
               </div>
             )}
 
             <div className="columns-1 lg:columns-2 gap-5 [&>*]:mb-5 [&>*]:break-inside-avoid">
                 {recentLeads.length > 0 && (
-                  <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-5 shadow-card">
+                  <div className="rounded-3xl bg-cardbg border-2 border-ink/10 p-5 shadow-card">
                     <div className="flex items-center justify-between">
                       <p className="font-black">Recent leads</p>
-                      <button type="button" onClick={() => setTab('leads')} className="text-sm font-bold text-brandDark/50 hover:text-brandDark inline-flex items-center gap-1">View all <ArrowRight className="w-3.5 h-3.5" strokeWidth={2.6} /></button>
+                      <button type="button" onClick={() => setTab('leads')} className="text-sm font-bold text-ink/50 hover:text-ink inline-flex items-center gap-1">View all <ArrowRight className="w-3.5 h-3.5" strokeWidth={2.6} /></button>
                     </div>
                     <div className="mt-2">
                       {recentLeads.map((l) => {
@@ -713,14 +713,14 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                         const digits = (l.phone || '').replace(/[^0-9]/g, '');
                         const wa = digits.length === 10 ? '91' + digits : digits;
                         return (
-                          <div key={l.id} className="flex items-center gap-3 py-2.5 border-b border-brandDark/[0.06] last:border-none">
+                          <div key={l.id} className="flex items-center gap-3 py-2.5 border-b border-ink/[0.06] last:border-none">
                             <div className="min-w-0 flex-1">
                               <p className="font-bold text-sm truncate">{l.name}</p>
-                              <p className="text-xs text-brandDark/45">{l.source || 'Enquiry'}{l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
+                              <p className="text-xs text-ink/45">{l.source || 'Enquiry'}{l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
                             </div>
                             <span className={`shrink-0 inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-bold ${bdg.cls}`}><span className={`h-1.5 w-1.5 rounded-full ${bdg.dot}`} />{bdg.text}</span>
-                            {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-                            {digits && <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></a>}
+                            {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-ink/80" strokeWidth={2.4} /></a>}
+                            {digits && <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></a>}
                           </div>
                         );
                       })}
@@ -728,21 +728,21 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                   </div>
                 )}
                 {waiting.length > 0 && (
-                  <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-5 shadow-card">
+                  <div className="rounded-3xl bg-cardbg border-2 border-ink/10 p-5 shadow-card">
                     <div className="flex items-center justify-between">
                       <p className="font-black">Designs need your approval</p>
                       <span className="inline-flex items-center gap-1 rounded-full bg-brandYellow/30 px-2.5 py-1 text-[11px] font-bold"><Clock className="w-3 h-3" strokeWidth={2.4} /> {waiting.length} waiting</span>
                     </div>
                     <div className="mt-2">
                       {waiting.slice(0, 4).map((p) => (
-                        <div key={p.id} className="flex items-center gap-3 py-2.5 border-b border-brandDark/[0.06] last:border-none">
+                        <div key={p.id} className="flex items-center gap-3 py-2.5 border-b border-ink/[0.06] last:border-none">
                           <span className="grid place-items-center h-11 w-11 rounded-xl bg-gradient-to-br from-brandSurface to-brandDark text-lg shrink-0">{EMOJI[p.kind] || '📌'}</span>
                           <div className="min-w-0 flex-1">
                             <p className="font-bold text-sm truncate">{p.title}</p>
-                            <p className="text-xs text-brandDark/45">{p.kind}{p.platforms.length ? ` · ${p.platforms.join(', ')}` : ''}</p>
+                            <p className="text-xs text-ink/45">{p.kind}{p.platforms.length ? ` · ${p.platforms.join(', ')}` : ''}</p>
                           </div>
-                          <button type="button" onClick={() => approvePlan(p.id)} className="inline-flex items-center gap-1 rounded-xl bg-brandYellow text-brandDark text-sm font-bold px-3 py-1.5 shrink-0"><Check className="w-4 h-4" strokeWidth={2.6} /> Approve</button>
-                          <button type="button" onClick={() => setTab('calendar')} className="inline-flex items-center gap-1 rounded-xl bg-white border-2 border-brandDark/15 text-brandDark text-sm font-bold px-3 py-1.5 shrink-0"><PenLine className="w-4 h-4" strokeWidth={2.4} /> Change</button>
+                          <button type="button" onClick={() => approvePlan(p.id)} className="inline-flex items-center gap-1 rounded-xl bg-brandYellow text-ink text-sm font-bold px-3 py-1.5 shrink-0"><Check className="w-4 h-4" strokeWidth={2.6} /> Approve</button>
+                          <button type="button" onClick={() => setTab('calendar')} className="inline-flex items-center gap-1 rounded-xl bg-cardbg border-2 border-ink/15 text-ink text-sm font-bold px-3 py-1.5 shrink-0"><PenLine className="w-4 h-4" strokeWidth={2.4} /> Change</button>
                         </div>
                       ))}
                     </div>
@@ -754,13 +754,13 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                     <p className="relative text-xs font-bold uppercase tracking-wider text-brandYellow/90">Payment due</p>
                     <p className="relative mt-1 text-3xl font-black">{inr(totalDue)}</p>
                     {dueInvoices[0] && <p className="relative text-sm text-brandBg/50">Invoice {dueInvoices[0].number} · due {niceDay(dueInvoices[0].dueDate)}</p>}
-                    <span className="relative mt-3 inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2 text-sm"><CreditCard className="w-4 h-4" strokeWidth={2.4} /> Pay with UPI</span>
+                    <span className="relative mt-3 inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-ink font-black px-4 py-2 text-sm"><CreditCard className="w-4 h-4" strokeWidth={2.4} /> Pay with UPI</span>
                   </button>
                 )}
                 {content.length > 0 && (
-                  <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-5 shadow-card">
+                  <div className="rounded-3xl bg-cardbg border-2 border-ink/10 p-5 shadow-card">
                     <p className="font-black">Content progress</p>
-                    <div className="flex justify-between text-sm font-bold mt-2 text-brandDark/60">
+                    <div className="flex justify-between text-sm font-bold mt-2 text-ink/60">
                       <span>{posted} of {content.length} posted this month</span>
                       <span>{Math.round((posted / content.length) * 100)}%</span>
                     </div>
@@ -770,7 +770,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                   </div>
                 )}
                 {upcoming.length > 0 && (
-                  <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-5 shadow-card">
+                  <div className="rounded-3xl bg-cardbg border-2 border-ink/10 p-5 shadow-card">
                     <p className="font-black">Coming up</p>
                     <ul className="mt-2 grid gap-2">
                       {upcoming.map((p) => (
@@ -778,7 +778,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                           <span className="grid place-items-center h-9 w-9 rounded-xl bg-brandYellow/20 text-base">{EMOJI[p.kind] || '📌'}</span>
                           <div>
                             <p className="font-bold text-sm">{p.title}</p>
-                            <p className="text-xs text-brandDark/50">{niceDay(p.date)}{p.time ? ` · ${time12(p.time)}` : ''}</p>
+                            <p className="text-xs text-ink/50">{niceDay(p.date)}{p.time ? ` · ${time12(p.time)}` : ''}</p>
                           </div>
                         </li>
                       ))}
@@ -786,13 +786,13 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                   </div>
                 )}
                 {data.services.length > 0 && (
-                  <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-5 shadow-card">
+                  <div className="rounded-3xl bg-cardbg border-2 border-ink/10 p-5 shadow-card">
                     <p className="font-black">Your plan</p>
                     <ul className="mt-2 grid gap-1.5">
                       {data.services.map((s, i) => (
-                        <li key={i} className="flex justify-between gap-3 text-sm py-1 border-b border-brandDark/[0.05] last:border-none">
-                          <span className="font-semibold text-brandDark/70">{s.name}</span>
-                          <span className="font-bold whitespace-nowrap">{inr(s.cost)}<span className="text-brandDark/45 font-semibold">{/month/i.test(s.billingType) ? '/mo' : ''}</span></span>
+                        <li key={i} className="flex justify-between gap-3 text-sm py-1 border-b border-ink/[0.05] last:border-none">
+                          <span className="font-semibold text-ink/70">{s.name}</span>
+                          <span className="font-bold whitespace-nowrap">{inr(s.cost)}<span className="text-ink/45 font-semibold">{/month/i.test(s.billingType) ? '/mo' : ''}</span></span>
                         </li>
                       ))}
                     </ul>
@@ -801,7 +801,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
                 {!alertsOn && leadStats.total > 0 && (
                   <button type="button" disabled={alertsBusy} onClick={enableAlerts} className="text-left rounded-3xl bg-brandYellow/20 border-2 border-brandYellow p-5">
                     <p className="flex items-center gap-2 font-black"><Bell className="w-5 h-5" strokeWidth={2.4} /> Lead alerts on your phone</p>
-                    <p className="mt-1 text-sm font-semibold text-brandDark/70">Get an instant notification the moment a new lead arrives — call them right away.</p>
+                    <p className="mt-1 text-sm font-semibold text-ink/70">Get an instant notification the moment a new lead arrives — call them right away.</p>
                     <p className="mt-3 inline-block rounded-xl bg-brandDark text-white text-sm font-bold px-4 py-2">{alertsBusy ? 'Turning on…' : 'Turn on alerts'}</p>
                   </button>
                 )}
@@ -820,7 +820,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         {tab === 'access' && <AccessTab perms={perms} isOwner={isOwner} me={me} team={team} tabs={tabs} isLocked={isLocked} businessName={data.business} />}
         {isLocked(tab) && <LockedScreen label={tabs.find((t) => t.t === tab)?.label || 'This feature'} onLeads={() => setTab('leads')} waUrl={whatsappUrl(`Hello, I'd like to activate more features for ${data.business}.`)} />}
 
-        <p className="mt-8 text-center text-xs text-brandDark/40">
+        <p className="mt-8 text-center text-xs text-ink/40">
           Updated {syncedAt ? new Date(syncedAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'soon'} · Questions?{' '}
           <a className="underline font-bold" href={whatsappUrl(`Hello, I'd like to talk about ${data.business}.`)} target="_blank" rel="noopener noreferrer">
             WhatsApp us
@@ -834,20 +834,20 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       {/* Report a problem modal */}
       {bugOpen && (
         <div className="fixed inset-0 z-[80] grid place-items-center bg-black/50 p-4" onClick={() => setBugOpen(false)}>
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+          <div className="w-full max-w-sm rounded-2xl bg-cardbg p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             {bugSent ? (
               <div className="text-center py-4">
                 <p className="text-3xl mb-2">✅</p>
-                <p className="font-black text-brandDark">Thank you!</p>
-                <p className="text-sm text-brandDark/50">We&rsquo;ve received your report and will look into it.</p>
+                <p className="font-black text-ink">Thank you!</p>
+                <p className="text-sm text-ink/50">We&rsquo;ve received your report and will look into it.</p>
               </div>
             ) : (
               <>
-                <h3 className="text-base font-black text-brandDark">Report a problem</h3>
-                <p className="text-xs text-brandDark/50 mb-3">Tell us what went wrong or what&rsquo;s not working. It goes straight to the Techinfigo team.</p>
-                <textarea value={bugText} onChange={(e) => setBugText(e.target.value)} rows={4} maxLength={1000} placeholder="e.g. The leads list is not loading on my phone…" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm resize-none" autoFocus />
+                <h3 className="text-base font-black text-ink">Report a problem</h3>
+                <p className="text-xs text-ink/50 mb-3">Tell us what went wrong or what&rsquo;s not working. It goes straight to the Techinfigo team.</p>
+                <textarea value={bugText} onChange={(e) => setBugText(e.target.value)} rows={4} maxLength={1000} placeholder="e.g. The leads list is not loading on my phone…" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm resize-none" autoFocus />
                 <div className="mt-4 flex items-center justify-end gap-2">
-                  <button type="button" onClick={() => setBugOpen(false)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+                  <button type="button" onClick={() => setBugOpen(false)} className="text-sm font-semibold text-ink/60 px-3 py-2">Cancel</button>
                   <button type="button" disabled={!bugText.trim() || bugBusy} onClick={() => void sendBug()} className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">{bugBusy ? 'Sending…' : 'Send'}</button>
                 </div>
               </>
@@ -857,12 +857,12 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       )}
 
       {/* Phone tab bar */}
-      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-brandDark/10 grid grid-cols-6" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <nav className="sm:hidden fixed bottom-0 inset-x-0 z-20 bg-cardbg border-t border-ink/10 grid grid-cols-6" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         {tabs.map((x) => { const lk = isLocked(x.t); return (
-          <button key={x.t} type="button" onClick={() => setTab(x.t)} className={`relative py-2.5 text-[11px] font-bold flex flex-col items-center gap-0.5 ${tab === x.t ? 'text-brandDark' : lk ? 'text-brandDark/30' : 'text-brandDark/45'}`}>
+          <button key={x.t} type="button" onClick={() => setTab(x.t)} className={`relative py-2.5 text-[11px] font-bold flex flex-col items-center gap-0.5 ${tab === x.t ? 'text-ink' : lk ? 'text-ink/30' : 'text-ink/45'}`}>
             <x.Icon className="w-5 h-5" strokeWidth={2.4} />
             {x.label}
-            {lk ? <span className="absolute top-1 right-[24%] w-4 h-4 grid place-items-center rounded-full bg-brandDark/10"><Lock className="w-2.5 h-2.5 text-brandDark/50" strokeWidth={2.8} /></span> : x.count ? <span className="absolute top-1.5 right-[22%] min-w-5 h-5 px-1 grid place-items-center rounded-full bg-brandYellow text-brandDark text-[11px]">{x.count}</span> : null}
+            {lk ? <span className="absolute top-1 right-[24%] w-4 h-4 grid place-items-center rounded-full bg-brandDark/10"><Lock className="w-2.5 h-2.5 text-ink/50" strokeWidth={2.8} /></span> : x.count ? <span className="absolute top-1.5 right-[22%] min-w-5 h-5 px-1 grid place-items-center rounded-full bg-brandYellow text-ink text-[11px]">{x.count}</span> : null}
             {tab === x.t && <span className="absolute top-0 inset-x-6 h-1 rounded-b bg-brandYellow" />}
           </button>
         ); })}
@@ -897,16 +897,16 @@ function FieldPicker({ value, placeholder, options, onChange }: { value: string;
   }, [open]);
   return (
     <>
-      <button ref={btnRef} type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold text-left">
-        <span className={value ? 'text-brandDark' : 'text-brandDark/35'}>{value || placeholder}</span>
-        <ChevronDown className={`w-4 h-4 shrink-0 text-brandDark/40 transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.4} />
+      <button ref={btnRef} type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm font-semibold text-left">
+        <span className={value ? 'text-ink' : 'text-ink/35'}>{value || placeholder}</span>
+        <ChevronDown className={`w-4 h-4 shrink-0 text-ink/40 transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.4} />
       </button>
       {open && pos && (
         <>
           <div className="fixed inset-0 z-[60]" onClick={() => setOpen(false)} />
-          <div className="fixed z-[61] max-h-60 overflow-y-auto nice-scroll rounded-xl bg-white border-2 border-brandDark/10 shadow-3xl p-1.5 grid gap-0.5" style={{ top: pos.top, left: pos.left, width: pos.width }}>
+          <div className="fixed z-[61] max-h-60 overflow-y-auto nice-scroll rounded-xl bg-cardbg border-2 border-ink/10 shadow-3xl p-1.5 grid gap-0.5" style={{ top: pos.top, left: pos.left, width: pos.width }}>
             {options.map((o) => (
-              <button key={o} type="button" onClick={() => { onChange(value === o ? '' : o); setOpen(false); }} className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-bold text-left transition ${value === o ? 'bg-brandDark text-white' : 'text-brandDark/75 hover:bg-brandDark/[0.06]'}`}>
+              <button key={o} type="button" onClick={() => { onChange(value === o ? '' : o); setOpen(false); }} className={`flex items-center justify-between rounded-lg px-3 py-2 text-sm font-bold text-left transition ${value === o ? 'bg-brandDark text-white' : 'text-ink/75 hover:bg-brandDark/[0.06]'}`}>
                 <span className="truncate">{o}</span>{value === o && <Check className="w-4 h-4 shrink-0" strokeWidth={2.8} />}
               </button>
             ))}
@@ -925,26 +925,26 @@ function DetailsSection({ fields, values, setValues, startOpen }: { fields: Lead
   if (!fields.length) return null;
   const filled = fields.filter((f) => (values[f.key] || '').trim()).length;
   return (
-    <div className="rounded-xl border-2 border-brandDark/10 overflow-hidden">
-      <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between px-3 py-2.5 text-sm font-bold text-brandDark/70 bg-brandDark/[0.02]">
-        <span className="inline-flex items-center gap-1.5"><SlidersHorizontal className="w-4 h-4" strokeWidth={2.4} /> More details{filled ? <span className="ml-1 rounded-full bg-brandYellow/30 text-brandDark text-[11px] px-1.5">{filled}</span> : <span className="font-medium text-brandDark/35">(optional)</span>}</span>
+    <div className="rounded-xl border-2 border-ink/10 overflow-hidden">
+      <button type="button" onClick={() => setOpen((o) => !o)} className="w-full flex items-center justify-between px-3 py-2.5 text-sm font-bold text-ink/70 bg-brandDark/[0.02]">
+        <span className="inline-flex items-center gap-1.5"><SlidersHorizontal className="w-4 h-4" strokeWidth={2.4} /> More details{filled ? <span className="ml-1 rounded-full bg-brandYellow/30 text-ink text-[11px] px-1.5">{filled}</span> : <span className="font-medium text-ink/35">(optional)</span>}</span>
         <ChevronDown className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`} strokeWidth={2.4} />
       </button>
       {open && (
-        <div className="px-3 pt-2.5 pb-3 grid gap-x-4 gap-2.5 sm:grid-cols-2 border-t-2 border-brandDark/[0.06]">
+        <div className="px-3 pt-2.5 pb-3 grid gap-x-4 gap-2.5 sm:grid-cols-2 border-t-2 border-ink/[0.06]">
           {fields.map((f) => (
             <label key={f.key} className="grid gap-1 content-start">
-              <span className="text-xs font-bold text-brandDark/50">{f.label}</span>
+              <span className="text-xs font-bold text-ink/50">{f.label}</span>
               {f.kind === 'chips' ? (
                 <div className="flex flex-wrap gap-1.5">
                   {(f.options || []).map((o) => (
-                    <button key={o} type="button" onClick={() => set(f.key, values[f.key] === o ? '' : o)} className={`rounded-full border-2 px-3 py-1.5 text-sm font-bold ${values[f.key] === o ? 'bg-brandDark text-white border-brandDark' : 'bg-white text-brandDark/60 border-brandDark/10'}`}>{o}</button>
+                    <button key={o} type="button" onClick={() => set(f.key, values[f.key] === o ? '' : o)} className={`rounded-full border-2 px-3 py-1.5 text-sm font-bold ${values[f.key] === o ? 'bg-brandDark text-white border-ink' : 'bg-cardbg text-ink/60 border-ink/10'}`}>{o}</button>
                   ))}
                 </div>
               ) : f.kind === 'select' ? (
                 <FieldPicker value={values[f.key] || ''} placeholder={`Select ${f.label.toLowerCase()}`} options={f.options || []} onChange={(v) => set(f.key, v)} />
               ) : (
-                <input value={values[f.key] || ''} onChange={(e) => set(f.key, e.target.value)} type={f.kind === 'date' ? 'datetime-local' : f.kind === 'number' ? 'number' : 'text'} inputMode={f.kind === 'number' ? 'numeric' : undefined} placeholder={f.placeholder} className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" />
+                <input value={values[f.key] || ''} onChange={(e) => set(f.key, e.target.value)} type={f.kind === 'date' ? 'datetime-local' : f.kind === 'number' ? 'number' : 'text'} inputMode={f.kind === 'number' ? 'numeric' : undefined} placeholder={f.placeholder} className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm font-semibold" />
               )}
             </label>
           ))}
@@ -957,14 +957,14 @@ function DetailsSection({ fields, values, setValues, startOpen }: { fields: Lead
 function LockedScreen({ label, onLeads, waUrl }: { label: string; onLeads: () => void; waUrl: string }) {
   return (
     <div className="grid grid-cols-1 gap-4">
-      <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-8 sm:p-12 text-center shadow-card">
+      <div className="rounded-3xl bg-cardbg border-2 border-ink/10 p-8 sm:p-12 text-center shadow-card">
         <div className="mx-auto w-16 h-16 rounded-2xl bg-brandDark text-brandYellow grid place-items-center"><Lock className="w-8 h-8" strokeWidth={2.2} /></div>
-        <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-brandYellow/20 text-brandDark px-3 py-1 text-xs font-black uppercase tracking-wide">Coming soon</span>
-        <h2 className="mt-3 text-2xl font-black text-brandDark">{label}</h2>
-        <p className="mt-2 font-medium text-brandDark/55 max-w-sm mx-auto">We&apos;re setting this up for you. It will unlock here soon — for now, everything you need to handle your leads is ready.</p>
+        <span className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-brandYellow/20 text-ink px-3 py-1 text-xs font-black uppercase tracking-wide">Coming soon</span>
+        <h2 className="mt-3 text-2xl font-black text-ink">{label}</h2>
+        <p className="mt-2 font-medium text-ink/55 max-w-sm mx-auto">We&apos;re setting this up for you. It will unlock here soon — for now, everything you need to handle your leads is ready.</p>
         <div className="mt-6 flex flex-col sm:flex-row items-center justify-center gap-2.5">
-          <button type="button" onClick={onLeads} className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-brandYellow text-brandDark font-black px-6 py-3 shadow-glow"><Target className="w-4 h-4" strokeWidth={2.6} /> Go to my leads</button>
-          <a href={waUrl} target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-white border-2 border-brandDark/15 text-brandDark/75 font-bold px-6 py-3"><WhatsAppIcon className="w-4 h-4" /> Ask Techinfigo</a>
+          <button type="button" onClick={onLeads} className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-brandYellow text-ink font-black px-6 py-3 shadow-glow"><Target className="w-4 h-4" strokeWidth={2.6} /> Go to my leads</button>
+          <a href={waUrl} target="_blank" rel="noopener noreferrer" className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-cardbg border-2 border-ink/15 text-ink/75 font-bold px-6 py-3"><WhatsAppIcon className="w-4 h-4" /> Ask Techinfigo</a>
         </div>
       </div>
     </div>
@@ -973,22 +973,22 @@ function LockedScreen({ label, onLeads, waUrl }: { label: string; onLeads: () =>
 
 function Stat({ n, label, good, warn }: { n: number; label: string; good?: boolean; warn?: boolean }) {
   return (
-    <div className={`rounded-2xl p-3 text-center border-2 ${warn ? 'bg-brandYellow/25 border-brandYellow' : 'bg-white border-brandDark/10'}`}>
+    <div className={`rounded-2xl p-3 text-center border-2 ${warn ? 'bg-brandYellow/25 border-brandYellow' : 'bg-cardbg border-ink/10'}`}>
       <p className={`text-3xl font-black ${good ? 'text-emerald-600' : ''}`}>{n}</p>
-      <p className="text-[11px] font-bold text-brandDark/60 leading-tight">{label}</p>
+      <p className="text-[11px] font-bold text-ink/60 leading-tight">{label}</p>
     </div>
   );
 }
 
 function KpiCard({ n, label, tone, sub }: { n: number | string; label: string; tone?: 'yellow' | 'emerald'; sub?: string }) {
-  const color = tone === 'yellow' ? 'text-brandYellow' : tone === 'emerald' ? 'text-emerald-600' : 'text-brandDark';
+  const color = tone === 'yellow' ? 'text-brandYellow' : tone === 'emerald' ? 'text-emerald-600' : 'text-ink';
   const dot = tone === 'yellow' ? 'bg-brandYellow' : tone === 'emerald' ? 'bg-emerald-500' : 'bg-brandDark/20';
   return (
-    <div className="shrink-0 min-w-[112px] lg:min-w-0 snap-start rounded-2xl bg-white border border-brandDark/[0.08] p-3.5 shadow-card flex flex-col gap-1.5">
+    <div className="shrink-0 min-w-[112px] lg:min-w-0 snap-start rounded-2xl bg-cardbg border border-ink/[0.08] p-3.5 shadow-card flex flex-col gap-1.5">
       <span className={`h-1.5 w-5 rounded-full ${dot}`} />
       <p className={`text-2xl font-black leading-none tracking-tight ${color}`}>{n}</p>
-      <p className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 whitespace-nowrap">{label}</p>
-      {sub && <p className="text-[10px] font-semibold text-brandDark/35 whitespace-nowrap -mt-0.5">{sub}</p>}
+      <p className="text-[10px] font-bold uppercase tracking-wide text-ink/40 whitespace-nowrap">{label}</p>
+      {sub && <p className="text-[10px] font-semibold text-ink/35 whitespace-nowrap -mt-0.5">{sub}</p>}
     </div>
   );
 }
@@ -1083,16 +1083,16 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   };
   const waSheet = waFor ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setWaFor(null)}>
-      <div className="w-full sm:max-w-md max-h-[90svh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
+      <div className="w-full sm:max-w-md max-h-[90svh] overflow-y-auto bg-cardbg rounded-t-3xl sm:rounded-3xl p-5 shadow-2xl" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1.25rem + env(safe-area-inset-bottom))' }}>
         <div className="flex items-center justify-between mb-3">
-          <h3 className="text-lg font-black text-brandDark truncate">WhatsApp {waFor.name}</h3>
-          <button type="button" onClick={() => setWaFor(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold shrink-0">✕</button>
+          <h3 className="text-lg font-black text-ink truncate">WhatsApp {waFor.name}</h3>
+          <button type="button" onClick={() => setWaFor(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold shrink-0">✕</button>
         </div>
         <div className="grid gap-2">
           {WA_TEMPLATES.map((t) => (
-            <button key={t.label} type="button" onClick={() => sendWa(t.text)} className="text-left rounded-xl border-2 border-brandDark/10 px-3 py-2.5 hover:border-emerald-400">
-              <p className="text-sm font-bold text-brandDark">{t.label}</p>
-              <p className="text-xs text-brandDark/55 truncate">{t.text}</p>
+            <button key={t.label} type="button" onClick={() => sendWa(t.text)} className="text-left rounded-xl border-2 border-ink/10 px-3 py-2.5 hover:border-emerald-400">
+              <p className="text-sm font-bold text-ink">{t.label}</p>
+              <p className="text-xs text-ink/55 truncate">{t.text}</p>
             </button>
           ))}
           <button type="button" onClick={() => sendWa('')} className="mt-1 rounded-xl bg-emerald-500 text-white text-sm font-black px-4 py-3 inline-flex items-center justify-center gap-2"><WhatsAppIcon className="w-4 h-4" /> Open blank chat</button>
@@ -1121,37 +1121,37 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
     Object.entries(det).forEach(([k, v]) => { const f = tmpl.find((ff) => ff.key === k); if (f && k !== 'source' && k !== 'email' && v) rows.push([f.label, v]); });
     return (
       <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setViewLead(null)}>
-        <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-          <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-brandDark/10 shrink-0">
+        <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-cardbg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+          <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-ink/10 shrink-0">
             <div className="min-w-0">
-              <h3 className="text-lg font-black text-brandDark truncate">{pr ? `${pr.emoji} ` : ''}{l.name}</h3>
-              <p className="text-xs font-semibold text-brandDark/50 truncate">{l.source || 'Enquiry'}{l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</p>
+              <h3 className="text-lg font-black text-ink truncate">{pr ? `${pr.emoji} ` : ''}{l.name}</h3>
+              <p className="text-xs font-semibold text-ink/50 truncate">{l.source || 'Enquiry'}{l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</p>
             </div>
-            <button type="button" onClick={() => setViewLead(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold shrink-0">✕</button>
+            <button type="button" onClick={() => setViewLead(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold shrink-0">✕</button>
           </div>
           <div className="nice-scroll overflow-y-auto px-5 py-4 grid gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-brandDark/5 px-3 py-1 text-xs font-black text-brandDark/70">{l.status}</span>
+              <span className="rounded-full bg-brandDark/5 px-3 py-1 text-xs font-black text-ink/70">{l.status}</span>
               {(() => { const t = (l.priority || leadTemp(l)) as 'Hot' | 'Warm' | 'Cold'; const st = TEMP_STYLE[t]; return <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-black ${st.chip}`} title={l.priority ? 'You set this' : 'Suggested by Techinfigo'}>{st.emoji} {t}{l.priority ? '' : ' · likely'}</span>; })()}
-              {l.owner && <span className="inline-flex items-center gap-1.5 rounded-full bg-brandDark/5 px-3 py-1 text-xs font-bold text-brandDark/70"><span className="grid place-items-center w-4 h-4 rounded-full bg-brandDark/10 text-[8px] font-black">{l.owner.charAt(0).toUpperCase()}</span>{l.owner}</span>}
+              {l.owner && <span className="inline-flex items-center gap-1.5 rounded-full bg-brandDark/5 px-3 py-1 text-xs font-bold text-ink/70"><span className="grid place-items-center w-4 h-4 rounded-full bg-brandDark/10 text-[8px] font-black">{l.owner.charAt(0).toUpperCase()}</span>{l.owner}</span>}
             </div>
             <dl className="grid gap-2">
               {rows.map(([k, v]) => (
                 <div key={k} className="flex gap-3">
-                  <dt className="w-28 shrink-0 text-xs font-bold text-brandDark/40 pt-0.5">{k}</dt>
-                  <dd className="text-sm font-semibold text-brandDark/80 break-words min-w-0">{v}</dd>
+                  <dt className="w-28 shrink-0 text-xs font-bold text-ink/40 pt-0.5">{k}</dt>
+                  <dd className="text-sm font-semibold text-ink/80 break-words min-w-0">{v}</dd>
                 </div>
               ))}
             </dl>
-            {l.note && (<div><p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1">Note</p><p className="text-sm text-brandDark/75 rounded-xl bg-brandDark/[0.03] border border-brandDark/[0.06] px-3 py-2">{l.note}</p></div>)}
+            {l.note && (<div><p className="text-[11px] font-black uppercase tracking-wide text-ink/40 mb-1">Note</p><p className="text-sm text-ink/75 rounded-xl bg-brandDark/[0.03] border border-ink/[0.06] px-3 py-2">{l.note}</p></div>)}
             {l.activity && l.activity.length > 0 && (
               <div>
-                <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">Activity history</p>
+                <p className="text-[11px] font-black uppercase tracking-wide text-ink/40 mb-1.5">Activity history</p>
                 <ul className="grid gap-1.5">
                   {l.activity.map((a, i) => (
-                    <li key={i} className="rounded-xl bg-brandDark/[0.03] border border-brandDark/[0.06] px-3 py-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-brandDark/70"><span>{a.type}</span>{a.at && <span className="rounded bg-brandDark/5 px-1.5 py-0.5 text-[10px] font-semibold text-brandDark/45">{timeAgo(a.at)}</span>}</div>
-                      {a.note && <p className="mt-0.5 text-xs text-brandDark/70">{a.note}</p>}
+                    <li key={i} className="rounded-xl bg-brandDark/[0.03] border border-ink/[0.06] px-3 py-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-ink/70"><span>{a.type}</span>{a.at && <span className="rounded bg-brandDark/5 px-1.5 py-0.5 text-[10px] font-semibold text-ink/45">{timeAgo(a.at)}</span>}</div>
+                      {a.note && <p className="mt-0.5 text-xs text-ink/70">{a.note}</p>}
                     </li>
                   ))}
                 </ul>
@@ -1159,15 +1159,15 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
             )}
             {l.stageHistory && l.stageHistory.length > 0 && (
               <div>
-                <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">Stage history</p>
+                <p className="text-[11px] font-black uppercase tracking-wide text-ink/40 mb-1.5">Stage history</p>
                 <ul className="grid gap-1.5">
                   {[...l.stageHistory].reverse().map((h, i) => (
-                    <li key={i} className="rounded-xl bg-brandDark/[0.03] border border-brandDark/[0.06] px-3 py-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-brandDark/70">
-                        <span>{h.from} → <span className="text-brandDark">{h.to}</span></span>
-                        {h.at && <span className="rounded bg-brandDark/5 px-1.5 py-0.5 text-[10px] font-semibold text-brandDark/45">{timeAgo(h.at)}</span>}
+                    <li key={i} className="rounded-xl bg-brandDark/[0.03] border border-ink/[0.06] px-3 py-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-ink/70">
+                        <span>{h.from} → <span className="text-ink">{h.to}</span></span>
+                        {h.at && <span className="rounded bg-brandDark/5 px-1.5 py-0.5 text-[10px] font-semibold text-ink/45">{timeAgo(h.at)}</span>}
                       </div>
-                      <p className="mt-0.5 text-[11px] text-brandDark/55">by {h.by}</p>
+                      <p className="mt-0.5 text-[11px] text-ink/55">by {h.by}</p>
                     </li>
                   ))}
                 </ul>
@@ -1179,7 +1179,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                     <button
                       type="button"
                       onClick={() => { const lead = l; setViewLead(null); void onStage(lead.id, last.from); }}
-                      className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-brandDark/15 text-brandDark/70 text-xs font-bold px-3 h-9"
+                      className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-cardbg border-2 border-ink/15 text-ink/70 text-xs font-bold px-3 h-9"
                     >
                       <RotateCcw className="w-3.5 h-3.5" strokeWidth={2.4} /> Restore previous stage ({last.from})
                     </button>
@@ -1188,11 +1188,11 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
               </div>
             )}
           </div>
-          <div className="flex items-center gap-1.5 px-5 py-3 border-t border-brandDark/10 shrink-0">
-            {l.phone && <a href={`tel:${l.phone}`} onClick={() => markReached(l, 'call')} title="Call" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-            {digits && <button type="button" onClick={() => { markReached(l, 'wa'); setViewLead(null); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
-            {l.email && <a href={`mailto:${l.email}`} title="Email" className="grid place-items-center h-10 w-10 rounded-xl border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Mail className="w-4 h-4 text-sky-600" strokeWidth={2.4} /></a>}
-            <button type="button" onClick={() => { setViewLead(null); openFu(l); }} className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-brandDark/15 text-brandDark/70 text-sm font-bold px-3 h-10"><Clock className="w-4 h-4" strokeWidth={2.4} /> Follow-up{(l.activity?.length || 0) > 0 ? <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brandDark text-white text-[10px] font-black">{l.activity!.length}</span> : null}</button>
+          <div className="flex items-center gap-1.5 px-5 py-3 border-t border-ink/10 shrink-0">
+            {l.phone && <a href={`tel:${l.phone}`} onClick={() => markReached(l, 'call')} title="Call" className="grid place-items-center h-10 w-10 rounded-xl border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-4 h-4 text-ink/80" strokeWidth={2.4} /></a>}
+            {digits && <button type="button" onClick={() => { markReached(l, 'wa'); setViewLead(null); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-10 w-10 rounded-xl border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
+            {l.email && <a href={`mailto:${l.email}`} title="Email" className="grid place-items-center h-10 w-10 rounded-xl border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Mail className="w-4 h-4 text-sky-600" strokeWidth={2.4} /></a>}
+            <button type="button" onClick={() => { setViewLead(null); openFu(l); }} className="ml-auto inline-flex items-center gap-1.5 rounded-xl bg-cardbg border-2 border-ink/15 text-ink/70 text-sm font-bold px-3 h-10"><Clock className="w-4 h-4" strokeWidth={2.4} /> Follow-up{(l.activity?.length || 0) > 0 ? <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brandDark text-white text-[10px] font-black">{l.activity!.length}</span> : null}</button>
             <button type="button" onClick={() => { setViewLead(null); openEdit(l); }} className="inline-flex items-center gap-1.5 rounded-xl bg-brandDark text-white text-sm font-bold px-3 h-10"><PenLine className="w-4 h-4" strokeWidth={2.4} /> Edit</button>
           </div>
         </div>
@@ -1208,43 +1208,43 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   };
   const editModal = editId ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setEditId(null)}>
-      <div className="w-full sm:max-w-2xl max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-brandDark/10 shrink-0">
-          <h3 className="text-lg font-black text-brandDark">Edit lead</h3>
-          <button type="button" onClick={() => setEditId(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+      <div className="w-full sm:max-w-2xl max-h-[92svh] flex flex-col bg-cardbg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-ink/10 shrink-0">
+          <h3 className="text-lg font-black text-ink">Edit lead</h3>
+          <button type="button" onClick={() => setEditId(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold">✕</button>
         </div>
         <div className="nice-scroll overflow-y-auto px-5 py-4">
           <div className="grid gap-x-4 gap-2.5 sm:grid-cols-2">
-            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Name</span>
-              <input value={eNm} onChange={(e) => setENm(e.target.value)} placeholder="Name" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Phone number</span>
-              <input value={ePh} onChange={(e) => setEPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Area / City / Address <span className="font-medium text-brandDark/35">(optional)</span></span>
-              <input value={eAddr} onChange={(e) => setEAddr(e.target.value)} placeholder="e.g. Sanjay Place, Agra" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Brand / Business <span className="font-medium text-brandDark/35">(optional)</span></span>
-              <input value={eCo} onChange={(e) => setECo(e.target.value)} placeholder="Company or brand" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-ink/50">Name</span>
+              <input value={eNm} onChange={(e) => setENm(e.target.value)} placeholder="Name" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-ink/50">Phone number</span>
+              <input value={ePh} onChange={(e) => setEPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-ink/50">Area / City / Address <span className="font-medium text-ink/35">(optional)</span></span>
+              <input value={eAddr} onChange={(e) => setEAddr(e.target.value)} placeholder="e.g. Sanjay Place, Agra" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-ink/50">Brand / Business <span className="font-medium text-ink/35">(optional)</span></span>
+              <input value={eCo} onChange={(e) => setECo(e.target.value)} placeholder="Company or brand" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm font-semibold" /></label>
             <div className="grid gap-1 content-start">
-              <span className="text-xs font-bold text-brandDark/50">Owner / Assigned to <span className="font-medium text-brandDark/35">(optional)</span></span>
+              <span className="text-xs font-bold text-ink/50">Owner / Assigned to <span className="font-medium text-ink/35">(optional)</span></span>
               {team.length > 0
                 ? <FieldPicker value={eOwner} placeholder="Unassigned" options={team} onChange={setEOwner} />
-                : <input value={eOwner} onChange={(e) => setEOwner(e.target.value)} placeholder="Who is handling this lead?" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" />}
+                : <input value={eOwner} onChange={(e) => setEOwner(e.target.value)} placeholder="Who is handling this lead?" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm font-semibold" />}
             </div>
-            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
-              <input value={eNt} onChange={(e) => setENt(e.target.value)} placeholder="Any note" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-ink/50">Note <span className="font-medium text-ink/35">(optional)</span></span>
+              <input value={eNt} onChange={(e) => setENt(e.target.value)} placeholder="Any note" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
             <div className="sm:col-span-2"><DetailsSection fields={tmpl} values={eDetails} setValues={setEDetails} startOpen={Object.values(eDetails).some((v) => (v || '').trim())} /></div>
             <div className="grid gap-1 sm:col-span-2">
-              <span className="text-xs font-bold text-brandDark/50">Priority</span>
+              <span className="text-xs font-bold text-ink/50">Priority</span>
               <div className="flex gap-2">
                 {PRIORITIES.map((p) => (
-                  <button key={p.key} type="button" onClick={() => { const nv = ePr === p.key ? '' : p.key; setEPr(nv); if (editId) onPriority(editId, nv); }} className={`flex-1 rounded-xl border-2 px-2 py-2 text-sm font-bold ${ePr === p.key ? `${p.chip} border-transparent ring-2 ring-offset-1 ring-brandDark/20` : 'bg-white border-brandDark/10 text-brandDark/50'}`}>{p.emoji} {p.key}</button>
+                  <button key={p.key} type="button" onClick={() => { const nv = ePr === p.key ? '' : p.key; setEPr(nv); if (editId) onPriority(editId, nv); }} className={`flex-1 rounded-xl border-2 px-2 py-2 text-sm font-bold ${ePr === p.key ? `${p.chip} border-transparent ring-2 ring-offset-1 ring-brandDark/20` : 'bg-cardbg border-ink/10 text-ink/50'}`}>{p.emoji} {p.key}</button>
                 ))}
               </div>
             </div>
           </div>
         </div>
-        <div className="flex gap-2 px-5 py-4 border-t border-brandDark/10 shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
-          <button type="button" onClick={submitEdit} disabled={!canEdit} title={canEdit ? '' : 'You do not have permission to edit leads'} className="flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 py-3 disabled:opacity-40">{canEdit ? 'Save changes' : 'View only'}</button>
-          <button type="button" onClick={() => setEditId(null)} className="rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold px-5 py-3">Cancel</button>
+        <div className="flex gap-2 px-5 py-4 border-t border-ink/10 shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+          <button type="button" onClick={submitEdit} disabled={!canEdit} title={canEdit ? '' : 'You do not have permission to edit leads'} className="flex-1 rounded-xl bg-brandYellow text-ink text-sm font-black px-4 py-3 disabled:opacity-40">{canEdit ? 'Save changes' : 'View only'}</button>
+          <button type="button" onClick={() => setEditId(null)} className="rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold px-5 py-3">Cancel</button>
         </div>
       </div>
     </div>
@@ -1255,36 +1255,36 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
 
   const addModal = adding ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={closeAdd}>
-      <div className="w-full sm:max-w-2xl max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-brandDark/10 shrink-0">
-          <h3 className="text-lg font-black text-brandDark">{fromCall ? '📞 New lead from call' : 'Add new lead'}</h3>
-          <button type="button" onClick={closeAdd} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+      <div className="w-full sm:max-w-2xl max-h-[92svh] flex flex-col bg-cardbg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-4 border-b border-ink/10 shrink-0">
+          <h3 className="text-lg font-black text-ink">{fromCall ? '📞 New lead from call' : 'Add new lead'}</h3>
+          <button type="button" onClick={closeAdd} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold">✕</button>
         </div>
         <div className="nice-scroll overflow-y-auto px-5 py-4">
           <div className="grid gap-x-4 gap-2.5 sm:grid-cols-2">
-            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Name</span>
-              <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Caller's name" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Phone number</span>
-              <input value={ph} onChange={(e) => setPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Area / City / Address <span className="font-medium text-brandDark/35">(optional)</span></span>
-              <input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="e.g. Kamla Nagar, Agra" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" /></label>
-            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-brandDark/50">Note <span className="font-medium text-brandDark/35">(optional)</span></span>
-              <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="e.g. wants 2BHK, budget 50L" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-ink/50">Name</span>
+              <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Caller's name" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-ink/50">Phone number</span>
+              <input value={ph} onChange={(e) => setPh(e.target.value)} inputMode="tel" placeholder="Mobile number" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-ink/50">Area / City / Address <span className="font-medium text-ink/35">(optional)</span></span>
+              <input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="e.g. Kamla Nagar, Agra" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm font-semibold" /></label>
+            <label className="grid gap-1 content-start"><span className="text-xs font-bold text-ink/50">Note <span className="font-medium text-ink/35">(optional)</span></span>
+              <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="e.g. wants 2BHK, budget 50L" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
             <div className="sm:col-span-2"><DetailsSection fields={tmpl} values={addDetails} setValues={setAddDetails} /></div>
             {isV2 && (
               <div className="sm:col-span-2">
-                <span className="text-xs font-bold text-brandDark/50">Already spoke to them? <span className="text-rose-500">*</span></span>
+                <span className="text-xs font-bold text-ink/50">Already spoke to them? <span className="text-rose-500">*</span></span>
                 <div className="mt-1 flex gap-2">
-                  <button type="button" onClick={() => setSpoke(true)} className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-bold transition ${spoke === true ? 'border-brandYellow bg-brandYellow/15 text-brandDark' : 'border-brandDark/10 text-brandDark/60'}`}>Yes — already talked</button>
-                  <button type="button" onClick={() => setSpoke(false)} className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-bold transition ${spoke === false ? 'border-brandYellow bg-brandYellow/15 text-brandDark' : 'border-brandDark/10 text-brandDark/60'}`}>No — not yet</button>
+                  <button type="button" onClick={() => setSpoke(true)} className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-bold transition ${spoke === true ? 'border-brandYellow bg-brandYellow/15 text-ink' : 'border-ink/10 text-ink/60'}`}>Yes — already talked</button>
+                  <button type="button" onClick={() => setSpoke(false)} className={`flex-1 rounded-xl border-2 px-3 py-2 text-sm font-bold transition ${spoke === false ? 'border-brandYellow bg-brandYellow/15 text-ink' : 'border-ink/10 text-ink/60'}`}>No — not yet</button>
                 </div>
               </div>
             )}
           </div>
         </div>
-        <div className="flex gap-2 px-5 py-4 border-t border-brandDark/10 shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
-          <button type="button" onClick={submitAdd} disabled={isV2 && spoke === null} className="flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 py-3 disabled:opacity-40">Save lead</button>
-          <button type="button" onClick={closeAdd} className="rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold px-5 py-3">Cancel</button>
+        <div className="flex gap-2 px-5 py-4 border-t border-ink/10 shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+          <button type="button" onClick={submitAdd} disabled={isV2 && spoke === null} className="flex-1 rounded-xl bg-brandYellow text-ink text-sm font-black px-4 py-3 disabled:opacity-40">Save lead</button>
+          <button type="button" onClick={closeAdd} className="rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold px-5 py-3">Cancel</button>
         </div>
       </div>
     </div>
@@ -1375,7 +1375,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       ? { pill: 'bg-rose-100 text-rose-700', accent: 'border-l-rose-500', row: 'bg-rose-50/60 hover:bg-rose-50', card: 'border-rose-300' }
       : fs === 'today'
         ? { pill: 'bg-amber-100 text-amber-800', accent: 'border-l-amber-400', row: 'bg-amber-50/50 hover:bg-amber-50', card: 'border-amber-300' }
-        : { pill: 'bg-brandDark/[0.06] text-brandDark/60', accent: 'border-l-transparent', row: 'hover:bg-brandYellow/[0.05]', card: 'border-brandDark/10' };
+        : { pill: 'bg-brandDark/[0.06] text-ink/60', accent: 'border-l-transparent', row: 'hover:bg-brandYellow/[0.05]', card: 'border-ink/10' };
   const isOpenLead = (l: PortalLead) => l.status !== 'Closed Won' && l.status !== 'Closed Lost';
   const needsStep = (l: PortalLead) => isOpenLead(l) && !l.nextFollowUp;
   // Phase 8b: how long a lead has sat in its current stage, and whether it's going cold.
@@ -1433,20 +1433,20 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   const wkRange = `${new Date(wkFrom).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })} – ${new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`;
   const reportText = `📊 Weekly report — ${business || 'Your business'}\n${wkRange}\n\n🆕 New leads: ${wkNew.length}\n📞 Follow-ups done: ${wkActs}\n👥 Leads worked: ${wkWorked}\n⏰ Need attention now: ${wkAttention}\n✅ Converted (total): ${wkWon} (${wkConvRate}%)\n💰 Collected this week: ${inr(wkMoney)}\n🧾 Payment pending: ${inr(wkPending)}\n📍 Top source: ${wkTopSource}\n\n— powered by Techinfigo`;
   const RTile = ({ n, label, tone }: { n: React.ReactNode; label: string; tone?: 'yellow' | 'emerald' | 'rose' }) => (
-    <div className={`rounded-2xl border-2 p-3 ${tone === 'yellow' ? 'bg-brandYellow/10 border-brandYellow/40' : tone === 'emerald' ? 'bg-emerald-50 border-emerald-200' : tone === 'rose' ? 'bg-rose-50 border-rose-200' : 'bg-white border-brandDark/10'}`}>
-      <p className="text-2xl font-black text-brandDark leading-none">{n}</p>
-      <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-brandDark/45">{label}</p>
+    <div className={`rounded-2xl border-2 p-3 ${tone === 'yellow' ? 'bg-brandYellow/10 border-brandYellow/40' : tone === 'emerald' ? 'bg-emerald-50 border-emerald-200' : tone === 'rose' ? 'bg-rose-50 border-rose-200' : 'bg-cardbg border-ink/10'}`}>
+      <p className="text-2xl font-black text-ink leading-none">{n}</p>
+      <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-ink/45">{label}</p>
     </div>
   );
   const reportModal = reportOpen ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setReportOpen(false)}>
-      <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-brandDark/10 shrink-0">
+      <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-cardbg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-ink/10 shrink-0">
           <div>
-            <h3 className="text-lg font-black text-brandDark">📊 This week</h3>
-            <p className="text-xs font-semibold text-brandDark/50">{wkRange}</p>
+            <h3 className="text-lg font-black text-ink">📊 This week</h3>
+            <p className="text-xs font-semibold text-ink/50">{wkRange}</p>
           </div>
-          <button type="button" onClick={() => setReportOpen(false)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+          <button type="button" onClick={() => setReportOpen(false)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold">✕</button>
         </div>
         <div className="nice-scroll overflow-y-auto px-5 py-4 grid gap-3">
           <div className="grid grid-cols-2 gap-2.5">
@@ -1457,12 +1457,12 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
             <RTile n={wkWon} label={`Converted · ${wkConvRate}%`} tone="emerald" />
             <RTile n={inr(wkMoney)} label="Collected this week" />
           </div>
-          <div className="rounded-xl bg-brandDark/[0.03] border border-brandDark/[0.06] px-3 py-2.5 text-sm font-semibold text-brandDark/70">
-            <span className="text-brandDark/45">Top source:</span> {wkTopSource}<span className="mx-1.5 text-brandDark/20">·</span><span className="text-brandDark/45">Pending payment:</span> {inr(wkPending)}
+          <div className="rounded-xl bg-brandDark/[0.03] border border-ink/[0.06] px-3 py-2.5 text-sm font-semibold text-ink/70">
+            <span className="text-ink/45">Top source:</span> {wkTopSource}<span className="mx-1.5 text-ink/20">·</span><span className="text-ink/45">Pending payment:</span> {inr(wkPending)}
           </div>
-          <p className="text-[11px] font-semibold text-brandDark/40">New leads, follow-ups and converted are counted from your own activity. Send this to the owner in one tap.</p>
+          <p className="text-[11px] font-semibold text-ink/40">New leads, follow-ups and converted are counted from your own activity. Send this to the owner in one tap.</p>
         </div>
-        <div className="flex items-center gap-2 px-5 py-3 border-t border-brandDark/10 shrink-0">
+        <div className="flex items-center gap-2 px-5 py-3 border-t border-ink/10 shrink-0">
           <button type="button" onClick={() => window.open(`https://wa.me/?text=${encodeURIComponent(reportText)}`, '_blank', 'noopener')} className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 text-white text-sm font-black px-4 py-3"><WhatsAppIcon className="w-4 h-4" /> Send on WhatsApp</button>
         </div>
       </div>
@@ -1484,31 +1484,31 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
     .sort((a, b) => b.days - a.days);
   const reviveModal = reviveOpen ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setReviveOpen(false)}>
-      <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-brandDark/10 shrink-0">
+      <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-cardbg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-ink/10 shrink-0">
           <div>
-            <h3 className="text-lg font-black text-brandDark">♻️ Revive — {reviveList.length}</h3>
-            <p className="text-xs font-semibold text-brandDark/50">Gone quiet 30+ days. One message can bring them back.</p>
+            <h3 className="text-lg font-black text-ink">♻️ Revive — {reviveList.length}</h3>
+            <p className="text-xs font-semibold text-ink/50">Gone quiet 30+ days. One message can bring them back.</p>
           </div>
-          <button type="button" onClick={() => setReviveOpen(false)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+          <button type="button" onClick={() => setReviveOpen(false)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold">✕</button>
         </div>
         <div className="nice-scroll overflow-y-auto px-5 py-4">
           {reviveList.length === 0 ? (
-            <p className="text-sm font-semibold text-brandDark/50 text-center py-6">Nothing to revive — every lead is fresh. 🎉</p>
+            <p className="text-sm font-semibold text-ink/50 text-center py-6">Nothing to revive — every lead is fresh. 🎉</p>
           ) : (
             <ul className="grid gap-1.5">
               {reviveList.map(({ l, days }) => {
                 const digits = (l.phone || '').replace(/[^0-9]/g, '');
                 const lost = l.status === 'Closed Lost';
                 return (
-                  <li key={l.id} className="flex items-center gap-2 rounded-xl bg-white border border-brandDark/10 px-3 py-2">
+                  <li key={l.id} className="flex items-center gap-2 rounded-xl bg-cardbg border border-ink/10 px-3 py-2">
                     <button type="button" onClick={() => { setReviveOpen(false); setViewLead(l); }} className="min-w-0 flex-1 text-left">
-                      <p className="text-sm font-black text-brandDark truncate">{l.name}</p>
-                      <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.source || 'Enquiry'}{l.phone ? ` · ${showPhone(l.phone)}` : ''}</p>
+                      <p className="text-sm font-black text-ink truncate">{l.name}</p>
+                      <p className="text-[11px] font-semibold text-ink/45 truncate">{l.source || 'Enquiry'}{l.phone ? ` · ${showPhone(l.phone)}` : ''}</p>
                     </button>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${lost ? 'bg-brandDark/5 text-brandDark/60' : days >= 60 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}`}>{lost ? 'Lost — retry' : `${days}d quiet`}</span>
-                    {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-                    {digits && <button type="button" onClick={() => { setReviveOpen(false); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
+                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${lost ? 'bg-brandDark/5 text-ink/60' : days >= 60 ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}`}>{lost ? 'Lost — retry' : `${days}d quiet`}</span>
+                    {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-ink/80" strokeWidth={2.4} /></a>}
+                    {digits && <button type="button" onClick={() => { setReviveOpen(false); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
                   </li>
                 );
               })}
@@ -1538,36 +1538,36 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   const PerfTile = ({ now, prev, label }: { now: number; prev: number; label: string }) => {
     const d = now - prev;
     return (
-      <div className="rounded-2xl border-2 border-brandDark/10 bg-white p-3">
-        <p className="text-2xl font-black text-brandDark leading-none">{now}</p>
-        <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-brandDark/45">{label}</p>
-        <p className={`mt-1 text-[11px] font-black ${d > 0 ? 'text-emerald-600' : d < 0 ? 'text-rose-500' : 'text-brandDark/35'}`}>{d > 0 ? `▲ ${d}` : d < 0 ? `▼ ${Math.abs(d)}` : '— same'} <span className="font-semibold text-brandDark/35">vs last wk</span></p>
+      <div className="rounded-2xl border-2 border-ink/10 bg-cardbg p-3">
+        <p className="text-2xl font-black text-ink leading-none">{now}</p>
+        <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-ink/45">{label}</p>
+        <p className={`mt-1 text-[11px] font-black ${d > 0 ? 'text-emerald-600' : d < 0 ? 'text-rose-500' : 'text-ink/35'}`}>{d > 0 ? `▲ ${d}` : d < 0 ? `▼ ${Math.abs(d)}` : '— same'} <span className="font-semibold text-ink/35">vs last wk</span></p>
       </div>
     );
   };
   const perfModal = perfOpen ? (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setPerfOpen(false)}>
-      <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-brandDark/10 shrink-0">
+      <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-cardbg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-ink/10 shrink-0">
           <div>
-            <h3 className="text-lg font-black text-brandDark">🏆 {isTeam ? 'Team scoreboard' : 'My performance'}</h3>
-            <p className="text-xs font-semibold text-brandDark/50">{isTeam ? "This week's activity + overall conversions" : `This week vs last week (${wkRange})`}</p>
+            <h3 className="text-lg font-black text-ink">🏆 {isTeam ? 'Team scoreboard' : 'My performance'}</h3>
+            <p className="text-xs font-semibold text-ink/50">{isTeam ? "This week's activity + overall conversions" : `This week vs last week (${wkRange})`}</p>
           </div>
-          <button type="button" onClick={() => setPerfOpen(false)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+          <button type="button" onClick={() => setPerfOpen(false)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold">✕</button>
         </div>
         <div className="nice-scroll overflow-y-auto px-5 py-4 grid gap-3">
           {isTeam ? (
             <ul className="grid gap-1.5">
               {memberStats.map((m, i) => (
-                <li key={m.name} className="flex items-center gap-3 rounded-xl bg-white border border-brandDark/10 px-3 py-2.5">
-                  <span className="grid place-items-center h-8 w-8 rounded-full bg-brandDark/5 text-sm font-black text-brandDark/70 shrink-0">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</span>
+                <li key={m.name} className="flex items-center gap-3 rounded-xl bg-cardbg border border-ink/10 px-3 py-2.5">
+                  <span className="grid place-items-center h-8 w-8 rounded-full bg-brandDark/5 text-sm font-black text-ink/70 shrink-0">{i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-black text-brandDark truncate">{m.name}</p>
-                    <p className="text-[11px] font-semibold text-brandDark/45">{m.count} leads · {m.rate}% won</p>
+                    <p className="text-sm font-black text-ink truncate">{m.name}</p>
+                    <p className="text-[11px] font-semibold text-ink/45">{m.count} leads · {m.rate}% won</p>
                   </div>
                   <div className="text-right shrink-0">
                     <p className="text-sm font-black text-emerald-600">{m.won} won</p>
-                    <p className="text-[11px] font-semibold text-brandDark/45">{m.acts} this week</p>
+                    <p className="text-[11px] font-semibold text-ink/45">{m.acts} this week</p>
                   </div>
                 </li>
               ))}
@@ -1579,10 +1579,10 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                 <PerfTile now={wkActs} prev={pActsPrev} label="Follow-ups" />
                 <PerfTile now={wkWorked} prev={pWorkedPrev} label="Leads worked" />
               </div>
-              <div className="rounded-xl bg-brandDark/[0.03] border border-brandDark/[0.06] px-3 py-2.5 text-sm font-semibold text-brandDark/70">
-                <span className="text-brandDark/45">Converted so far:</span> {wkWon} <span className="text-brandDark/35">({wkConvRate}%)</span>
+              <div className="rounded-xl bg-brandDark/[0.03] border border-ink/[0.06] px-3 py-2.5 text-sm font-semibold text-ink/70">
+                <span className="text-ink/45">Converted so far:</span> {wkWon} <span className="text-ink/35">({wkConvRate}%)</span>
               </div>
-              <p className="text-[11px] font-semibold text-brandDark/40">Beat last week. Small steps every week add up to more sales.</p>
+              <p className="text-[11px] font-semibold text-ink/40">Beat last week. Small steps every week add up to more sales.</p>
             </>
           )}
         </div>
@@ -1685,7 +1685,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
         {open && pos && (
           <>
             <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-            <div className="fixed z-50 rounded-2xl bg-white border-2 border-brandDark/10 shadow-3xl p-1.5 grid gap-0.5" style={{ top: pos.top, left: pos.left, width: pos.width }}>
+            <div className="fixed z-50 rounded-2xl bg-cardbg border-2 border-ink/10 shadow-3xl p-1.5 grid gap-0.5" style={{ top: pos.top, left: pos.left, width: pos.width }}>
               {stages.map((s) => {
                 const sb = stageBadge(stages, s.name);
                 const active = s.name === cur;
@@ -1694,7 +1694,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                     key={s.name}
                     type="button"
                     onClick={() => { onStage(l.id, s.name); setOpen(false); }}
-                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-bold text-left transition ${active ? 'bg-brandDark text-white' : 'text-brandDark/75 hover:bg-brandDark/[0.06]'}`}
+                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-bold text-left transition ${active ? 'bg-brandDark text-white' : 'text-ink/75 hover:bg-brandDark/[0.06]'}`}
                   >
                     <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${sb.dot}`} />
                     <span className="flex-1 truncate">{s.name}</span>
@@ -1719,56 +1719,56 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
     const lastAt = history[0]?.at;
     return (
       <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setFuFor(null)}>
-        <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="w-full sm:max-w-lg max-h-[92svh] flex flex-col bg-cardbg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
           {/* Header: who + quick contact */}
-          <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-brandDark/10 shrink-0">
+          <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-ink/10 shrink-0">
             <div className="min-w-0">
-              <h3 className="text-lg font-black text-brandDark truncate">{l.name}</h3>
-              <p className="text-xs font-semibold text-brandDark/50 truncate">{l.phone || 'No phone'}{history.length ? ` · ${history.length} follow-up${history.length > 1 ? 's' : ''} done` : ''}</p>
-              {lastAt && <p className="text-[11px] font-bold text-brandDark/40 truncate">Last: {new Date(lastAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</p>}
+              <h3 className="text-lg font-black text-ink truncate">{l.name}</h3>
+              <p className="text-xs font-semibold text-ink/50 truncate">{l.phone || 'No phone'}{history.length ? ` · ${history.length} follow-up${history.length > 1 ? 's' : ''} done` : ''}</p>
+              {lastAt && <p className="text-[11px] font-bold text-ink/40 truncate">Last: {new Date(lastAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</p>}
             </div>
             <div className="flex items-center gap-1.5 shrink-0">
-              {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-9 w-9 rounded-xl border border-brandDark/10 bg-brandDark/[0.05]"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-              {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-9 w-9 rounded-xl border border-brandDark/10 bg-brandDark/[0.05]"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
-              <button type="button" onClick={() => setFuFor(null)} aria-label="Close" className="w-9 h-9 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+              {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-9 w-9 rounded-xl border border-ink/10 bg-brandDark/[0.05]"><Phone className="w-4 h-4 text-ink/80" strokeWidth={2.4} /></a>}
+              {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-9 w-9 rounded-xl border border-ink/10 bg-brandDark/[0.05]"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
+              <button type="button" onClick={() => setFuFor(null)} aria-label="Close" className="w-9 h-9 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold">✕</button>
             </div>
           </div>
           {/* Body */}
           <div className="nice-scroll overflow-y-auto px-5 py-4 grid gap-4">
             <div>
-              <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">What did you do?</p>
+              <p className="text-[11px] font-black uppercase tracking-wide text-ink/40 mb-1.5">What did you do?</p>
               <div className="flex flex-wrap gap-1.5">
                 {actTypes.map((t) => (
-                  <button key={t} type="button" onClick={() => setFuType(t)} className={`rounded-full px-4 py-1.5 text-sm font-bold border-2 transition ${fuType === t ? 'bg-brandDark text-white border-brandDark' : 'bg-white text-brandDark/60 border-brandDark/10'}`}>{t}</button>
+                  <button key={t} type="button" onClick={() => setFuType(t)} className={`rounded-full px-4 py-1.5 text-sm font-bold border-2 transition ${fuType === t ? 'bg-brandDark text-white border-ink' : 'bg-cardbg text-ink/60 border-ink/10'}`}>{t}</button>
                 ))}
               </div>
             </div>
             <div>
-              <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">What was discussed? (conversation)</p>
+              <p className="text-[11px] font-black uppercase tracking-wide text-ink/40 mb-1.5">What was discussed? (conversation)</p>
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {fuOutcomes.map((o) => (
-                  <button key={o} type="button" onClick={() => setFuNote((n) => n.trim() ? `${n} · ${o}` : o)} className="rounded-full px-3 py-1 text-xs font-bold border-2 transition bg-brandYellow/10 border-brandYellow/40 text-brandDark/70 hover:bg-brandYellow/25">{o}</button>
+                  <button key={o} type="button" onClick={() => setFuNote((n) => n.trim() ? `${n} · ${o}` : o)} className="rounded-full px-3 py-1 text-xs font-bold border-2 transition bg-brandYellow/10 border-brandYellow/40 text-ink/70 hover:bg-brandYellow/25">{o}</button>
                 ))}
               </div>
-              <textarea value={fuNote} onChange={(e) => setFuNote(e.target.value)} rows={3} placeholder="Write what the customer said and what you talked about, e.g. 'Called — wants price for 2 units, will decide by Monday, asked for GST bill'" className="w-full rounded-lg border-2 border-brandDark/10 px-3 py-2.5 text-sm resize-y" />
+              <textarea value={fuNote} onChange={(e) => setFuNote(e.target.value)} rows={3} placeholder="Write what the customer said and what you talked about, e.g. 'Called — wants price for 2 units, will decide by Monday, asked for GST bill'" className="w-full rounded-lg border-2 border-ink/10 px-3 py-2.5 text-sm resize-y" />
             </div>
             <div>
-              <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">Remind me on (pick date &amp; time)</p>
-              <input type="datetime-local" value={fuNext} onChange={(e) => setFuNext(e.target.value)} className="w-full rounded-lg border-2 border-brandDark/10 px-3 py-2.5 text-sm font-semibold" />
-              {fuNext && <button type="button" onClick={() => setFuNext('')} className="mt-1 text-xs font-bold text-brandDark/40">Clear reminder</button>}
+              <p className="text-[11px] font-black uppercase tracking-wide text-ink/40 mb-1.5">Remind me on (pick date &amp; time)</p>
+              <input type="datetime-local" value={fuNext} onChange={(e) => setFuNext(e.target.value)} className="w-full rounded-lg border-2 border-ink/10 px-3 py-2.5 text-sm font-semibold" />
+              {fuNext && <button type="button" onClick={() => setFuNext('')} className="mt-1 text-xs font-bold text-ink/40">Clear reminder</button>}
             </div>
             {history.length > 0 && (
               <div>
-                <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/40 mb-1.5">Follow-up history ({history.length})</p>
+                <p className="text-[11px] font-black uppercase tracking-wide text-ink/40 mb-1.5">Follow-up history ({history.length})</p>
                 <ul className="grid gap-1.5">
                   {history.map((a, i) => (
-                    <li key={i} className="rounded-xl bg-brandDark/[0.03] border border-brandDark/[0.06] px-3 py-2">
-                      <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-bold text-brandDark/70">
+                    <li key={i} className="rounded-xl bg-brandDark/[0.03] border border-ink/[0.06] px-3 py-2">
+                      <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-bold text-ink/70">
                         <span className="rounded-full bg-brandDark/10 px-2 py-0.5">{a.type}</span>
-                        {a.at && <span className="text-brandDark/80">{new Date(a.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>}
+                        {a.at && <span className="text-ink/80">{new Date(a.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>}
                         {a.by ? <span className="rounded bg-emerald-50 text-emerald-700 px-1.5 py-0.5 text-[10px] font-bold">by {a.by}</span> : null}
                       </div>
-                      {a.note && <p className="mt-1 text-xs text-brandDark/70">{a.note}</p>}
+                      {a.note && <p className="mt-1 text-xs text-ink/70">{a.note}</p>}
                     </li>
                   ))}
                 </ul>
@@ -1776,9 +1776,9 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
             )}
           </div>
           {/* Footer */}
-          <div className="flex items-center gap-2 px-5 py-3 border-t border-brandDark/10 shrink-0">
-            <button type="button" onClick={() => setFuFor(null)} className="rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold px-4 h-11">Cancel</button>
-            <button type="button" onClick={() => saveFu(l.id)} className="ml-auto flex-1 rounded-xl bg-brandYellow text-brandDark text-sm font-black px-4 h-11">Save follow-up</button>
+          <div className="flex items-center gap-2 px-5 py-3 border-t border-ink/10 shrink-0">
+            <button type="button" onClick={() => setFuFor(null)} className="rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold px-4 h-11">Cancel</button>
+            <button type="button" onClick={() => saveFu(l.id)} className="ml-auto flex-1 rounded-xl bg-brandYellow text-ink text-sm font-black px-4 h-11">Save follow-up</button>
           </div>
         </div>
       </div>
@@ -1788,12 +1788,12 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   if (leads.length === 0) {
     return (
       <div className="grid grid-cols-1 gap-4">
-        <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-8 text-center">
-          <div className="mx-auto w-16 h-16 rounded-2xl bg-brandDark/5 grid place-items-center text-brandDark/40"><Target className="w-8 h-8" strokeWidth={2} /></div>
+        <div className="rounded-3xl bg-cardbg border-2 border-ink/10 p-8 text-center">
+          <div className="mx-auto w-16 h-16 rounded-2xl bg-brandDark/5 grid place-items-center text-ink/40"><Target className="w-8 h-8" strokeWidth={2} /></div>
           <p className="mt-3 text-lg font-black">No leads yet</p>
-          <p className="mt-1 font-semibold text-brandDark/60">As soon as an enquiry comes from your ads or website, it shows here. Or add one yourself:</p>
+          <p className="mt-1 font-semibold text-ink/60">As soon as an enquiry comes from your ads or website, it shows here. Or add one yourself:</p>
         </div>
-        {canAdd && <button type="button" onClick={() => setAdding(true)} className="w-full inline-flex items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-brandDark/20 text-brandDark/70 font-bold py-3 hover:bg-brandDark/5"><Plus className="w-4 h-4" strokeWidth={2.6} /> Add a lead (walk-in / phone call)</button>}
+        {canAdd && <button type="button" onClick={() => setAdding(true)} className="w-full inline-flex items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-ink/20 text-ink/70 font-bold py-3 hover:bg-brandDark/5"><Plus className="w-4 h-4" strokeWidth={2.6} /> Add a lead (walk-in / phone call)</button>}
         {addModal}
       </div>
     );
@@ -1805,49 +1805,49 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importCsv(f); if (e.target) e.target.value = ''; }} />
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[200px]">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-brandDark/40" strokeWidth={2.4} />
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, brand, phone, email…" className="w-full rounded-2xl bg-white border-2 border-brandDark/10 pl-10 pr-4 py-2.5 text-sm font-semibold outline-none focus:border-brandYellow transition" />
+          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink/40" strokeWidth={2.4} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, brand, phone, email…" className="w-full rounded-2xl bg-cardbg border-2 border-ink/10 pl-10 pr-4 py-2.5 text-sm font-semibold outline-none focus:border-brandYellow transition" />
         </div>
         {/* Filters (date range + stage + source), one well-structured panel */}
         <div className="relative">
-          <button type="button" onClick={() => setMenu((m) => (m === 'filters' ? 'none' : 'filters'))} className={`inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 px-3.5 py-2.5 text-sm font-bold transition ${activeFilters > 0 ? 'border-brandYellow text-brandDark' : 'border-brandDark/10 text-brandDark/70'}`}><SlidersHorizontal className="w-4 h-4" strokeWidth={2.2} /> Filters{activeFilters > 0 ? ` (${activeFilters})` : ''}</button>
+          <button type="button" onClick={() => setMenu((m) => (m === 'filters' ? 'none' : 'filters'))} className={`inline-flex items-center gap-1.5 rounded-2xl bg-cardbg border-2 px-3.5 py-2.5 text-sm font-bold transition ${activeFilters > 0 ? 'border-brandYellow text-ink' : 'border-ink/10 text-ink/70'}`}><SlidersHorizontal className="w-4 h-4" strokeWidth={2.2} /> Filters{activeFilters > 0 ? ` (${activeFilters})` : ''}</button>
           {menu === 'filters' && (
             <>
               <div className="fixed inset-0 z-30 bg-black/30 sm:hidden" onClick={() => setMenu('none')} />
-              <div className="fixed inset-x-0 bottom-0 z-40 sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-auto sm:mt-2 w-full sm:w-80 rounded-t-3xl sm:rounded-2xl bg-white border-2 border-brandDark/10 shadow-3xl p-4 grid gap-4 max-h-[80vh] overflow-y-auto" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+              <div className="fixed inset-x-0 bottom-0 z-40 sm:absolute sm:inset-x-auto sm:right-0 sm:bottom-auto sm:mt-2 w-full sm:w-80 rounded-t-3xl sm:rounded-2xl bg-cardbg border-2 border-ink/10 shadow-3xl p-4 grid gap-4 max-h-[80vh] overflow-y-auto" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
                 <div className="flex items-center justify-between">
-                  <p className="text-base font-black text-brandDark">Filters</p>
-                  <button type="button" onClick={() => setMenu('none')} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold sm:hidden">✕</button>
+                  <p className="text-base font-black text-ink">Filters</p>
+                  <button type="button" onClick={() => setMenu('none')} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold sm:hidden">✕</button>
                 </div>
                 <div>
-                  <p className="text-[11px] font-black uppercase tracking-wider text-brandDark/45 mb-1.5">Date range</p>
+                  <p className="text-[11px] font-black uppercase tracking-wider text-ink/45 mb-1.5">Date range</p>
                   <div className="grid grid-cols-2 gap-2">
-                    <label className="text-xs font-bold text-brandDark/55">From<input type="date" value={fromD} onChange={(e) => setFromD(e.target.value)} className="mt-1 w-full rounded-lg border-2 border-brandDark/10 px-2 py-2 text-sm font-semibold" /></label>
-                    <label className="text-xs font-bold text-brandDark/55">To<input type="date" value={toD} onChange={(e) => setToD(e.target.value)} className="mt-1 w-full rounded-lg border-2 border-brandDark/10 px-2 py-2 text-sm font-semibold" /></label>
+                    <label className="text-xs font-bold text-ink/55">From<input type="date" value={fromD} onChange={(e) => setFromD(e.target.value)} className="mt-1 w-full rounded-lg border-2 border-ink/10 px-2 py-2 text-sm font-semibold" /></label>
+                    <label className="text-xs font-bold text-ink/55">To<input type="date" value={toD} onChange={(e) => setToD(e.target.value)} className="mt-1 w-full rounded-lg border-2 border-ink/10 px-2 py-2 text-sm font-semibold" /></label>
                   </div>
                 </div>
                 <div>
-                  <p className="text-[11px] font-black uppercase tracking-wider text-brandDark/45 mb-1.5">Priority</p>
+                  <p className="text-[11px] font-black uppercase tracking-wider text-ink/45 mb-1.5">Priority</p>
                   <div className="flex gap-2">
                     {PRIORITIES.map((p) => (
-                      <button key={p.key} type="button" onClick={() => togglePri(p.key)} className={`flex-1 rounded-xl border-2 px-2 py-2 text-sm font-bold ${priF.has(p.key) ? `${p.chip} border-transparent` : 'bg-white border-brandDark/10 text-brandDark/50'}`}>{p.emoji} {p.key}</button>
+                      <button key={p.key} type="button" onClick={() => togglePri(p.key)} className={`flex-1 rounded-xl border-2 px-2 py-2 text-sm font-bold ${priF.has(p.key) ? `${p.chip} border-transparent` : 'bg-cardbg border-ink/10 text-ink/50'}`}>{p.emoji} {p.key}</button>
                     ))}
                   </div>
                 </div>
                 <div>
-                  <p className="text-[11px] font-black uppercase tracking-wider text-brandDark/45 mb-1.5">Stage</p>
+                  <p className="text-[11px] font-black uppercase tracking-wider text-ink/45 mb-1.5">Stage</p>
                   <div className="grid gap-1.5">
                     {stages.map((s) => (
                       <label key={s.name} className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
                         <input type="checkbox" checked={stageF.has(s.name)} onChange={() => toggleStage(s.name)} className="accent-brandDark w-4 h-4" /> {s.name}
-                        <span className="ml-auto text-brandDark/40">{leads.filter((l) => stageName(l) === s.name).length}</span>
+                        <span className="ml-auto text-ink/40">{leads.filter((l) => stageName(l) === s.name).length}</span>
                       </label>
                     ))}
                   </div>
                 </div>
                 {sourceList.length > 0 && (
                   <div>
-                    <p className="text-[11px] font-black uppercase tracking-wider text-brandDark/45 mb-1.5">Source</p>
+                    <p className="text-[11px] font-black uppercase tracking-wider text-ink/45 mb-1.5">Source</p>
                     <div className="grid gap-1.5 max-h-40 overflow-y-auto">
                       {sourceList.map((s) => (
                         <label key={s} className="flex items-center gap-2 text-sm font-semibold cursor-pointer">
@@ -1858,7 +1858,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                   </div>
                 )}
                 <div className="flex gap-2 pt-1">
-                  <button type="button" onClick={clearFilters} className="flex-1 rounded-xl bg-brandDark/5 text-brandDark/60 text-sm font-bold py-2.5">Clear all</button>
+                  <button type="button" onClick={clearFilters} className="flex-1 rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold py-2.5">Clear all</button>
                   <button type="button" onClick={() => setMenu('none')} className="flex-1 rounded-xl bg-brandDark text-white text-sm font-bold py-2.5">Show results</button>
                 </div>
               </div>
@@ -1866,23 +1866,23 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
           )}
         </div>
         {/* List / Pipeline */}
-        <div className="flex items-center rounded-2xl bg-white border-2 border-brandDark/10 p-1">
-          <button type="button" onClick={() => setView('list')} className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${view === 'list' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>List</button>
-          <button type="button" onClick={() => setView('pipeline')} className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${view === 'pipeline' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>Pipeline</button>
+        <div className="flex items-center rounded-2xl bg-cardbg border-2 border-ink/10 p-1">
+          <button type="button" onClick={() => setView('list')} className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${view === 'list' ? 'bg-brandDark text-white' : 'text-ink/55'}`}>List</button>
+          <button type="button" onClick={() => setView('pipeline')} className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${view === 'pipeline' ? 'bg-brandDark text-white' : 'text-ink/55'}`}>Pipeline</button>
         </div>
         {/* Revive quiet leads */}
         {reviveList.length > 0 && (
-          <button type="button" onClick={() => setReviveOpen(true)} title="Revive quiet leads" className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3 sm:px-3.5 py-2.5 text-sm"><RotateCcw className="w-4 h-4" strokeWidth={2.2} /><span className="hidden sm:inline">Revive</span><span className="grid place-items-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black">{reviveList.length}</span></button>
+          <button type="button" onClick={() => setReviveOpen(true)} title="Revive quiet leads" className="inline-flex items-center gap-1.5 rounded-2xl bg-cardbg border-2 border-ink/10 text-ink/70 font-bold px-3 sm:px-3.5 py-2.5 text-sm"><RotateCcw className="w-4 h-4" strokeWidth={2.2} /><span className="hidden sm:inline">Revive</span><span className="grid place-items-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-black">{reviveList.length}</span></button>
         )}
         {/* Performance: team scoreboard or solo scorecard */}
-        <button type="button" onClick={() => setPerfOpen(true)} title={isTeam ? 'Team scoreboard' : 'My performance'} className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3 sm:px-3.5 py-2.5 text-sm"><Trophy className="w-4 h-4" strokeWidth={2.2} /><span className="hidden sm:inline">{isTeam ? 'Team' : 'My score'}</span></button>
+        <button type="button" onClick={() => setPerfOpen(true)} title={isTeam ? 'Team scoreboard' : 'My performance'} className="inline-flex items-center gap-1.5 rounded-2xl bg-cardbg border-2 border-ink/10 text-ink/70 font-bold px-3 sm:px-3.5 py-2.5 text-sm"><Trophy className="w-4 h-4" strokeWidth={2.2} /><span className="hidden sm:inline">{isTeam ? 'Team' : 'My score'}</span></button>
         {/* This week report */}
-        <button type="button" onClick={() => setReportOpen(true)} title="This week's report" className="inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3 sm:px-3.5 py-2.5 text-sm"><BarChart3 className="w-4 h-4" strokeWidth={2.2} /><span className="hidden sm:inline">This week</span></button>
+        <button type="button" onClick={() => setReportOpen(true)} title="This week's report" className="inline-flex items-center gap-1.5 rounded-2xl bg-cardbg border-2 border-ink/10 text-ink/70 font-bold px-3 sm:px-3.5 py-2.5 text-sm"><BarChart3 className="w-4 h-4" strokeWidth={2.2} /><span className="hidden sm:inline">This week</span></button>
         {/* Import / Export */}
-        <button type="button" onClick={() => fileRef.current?.click()} title="Import leads from CSV" className="hidden sm:inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3.5 py-2.5 text-sm"><Upload className="w-4 h-4" strokeWidth={2.2} /> Import</button>
-        <button type="button" onClick={exportCsv} title="Export leads to CSV" className="hidden sm:inline-flex items-center gap-1.5 rounded-2xl bg-white border-2 border-brandDark/10 text-brandDark/70 font-bold px-3.5 py-2.5 text-sm"><Download className="w-4 h-4" strokeWidth={2.2} /> Export</button>
+        <button type="button" onClick={() => fileRef.current?.click()} title="Import leads from CSV" className="hidden sm:inline-flex items-center gap-1.5 rounded-2xl bg-cardbg border-2 border-ink/10 text-ink/70 font-bold px-3.5 py-2.5 text-sm"><Upload className="w-4 h-4" strokeWidth={2.2} /> Import</button>
+        <button type="button" onClick={exportCsv} title="Export leads to CSV" className="hidden sm:inline-flex items-center gap-1.5 rounded-2xl bg-cardbg border-2 border-ink/10 text-ink/70 font-bold px-3.5 py-2.5 text-sm"><Download className="w-4 h-4" strokeWidth={2.2} /> Export</button>
         {/* Add */}
-        {canAdd && <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-2xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shadow-glow"><Plus className="w-4 h-4" strokeWidth={2.6} /> Add New Lead</button>}
+        {canAdd && <button type="button" onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-2xl bg-brandYellow text-ink font-black px-4 py-2.5 text-sm shadow-glow"><Plus className="w-4 h-4" strokeWidth={2.6} /> Add New Lead</button>}
       </div>
       {/* Step 4: 24-hour not-contacted alert */}
       {stuckNew.length > 0 && (
@@ -1909,7 +1909,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
         <KpiCard n={`${convRate6}%`} label="Conversion rate" />
       </div>
       {activeFilters > 0 && (
-        <div className="flex items-center gap-2 text-xs font-bold text-brandDark/50">
+        <div className="flex items-center gap-2 text-xs font-bold text-ink/50">
           <span>Showing {shown.length} of {leads.length}</span>
           <button type="button" onClick={clearFilters} className="rounded-full bg-brandDark/5 px-2.5 py-1 hover:bg-brandDark/10">Clear filters ✕</button>
         </div>
@@ -1919,24 +1919,24 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       {SHOW_CALL_FIRST && callQueue.length > 0 && (
         <div className="rounded-2xl border-2 border-brandYellow/40 bg-brandYellow/[0.07] p-3 sm:p-4">
           <div className="flex items-center gap-2.5 mb-2.5">
-            <span className="grid place-items-center h-8 w-8 rounded-xl bg-brandYellow text-brandDark shrink-0"><Phone className="w-4 h-4" strokeWidth={2.6} /></span>
+            <span className="grid place-items-center h-8 w-8 rounded-xl bg-brandYellow text-ink shrink-0"><Phone className="w-4 h-4" strokeWidth={2.6} /></span>
             <div className="min-w-0">
-              <p className="text-sm font-black text-brandDark leading-tight">Call these first — {callQueue.length}</p>
-              <p className="text-[11px] font-semibold text-brandDark/55">Most urgent on top. Tap Call or WhatsApp — once you contact them, they leave this list.</p>
+              <p className="text-sm font-black text-ink leading-tight">Call these first — {callQueue.length}</p>
+              <p className="text-[11px] font-semibold text-ink/55">Most urgent on top. Tap Call or WhatsApp — once you contact them, they leave this list.</p>
             </div>
           </div>
           <ul className="grid gap-1.5">
             {callQueue.map(({ l, r }) => {
               const digits = (l.phone || '').replace(/[^0-9]/g, '');
               return (
-                <li key={l.id} className="flex items-center gap-2 rounded-xl bg-white border border-brandDark/10 px-3 py-2">
+                <li key={l.id} className="flex items-center gap-2 rounded-xl bg-cardbg border border-ink/10 px-3 py-2">
                   <button type="button" onClick={() => setViewLead(l)} className="min-w-0 flex-1 text-left">
-                    <p className="text-sm font-black text-brandDark truncate">{l.name}</p>
-                    <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.source || 'Enquiry'}{l.phone ? ` · ${showPhone(l.phone)}` : ''}</p>
+                    <p className="text-sm font-black text-ink truncate">{l.name}</p>
+                    <p className="text-[11px] font-semibold text-ink/45 truncate">{l.source || 'Enquiry'}{l.phone ? ` · ${showPhone(l.phone)}` : ''}</p>
                   </button>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-black ${r.tone}`}>{r.label}</span>
-                  {l.phone && <a href={`tel:${l.phone}`} onClick={() => markReached(l, 'call')} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-                  {digits && <button type="button" onClick={() => { markReached(l, 'wa'); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
+                  {l.phone && <a href={`tel:${l.phone}`} onClick={() => markReached(l, 'call')} title="Call" className="grid place-items-center h-8 w-8 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><Phone className="w-4 h-4 text-ink/80" strokeWidth={2.4} /></a>}
+                  {digits && <button type="button" onClick={() => { markReached(l, 'wa'); setWaFor(l); }} title="WhatsApp" className="grid place-items-center h-8 w-8 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition shrink-0"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
                 </li>
               );
             })}
@@ -1949,19 +1949,19 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
           const fs = fuState(l);
           const last = l.activity && l.activity[0];
           return (
-            <li key={l.id} className={`rounded-2xl bg-white border-2 p-3 ${fuTone(fs).card}`}>
+            <li key={l.id} className={`rounded-2xl bg-cardbg border-2 p-3 ${fuTone(fs).card}`}>
               <div className="flex items-start gap-2.5">
                 <div className="min-w-0 flex-1">
                   <button type="button" onClick={() => openEdit(l)} className="font-black text-[15px] leading-tight truncate text-left max-w-full">{l.priority ? `${PRIORITIES.find((p) => p.key === l.priority)?.emoji} ` : ''}{l.name}</button>
-                  <p className="text-[11px] font-semibold text-brandDark/45 truncate">{l.company ? `${l.company} · ` : ''}{l.source || 'Enquiry'}{l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
+                  <p className="text-[11px] font-semibold text-ink/45 truncate">{l.company ? `${l.company} · ` : ''}{l.source || 'Enquiry'}{l.at ? ` · ${new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
                   <div className="mt-1 empty:hidden"><TodayTag at={l.at} /></div>
-                  {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/55 truncate max-w-full"><MapPin className="w-3 h-3 shrink-0 text-brandDark/40" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
-                  {leadDetailSummary(l.details, businessType) && <p className="mt-0.5 text-[11px] font-bold text-brandDark/70 truncate">{leadDetailSummary(l.details, businessType)}</p>}
-                  {l.owner && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/55"><span className="grid place-items-center w-4 h-4 rounded-full bg-brandDark/10 text-[8px] font-black text-brandDark/60">{l.owner.charAt(0).toUpperCase()}</span> {l.owner}</p>}
+                  {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-ink/55 truncate max-w-full"><MapPin className="w-3 h-3 shrink-0 text-ink/40" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
+                  {leadDetailSummary(l.details, businessType) && <p className="mt-0.5 text-[11px] font-bold text-ink/70 truncate">{leadDetailSummary(l.details, businessType)}</p>}
+                  {l.owner && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-ink/55"><span className="grid place-items-center w-4 h-4 rounded-full bg-brandDark/10 text-[8px] font-black text-ink/60">{l.owner.charAt(0).toUpperCase()}</span> {l.owner}</p>}
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <StageSelect l={l} size="sm" />
-                  {isOpenLead(l) && stageAgeDays(l) >= 1 && <span className="text-[10px] font-semibold text-brandDark/35">{stageAgeDays(l)}d in stage</span>}
+                  {isOpenLead(l) && stageAgeDays(l) >= 1 && <span className="text-[10px] font-semibold text-ink/35">{stageAgeDays(l)}d in stage</span>}
                   {l.visit?.done && <span className="flex w-fit items-center gap-1 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-black">✓ Visited</span>}
                   {l.visit?.status === 'noshow' && <span className="flex w-fit items-center gap-1 rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-[10px] font-black">✗ No show</span>}
                 </div>
@@ -1977,15 +1977,15 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                 <button type="button" onClick={() => openFu(l)} className="mt-1.5 inline-flex items-center gap-1 rounded-md bg-amber-100 text-amber-800 ring-1 ring-amber-300 text-[11px] font-bold px-2 py-0.5"><Clock className="w-3 h-3" strokeWidth={2.4} /> Set next step</button>
               ) : null}
 
-              {(last || l.note) && <p className="mt-1.5 text-xs text-brandDark/65 truncate">{last ? <><span className="font-bold">{last.type}:</span> {last.note}</> : l.note}</p>}
+              {(last || l.note) && <p className="mt-1.5 text-xs text-ink/65 truncate">{last ? <><span className="font-bold">{last.type}:</span> {last.note}</> : l.note}</p>}
 
               <div className="mt-2.5 flex items-center gap-1.5">
-                {l.phone && <a href={`tel:${l.phone}`} aria-label="Call" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
-                {digits && <button type="button" onClick={() => setWaFor(l)} aria-label="WhatsApp" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
-                {l.email && <a href={`mailto:${l.email}`} aria-label="Email" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Mail className="w-4 h-4 text-sky-600" strokeWidth={2.4} /></a>}
-                <button type="button" onClick={() => setViewLead(l)} aria-label="View details" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Eye className="w-4 h-4 text-brandDark/70" strokeWidth={2.4} /></button>
-                <button type="button" onClick={() => openEdit(l)} aria-label="Edit lead" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><PenLine className="w-4 h-4 text-violet-600" strokeWidth={2.4} /></button>
-                <button type="button" onClick={() => openFu(l)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-white border-2 border-brandDark/15 text-brandDark/70 text-xs font-bold px-3 h-9"><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Follow-up{(l.activity?.length || 0) > 0 ? <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brandDark text-white text-[10px] font-black">{l.activity!.length}</span> : null}</button>
+                {l.phone && <a href={`tel:${l.phone}`} aria-label="Call" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-4 h-4 text-ink/80" strokeWidth={2.4} /></a>}
+                {digits && <button type="button" onClick={() => setWaFor(l)} aria-label="WhatsApp" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><WhatsAppIcon className="w-4 h-4 text-emerald-600" /></button>}
+                {l.email && <a href={`mailto:${l.email}`} aria-label="Email" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Mail className="w-4 h-4 text-sky-600" strokeWidth={2.4} /></a>}
+                <button type="button" onClick={() => setViewLead(l)} aria-label="View details" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Eye className="w-4 h-4 text-ink/70" strokeWidth={2.4} /></button>
+                <button type="button" onClick={() => openEdit(l)} aria-label="Edit lead" className="inline-flex items-center justify-center h-9 w-9 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><PenLine className="w-4 h-4 text-violet-600" strokeWidth={2.4} /></button>
+                <button type="button" onClick={() => openFu(l)} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-cardbg border-2 border-ink/15 text-ink/70 text-xs font-bold px-3 h-9"><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Follow-up{(l.activity?.length || 0) > 0 ? <span className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-brandDark text-white text-[10px] font-black">{l.activity!.length}</span> : null}</button>
               </div>
             </li>
           );
@@ -1993,10 +1993,10 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       </ul>
 
       {/* Desktop: CRM-style table */}
-      <div className="hidden md:block overflow-x-auto rounded-2xl border-2 border-brandDark/10 bg-white shadow-card">
+      <div className="hidden md:block overflow-x-auto rounded-2xl border-2 border-ink/10 bg-cardbg shadow-card">
         <table className="w-full min-w-[1040px]">
-          <thead className="bg-brandDark/[0.03] border-b-2 border-brandDark/10">
-            <tr className="text-left text-[11px] font-black uppercase tracking-wider text-brandDark/45">
+          <thead className="bg-brandDark/[0.03] border-b-2 border-ink/10">
+            <tr className="text-left text-[11px] font-black uppercase tracking-wider text-ink/45">
               <th className="px-4 py-3">Name &amp; Brand</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3">Latest activity</th>
@@ -2021,18 +2021,18 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                   <tr className={`${rowBg} transition-colors align-top`}>
                     {/* Name & Brand */}
                     <td className={`px-4 py-3 ${accent}`}>
-                      <button type="button" onClick={() => openEdit(l)} title="Edit lead" className="font-black text-sm text-brandDark text-left hover:underline decoration-dotted underline-offset-2">{l.priority ? `${PRIORITIES.find((p) => p.key === l.priority)?.emoji} ` : ''}{l.name}</button>
-                      {l.company && <p className="text-xs font-semibold text-brandDark/60">{l.company}</p>}
-                      {l.phone && <p className="text-[11px] font-semibold text-brandDark/40 tabular-nums">{showPhone(l.phone)}</p>}
-                      {l.address && <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/45 max-w-[220px]"><MapPin className="w-3 h-3 shrink-0 text-brandDark/35" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
-                      {leadDetailSummary(l.details, businessType) && <p className="text-[11px] font-bold text-brandDark/60 max-w-[220px] truncate">{leadDetailSummary(l.details, businessType)}</p>}
-                      <p className="text-[10px] font-semibold text-brandDark/30">{l.at ? new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</p>
+                      <button type="button" onClick={() => openEdit(l)} title="Edit lead" className="font-black text-sm text-ink text-left hover:underline decoration-dotted underline-offset-2">{l.priority ? `${PRIORITIES.find((p) => p.key === l.priority)?.emoji} ` : ''}{l.name}</button>
+                      {l.company && <p className="text-xs font-semibold text-ink/60">{l.company}</p>}
+                      {l.phone && <p className="text-[11px] font-semibold text-ink/40 tabular-nums">{showPhone(l.phone)}</p>}
+                      {l.address && <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-ink/45 max-w-[220px]"><MapPin className="w-3 h-3 shrink-0 text-ink/35" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
+                      {leadDetailSummary(l.details, businessType) && <p className="text-[11px] font-bold text-ink/60 max-w-[220px] truncate">{leadDetailSummary(l.details, businessType)}</p>}
+                      <p className="text-[10px] font-semibold text-ink/30">{l.at ? new Date(l.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}</p>
                       <div className="mt-1 empty:hidden"><TodayTag at={l.at} /></div>
                     </td>
                     {/* Status */}
                     <td className="px-4 py-3">
                       <StageSelect l={l} size="sm" />
-                      {isOpenLead(l) && stageAgeDays(l) >= 1 && <span className="mt-1 block text-[10px] font-semibold text-brandDark/35">{stageAgeDays(l)}d in stage{isStale(l) ? <span className="text-rose-500 font-black"> · quiet {daysAgo(lastTouchAt(l))}d</span> : null}</span>}
+                      {isOpenLead(l) && stageAgeDays(l) >= 1 && <span className="mt-1 block text-[10px] font-semibold text-ink/35">{stageAgeDays(l)}d in stage{isStale(l) ? <span className="text-rose-500 font-black"> · quiet {daysAgo(lastTouchAt(l))}d</span> : null}</span>}
                       {l.visit?.done && <span title={`${l.visit.feedback || 'Visited'}${l.visit.by ? ' · by ' + l.visit.by : ''}${l.visit.at ? ' · ' + new Date(l.visit.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : ''}`} className="mt-1 flex w-fit items-center gap-1 rounded-full bg-emerald-100 text-emerald-700 px-2 py-0.5 text-[10px] font-black">✓ Visited{l.visit.feedback ? ` · ${l.visit.feedback}` : ''}</span>}
                       {l.visit?.status === 'noshow' && <span className="mt-1 flex w-fit items-center gap-1 rounded-full bg-rose-100 text-rose-700 px-2 py-0.5 text-[10px] font-black">✗ Did not come</span>}
                       {l.visit?.status === 'rescheduled' && <span className="mt-1 flex w-fit items-center gap-1 rounded-full bg-amber-100 text-amber-800 px-2 py-0.5 text-[10px] font-black">↻ Rescheduled</span>}
@@ -2042,17 +2042,17 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                       {(last || l.note) ? (
                         <div className="flex flex-col gap-1.5 max-w-[260px]">
                           {last && (
-                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-brandDark/70">
+                            <div className="flex items-center gap-1.5 text-[11px] font-bold text-ink/70">
                               <ActIcon className="w-3.5 h-3.5 shrink-0" strokeWidth={2.4} />
                               <span className="truncate">{last.type}</span>
-                              <span className="shrink-0 rounded border border-brandDark/10 bg-brandDark/5 px-1 py-0.5 text-[9px] font-semibold text-brandDark/45">{timeAgo(last.at)}</span>
+                              <span className="shrink-0 rounded border border-ink/10 bg-brandDark/5 px-1 py-0.5 text-[9px] font-semibold text-ink/45">{timeAgo(last.at)}</span>
                             </div>
                           )}
-                          <div className="rounded-lg bg-brandDark/[0.03] border border-brandDark/[0.08] px-2 py-1.5 shadow-sm">
-                            <p className="line-clamp-2 leading-relaxed text-xs font-semibold italic text-brandDark/75" title={last ? last.note : l.note}>&ldquo;{(last ? last.note : l.note) || 'No comment'}&rdquo;</p>
+                          <div className="rounded-lg bg-brandDark/[0.03] border border-ink/[0.08] px-2 py-1.5 shadow-sm">
+                            <p className="line-clamp-2 leading-relaxed text-xs font-semibold italic text-ink/75" title={last ? last.note : l.note}>&ldquo;{(last ? last.note : l.note) || 'No comment'}&rdquo;</p>
                           </div>
                         </div>
-                      ) : <span className="text-brandDark/30 text-xs italic">No activity logged</span>}
+                      ) : <span className="text-ink/30 text-xs italic">No activity logged</span>}
                     </td>
                     {/* Next follow-up */}
                     <td className="px-4 py-3 whitespace-nowrap">
@@ -2062,24 +2062,24 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                         </button>
                       ) : isOpenLead(l) ? (
                         <button type="button" onClick={() => openFu(l)} title="Set next step" className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-black uppercase tracking-wide bg-amber-100 text-amber-800 ring-1 ring-amber-300 hover:bg-amber-200"><Clock className="w-3 h-3" strokeWidth={2.6} /> Set step</button>
-                      ) : <span className="text-brandDark/25 text-sm">—</span>}
+                      ) : <span className="text-ink/25 text-sm">—</span>}
                     </td>
                     {/* Source */}
-                    <td className="px-4 py-3 text-sm font-semibold text-brandDark/70 whitespace-nowrap">{l.source || 'Enquiry'}</td>
+                    <td className="px-4 py-3 text-sm font-semibold text-ink/70 whitespace-nowrap">{l.source || 'Enquiry'}</td>
                     {/* Owner */}
                     <td className="px-4 py-3 whitespace-nowrap">
                       {l.owner
-                        ? <span className="inline-flex items-center gap-1.5 text-sm font-bold text-brandDark/75"><span className="grid place-items-center w-6 h-6 rounded-full bg-brandDark/10 text-[10px] font-black text-brandDark/60">{l.owner.charAt(0).toUpperCase()}</span><span className="truncate max-w-[110px]">{l.owner}</span></span>
-                        : <span className="text-brandDark/25 text-sm">—</span>}
+                        ? <span className="inline-flex items-center gap-1.5 text-sm font-bold text-ink/75"><span className="grid place-items-center w-6 h-6 rounded-full bg-brandDark/10 text-[10px] font-black text-ink/60">{l.owner.charAt(0).toUpperCase()}</span><span className="truncate max-w-[110px]">{l.owner}</span></span>
+                        : <span className="text-ink/25 text-sm">—</span>}
                     </td>
                     {/* Actions */}
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1.5 flex-nowrap">
-                        <button type="button" onClick={() => setViewLead(l)} title="View details" className="grid place-items-center p-1.5 rounded-lg border border-slate-200 bg-slate-50/70 hover:bg-slate-100 transition shadow-sm"><Eye className="w-3.5 h-3.5 text-brandDark" strokeWidth={2.4} /></button>
+                        <button type="button" onClick={() => setViewLead(l)} title="View details" className="grid place-items-center p-1.5 rounded-lg border border-hair bg-panel/70 hover:bg-panel transition shadow-sm"><Eye className="w-3.5 h-3.5 text-ink" strokeWidth={2.4} /></button>
                         {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center p-1.5 rounded-lg border border-blue-200 bg-blue-50/70 hover:bg-blue-100 transition shadow-sm"><Phone className="w-3.5 h-3.5 text-blue-600" strokeWidth={2.4} /></a>}
                         {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center p-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 transition shadow-sm"><WhatsAppIcon className="w-3.5 h-3.5 text-emerald-600" /></button>}
                         {l.email && <a href={`mailto:${l.email}`} title="Email" className="grid place-items-center p-1.5 rounded-lg border border-pink-200 bg-pink-50/70 hover:bg-pink-100 transition shadow-sm"><Mail className="w-3.5 h-3.5 text-pink-600" strokeWidth={2.4} /></a>}
-                        <button type="button" onClick={() => openFu(l)} title="Log / Follow-up" className={`grid place-items-center p-1.5 rounded-lg border transition shadow-sm ${fuFor === l.id ? 'bg-brandDark border-brandDark' : 'border-purple-200 bg-purple-50/70 hover:bg-purple-100'}`}><PenLine className={`w-3.5 h-3.5 ${fuFor === l.id ? 'text-white' : 'text-purple-600'}`} strokeWidth={2.4} /></button>
+                        <button type="button" onClick={() => openFu(l)} title="Log / Follow-up" className={`grid place-items-center p-1.5 rounded-lg border transition shadow-sm ${fuFor === l.id ? 'bg-brandDark border-ink' : 'border-purple-200 bg-purple-50/70 hover:bg-purple-100'}`}><PenLine className={`w-3.5 h-3.5 ${fuFor === l.id ? 'text-white' : 'text-purple-600'}`} strokeWidth={2.4} /></button>
                       </div>
                     </td>
                   </tr>
@@ -2092,17 +2092,17 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
 
       {shown.length > PAGE_SIZE && (
         <div className="flex items-center justify-between gap-3 mt-3 px-1 flex-wrap">
-          <p className="text-xs font-semibold text-brandDark/50">Showing {(curPage - 1) * PAGE_SIZE + 1}–{Math.min(curPage * PAGE_SIZE, shown.length)} of {shown.length}</p>
+          <p className="text-xs font-semibold text-ink/50">Showing {(curPage - 1) * PAGE_SIZE + 1}–{Math.min(curPage * PAGE_SIZE, shown.length)} of {shown.length}</p>
           <div className="flex items-center gap-1.5">
-            <button type="button" disabled={curPage <= 1} onClick={() => setPage(curPage - 1)} className="rounded-lg border-2 border-brandDark/10 bg-white px-3 py-1.5 text-sm font-bold text-brandDark/70 hover:bg-brandDark/[0.04] disabled:opacity-40 disabled:cursor-not-allowed">Prev</button>
-            <span className="px-1 text-xs font-bold text-brandDark/60">Page {curPage} / {pageCount}</span>
-            <button type="button" disabled={curPage >= pageCount} onClick={() => setPage(curPage + 1)} className="rounded-lg border-2 border-brandDark/10 bg-white px-3 py-1.5 text-sm font-bold text-brandDark/70 hover:bg-brandDark/[0.04] disabled:opacity-40 disabled:cursor-not-allowed">Next</button>
+            <button type="button" disabled={curPage <= 1} onClick={() => setPage(curPage - 1)} className="rounded-lg border-2 border-ink/10 bg-cardbg px-3 py-1.5 text-sm font-bold text-ink/70 hover:bg-brandDark/[0.04] disabled:opacity-40 disabled:cursor-not-allowed">Prev</button>
+            <span className="px-1 text-xs font-bold text-ink/60">Page {curPage} / {pageCount}</span>
+            <button type="button" disabled={curPage >= pageCount} onClick={() => setPage(curPage + 1)} className="rounded-lg border-2 border-ink/10 bg-cardbg px-3 py-1.5 text-sm font-bold text-ink/70 hover:bg-brandDark/[0.04] disabled:opacity-40 disabled:cursor-not-allowed">Next</button>
           </div>
         </div>
       )}
 
       {shown.length === 0 && (
-        <div className="rounded-2xl bg-white border-2 border-dashed border-brandDark/15 p-8 text-center text-sm font-semibold text-brandDark/50">
+        <div className="rounded-2xl bg-cardbg border-2 border-dashed border-ink/15 p-8 text-center text-sm font-semibold text-ink/50">
           {ql ? `No leads match "${q}".` : 'No leads in this filter.'}
         </div>
       )}
@@ -2128,12 +2128,12 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                 >
                   <div className="px-1 pb-2.5">
                     <div className="flex items-center justify-between">
-                      <span className="inline-flex items-center gap-1.5 text-sm font-black text-brandDark/70"><span className={`h-2 w-2 rounded-full ${bb.dot}`} />{st.name}</span>
-                      <span className="rounded-full bg-white px-2 py-0.5 text-xs font-bold text-brandDark/55">{col.length}</span>
+                      <span className="inline-flex items-center gap-1.5 text-sm font-black text-ink/70"><span className={`h-2 w-2 rounded-full ${bb.dot}`} />{st.name}</span>
+                      <span className="rounded-full bg-cardbg px-2 py-0.5 text-xs font-bold text-ink/55">{col.length}</span>
                     </div>
                     <div className="mt-2 flex items-center gap-2">
                       <span className="flex-1 h-1.5 rounded-full bg-brandDark/[0.08] overflow-hidden"><span className={`block h-full rounded-full ${barClr}`} style={{ width: `${Math.max(col.length > 0 ? 4 : 0, share)}%` }} /></span>
-                      <span className="text-[11px] font-bold text-brandDark/45 tabular-nums w-8 text-right">{share}%</span>
+                      <span className="text-[11px] font-bold text-ink/45 tabular-nums w-8 text-right">{share}%</span>
                     </div>
                   </div>
                   <div className="grid gap-2">
@@ -2142,15 +2142,15 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                       const wa = digits.length === 10 ? '91' + digits : digits;
                       const fs = fuState(l);
                       return (
-                        <div key={l.id} draggable onDragStart={(e) => e.dataTransfer.setData('leadId', l.id)} className="rounded-xl bg-white border-2 border-brandDark/10 p-3 cursor-grab active:cursor-grabbing shadow-sm">
+                        <div key={l.id} draggable onDragStart={(e) => e.dataTransfer.setData('leadId', l.id)} className="rounded-xl bg-cardbg border-2 border-ink/10 p-3 cursor-grab active:cursor-grabbing shadow-sm">
                           <button type="button" onClick={() => openEdit(l)} className="font-black text-sm truncate text-left max-w-full underline decoration-dotted decoration-brandDark/20 underline-offset-2">{l.name}</button>
-                          {l.phone && <p className="text-xs font-semibold text-brandDark/50 tabular-nums">{showPhone(l.phone)}</p>}
-                          {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-brandDark/45 max-w-full"><MapPin className="w-3 h-3 shrink-0 text-brandDark/35" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
-                          {leadDetailSummary(l.details, businessType) && <p className="mt-0.5 text-[11px] font-bold text-brandDark/60 truncate">{leadDetailSummary(l.details, businessType)}</p>}
-                          <p className="text-[11px] font-semibold text-brandDark/40 mt-0.5">{l.source || 'Enquiry'}</p>
+                          {l.phone && <p className="text-xs font-semibold text-ink/50 tabular-nums">{showPhone(l.phone)}</p>}
+                          {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-ink/45 max-w-full"><MapPin className="w-3 h-3 shrink-0 text-ink/35" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
+                          {leadDetailSummary(l.details, businessType) && <p className="mt-0.5 text-[11px] font-bold text-ink/60 truncate">{leadDetailSummary(l.details, businessType)}</p>}
+                          <p className="text-[11px] font-semibold text-ink/40 mt-0.5">{l.source || 'Enquiry'}</p>
                           {(l.at || l.stageAt) && (
-                            <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold text-brandDark/40 tabular-nums">
-                              <Calendar className="w-3 h-3 shrink-0 text-brandDark/30" strokeWidth={2.4} />
+                            <p className="mt-0.5 inline-flex items-center gap-1 text-[10px] font-semibold text-ink/40 tabular-nums">
+                              <Calendar className="w-3 h-3 shrink-0 text-ink/30" strokeWidth={2.4} />
                               {l.at ? `Added ${shortDate(l.at)}` : ''}
                               {l.at && l.stageAt ? ' · ' : ''}
                               {l.stageAt ? `${st.name} ${shortDate(l.stageAt)}` : ''}
@@ -2158,14 +2158,14 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                           )}
                           {fs ? <p className={`mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold ${fuTone(fs).pill}`}><Clock className="w-3 h-3" strokeWidth={2.4} /> {fs === 'today' ? 'Today' : fs === 'overdue' ? 'Overdue' : fuLabel(l.nextFollowUp)}</p> : needsStep(l) ? <button type="button" onClick={() => openFu(l)} className="mt-1.5 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-bold bg-amber-100 text-amber-800 ring-1 ring-amber-300"><Clock className="w-3 h-3" strokeWidth={2.4} /> Set step</button> : null}
                           <div className="mt-2 flex gap-1.5">
-                            {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-7 w-7 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-3.5 h-3.5 text-brandDark/80" strokeWidth={2.4} /></a>}
-                            {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-7 w-7 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><WhatsAppIcon className="w-3.5 h-3.5 text-emerald-600" /></button>}
-                            <button type="button" onClick={() => openFu(l)} title="Log / Follow-up" className="grid place-items-center h-7 w-7 rounded-lg border border-brandDark/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><PenLine className="w-3.5 h-3.5 text-violet-600" strokeWidth={2.4} /></button>
+                            {l.phone && <a href={`tel:${l.phone}`} title="Call" className="grid place-items-center h-7 w-7 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><Phone className="w-3.5 h-3.5 text-ink/80" strokeWidth={2.4} /></a>}
+                            {digits && <button type="button" onClick={() => setWaFor(l)} title="WhatsApp" className="grid place-items-center h-7 w-7 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><WhatsAppIcon className="w-3.5 h-3.5 text-emerald-600" /></button>}
+                            <button type="button" onClick={() => openFu(l)} title="Log / Follow-up" className="grid place-items-center h-7 w-7 rounded-lg border border-ink/10 bg-brandDark/[0.05] hover:bg-brandDark/10 transition"><PenLine className="w-3.5 h-3.5 text-violet-600" strokeWidth={2.4} /></button>
                           </div>
                         </div>
                       );
                     })}
-                    {col.length === 0 && <p className="text-xs text-brandDark/30 text-center py-6">—</p>}
+                    {col.length === 0 && <p className="text-xs text-ink/30 text-center py-6">—</p>}
                   </div>
                 </div>
               );
@@ -2224,7 +2224,7 @@ function LeadSourcesTab({ leads, webhookToken, business, isOwner = true }: { lea
     return h < 1 ? 'just now' : h < 24 ? `${h}h ago` : `${Math.floor(h / 24)}d ago`;
   };
   const statusOf = (s: { count: number; last: string }): { label: string; cls: string; dot: string } => {
-    if (s.count === 0) return { label: 'Not connected', cls: 'bg-brandDark/5 text-brandDark/50', dot: 'bg-brandDark/30' };
+    if (s.count === 0) return { label: 'Not connected', cls: 'bg-brandDark/5 text-ink/50', dot: 'bg-brandDark/30' };
     const days = s.last ? Math.floor((Date.now() - Date.parse(s.last)) / 86400000) : 99;
     if (days >= 7) return { label: 'No leads in 7 days', cls: 'bg-amber-100 text-amber-800', dot: 'bg-amber-500' };
     return { label: 'Connected', cls: 'bg-emerald-100 text-emerald-700', dot: 'bg-emerald-500' };
@@ -2241,8 +2241,8 @@ function LeadSourcesTab({ leads, webhookToken, business, isOwner = true }: { lea
   return (
     <div className="p-4 sm:p-6 max-w-3xl mx-auto grid gap-4">
       <div>
-        <h2 className="text-xl font-black text-brandDark">Lead Sources</h2>
-        <p className="text-xs text-brandDark/50 mt-0.5">Connect where your leads come from, send a test, and see live status. A source turns green only after a real lead has actually arrived.</p>
+        <h2 className="text-xl font-black text-ink">Lead Sources</h2>
+        <p className="text-xs text-ink/50 mt-0.5">Connect where your leads come from, send a test, and see live status. A source turns green only after a real lead has actually arrived.</p>
       </div>
 
       {/* Webhook link + test */}
@@ -2254,7 +2254,7 @@ function LeadSourcesTab({ leads, webhookToken, business, isOwner = true }: { lea
             {isOwner && (
               <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2">
                 <code className="flex-1 min-w-0 rounded-xl bg-brandSurface/80 ring-1 ring-brandBg/10 px-3 py-2.5 text-xs sm:text-sm text-brandBg overflow-x-auto whitespace-nowrap">{hookUrl}</code>
-                <button type="button" onClick={copy} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shrink-0 w-full sm:w-auto">{copied ? <><Check className="w-4 h-4" strokeWidth={2.6} /> Copied</> : <><Download className="w-4 h-4" strokeWidth={2.4} /> Copy link</>}</button>
+                <button type="button" onClick={copy} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-ink font-black px-4 py-2.5 text-sm shrink-0 w-full sm:w-auto">{copied ? <><Check className="w-4 h-4" strokeWidth={2.6} /> Copied</> : <><Download className="w-4 h-4" strokeWidth={2.4} /> Copy link</>}</button>
               </div>
             )}
             <div className="mt-3 flex flex-wrap items-center gap-2.5">
@@ -2275,24 +2275,24 @@ function LeadSourcesTab({ leads, webhookToken, business, isOwner = true }: { lea
           const s = stat[c.key];
           const st = statusOf(s);
           return (
-            <div key={c.key} className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
+            <div key={c.key} className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
               <div className="flex items-start gap-3">
                 <span className="grid place-items-center h-10 w-10 rounded-xl bg-brandDark text-brandYellow font-black text-sm shrink-0">{c.badge}</span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="font-black text-brandDark text-sm leading-tight">{c.name}</p>
+                    <p className="font-black text-ink text-sm leading-tight">{c.name}</p>
                     <span className={`shrink-0 inline-flex items-center gap-1.5 text-[10px] font-black px-2 py-1 rounded-full ${st.cls}`}><span className={`h-1.5 w-1.5 rounded-full ${st.dot}`} />{st.label}</span>
                   </div>
-                  <p className="text-xs text-brandDark/55 mt-0.5">{c.desc}</p>
-                  <p className="text-[11px] text-brandDark/40 mt-1">Last lead: {ago(s.last)}{s.month > 0 ? ` · ${s.month} this month` : ''}{s.count > 0 ? ` · ${s.count} total` : ''}</p>
-                  <p className="text-xs text-brandDark/55 mt-2 border-t border-brandDark/[0.06] pt-2">{c.how}</p>
+                  <p className="text-xs text-ink/55 mt-0.5">{c.desc}</p>
+                  <p className="text-[11px] text-ink/40 mt-1">Last lead: {ago(s.last)}{s.month > 0 ? ` · ${s.month} this month` : ''}{s.count > 0 ? ` · ${s.count} total` : ''}</p>
+                  <p className="text-xs text-ink/55 mt-2 border-t border-ink/[0.06] pt-2">{c.how}</p>
                 </div>
               </div>
             </div>
           );
         })}
       </div>
-      <p className="text-[11px] text-brandDark/40 text-center">Need help connecting a source? <a className="font-bold underline" href={whatsappUrl(`Hello, I need help connecting a lead source for ${business || 'my business'}.`)} target="_blank" rel="noopener noreferrer">WhatsApp Techinfigo</a></p>
+      <p className="text-[11px] text-ink/40 text-center">Need help connecting a source? <a className="font-bold underline" href={whatsappUrl(`Hello, I need help connecting a lead source for ${business || 'my business'}.`)} target="_blank" rel="noopener noreferrer">WhatsApp Techinfigo</a></p>
     </div>
   );
 }
@@ -2309,17 +2309,17 @@ function ReportsTab({ reports, businessType }: { reports: PortalReport[]; busine
   const customerWord = customerLabel(businessType);
   return (
     <div className="p-4 sm:p-6 max-w-3xl mx-auto">
-      <h2 className="text-xl font-black text-brandDark mb-1">Monthly Reports</h2>
-      <p className="text-xs text-brandDark/50 mb-4">A simple month-by-month summary of your leads and work. Built automatically on the 1st of each month.</p>
+      <h2 className="text-xl font-black text-ink mb-1">Monthly Reports</h2>
+      <p className="text-xs text-ink/50 mb-4">A simple month-by-month summary of your leads and work. Built automatically on the 1st of each month.</p>
       {sorted.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">No reports yet. Your first report will appear on the 1st of next month.</div>
+        <div className="rounded-2xl border-2 border-dashed border-ink/15 p-8 text-center text-ink/50 text-sm">No reports yet. Your first report will appear on the 1st of next month.</div>
       ) : (
         <div className="grid gap-4">
           {sorted.map((r) => (
-            <div key={r.id} className="rounded-3xl bg-white border-2 border-brandDark/10 p-5">
+            <div key={r.id} className="rounded-3xl bg-cardbg border-2 border-ink/10 p-5">
               <div className="flex items-center justify-between gap-3 mb-4">
-                <h3 className="font-black text-brandDark text-lg">{monthName(r.month)}</h3>
-                <span className="text-[11px] text-brandDark/40">Made {new Date(r.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
+                <h3 className="font-black text-ink text-lg">{monthName(r.month)}</h3>
+                <span className="text-[11px] text-ink/40">Made {new Date(r.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</span>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mb-4">
                 {([
@@ -2336,12 +2336,12 @@ function ReportsTab({ reports, businessType }: { reports: PortalReport[]; busine
               </div>
               {r.bySource && r.bySource.length > 0 && (
                 <div>
-                  <div className="text-xs font-bold text-brandDark/50 mb-1.5">Leads by source</div>
+                  <div className="text-xs font-bold text-ink/50 mb-1.5">Leads by source</div>
                   <div className="grid gap-1.5">
                     {r.bySource.map((b) => (
                       <div key={b.source} className="flex items-center justify-between text-sm">
-                        <span className="text-brandDark/80 truncate">{b.source}</span>
-                        <span className="font-black text-brandDark tabular-nums">{b.count}</span>
+                        <span className="text-ink/80 truncate">{b.source}</span>
+                        <span className="font-black text-ink tabular-nums">{b.count}</span>
                       </div>
                     ))}
                   </div>
@@ -2361,7 +2361,7 @@ const VISIT_FEEDBACK = ['Liked it', 'Thinking', 'Not liked', 'Budget issue'];
 // Part M (M4): the Client Admin / staff see what their business has and what they can do.
 function AccessTab({ perms, isOwner, me, team, tabs, isLocked, businessName }: { perms: MemberPerms | null; isOwner: boolean; me?: string; team: string[]; tabs: { t: Tab; label: string }[]; isLocked: (t: Tab) => boolean; businessName: string }) {
   const yes = <Check className="w-4 h-4 text-emerald-600 inline" strokeWidth={3} />;
-  const no = <span className="text-brandDark/25 font-bold">✕</span>;
+  const no = <span className="text-ink/25 font-bold">✕</span>;
   const can = (v: boolean | undefined) => (isOwner || v ? yes : no);
   const rows: [string, boolean | undefined][] = [
     ['See leads', perms?.view], ['Add leads', perms?.add], ['Edit leads', perms?.edit],
@@ -2374,52 +2374,52 @@ function AccessTab({ perms, isOwner, me, team, tabs, isLocked, businessName }: {
   return (
     <div className="max-w-2xl mx-auto space-y-5">
       <div>
-        <h1 className="text-xl font-black text-brandDark">{isOwner ? 'Team & Access' : 'My access'}</h1>
-        <p className="text-xs text-brandDark/50">{isOwner ? `What ${businessName} has, and what your team can do.` : `Hi ${me || 'there'} — this is what you can do here.`}</p>
+        <h1 className="text-xl font-black text-ink">{isOwner ? 'Team & Access' : 'My access'}</h1>
+        <p className="text-xs text-ink/50">{isOwner ? `What ${businessName} has, and what your team can do.` : `Hi ${me || 'there'} — this is what you can do here.`}</p>
       </div>
 
       {/* What you / this member can do */}
-      <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
-        <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/45 mb-3">{isOwner ? 'Owner — full access' : 'What you can do'}</p>
+      <div className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
+        <p className="text-[11px] font-black uppercase tracking-wide text-ink/45 mb-3">{isOwner ? 'Owner — full access' : 'What you can do'}</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2.5">
           {rows.map(([label, v]) => (
-            <div key={label} className="flex items-center justify-between text-sm"><span className="text-brandDark/80 font-semibold">{label}</span>{can(v)}</div>
+            <div key={label} className="flex items-center justify-between text-sm"><span className="text-ink/80 font-semibold">{label}</span>{can(v)}</div>
           ))}
-          <div className="flex items-center justify-between text-sm"><span className="text-brandDark/80 font-semibold">Leads you see</span><span className="font-bold text-brandDark">{scope}</span></div>
+          <div className="flex items-center justify-between text-sm"><span className="text-ink/80 font-semibold">Leads you see</span><span className="font-bold text-ink">{scope}</span></div>
         </div>
       </div>
 
       {/* Modules the business has */}
-      <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
-        <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/45 mb-3">Your features</p>
+      <div className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
+        <p className="text-[11px] font-black uppercase tracking-wide text-ink/45 mb-3">Your features</p>
         <div className="flex flex-wrap gap-2">
           {modules.map((m) => {
             const locked = isLocked(m.t);
             return (
-              <span key={m.t} className={`text-xs font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 ${locked ? 'bg-brandDark/5 text-brandDark/40' : 'bg-emerald-50 text-emerald-700'}`}>
+              <span key={m.t} className={`text-xs font-bold px-2.5 py-1 rounded-full inline-flex items-center gap-1.5 ${locked ? 'bg-brandDark/5 text-ink/40' : 'bg-emerald-50 text-emerald-700'}`}>
                 {locked ? <Lock className="w-3 h-3" /> : <Check className="w-3 h-3" strokeWidth={3} />}{m.label}{locked ? '' : ' · On'}
               </span>
             );
           })}
         </div>
-        <p className="text-[11px] text-brandDark/40 mt-3 flex items-center gap-1"><Lock className="w-3 h-3" /> Locked features are managed by Techinfigo — message us to turn one on.</p>
+        <p className="text-[11px] text-ink/40 mt-3 flex items-center gap-1"><Lock className="w-3 h-3" /> Locked features are managed by Techinfigo — message us to turn one on.</p>
       </div>
 
       {/* Team (owner only) */}
       {isOwner && team.length > 0 && (
-        <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
-          <p className="text-[11px] font-black uppercase tracking-wide text-brandDark/45 mb-3">Your team · {team.length}</p>
+        <div className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
+          <p className="text-[11px] font-black uppercase tracking-wide text-ink/45 mb-3">Your team · {team.length}</p>
           <div className="flex flex-wrap gap-2">
-            {team.map((n, i) => <span key={i} className="text-sm font-semibold px-3 py-1.5 rounded-full bg-brandDark/5 text-brandDark">{n}</span>)}
+            {team.map((n, i) => <span key={i} className="text-sm font-semibold px-3 py-1.5 rounded-full bg-brandDark/5 text-ink">{n}</span>)}
           </div>
-          <p className="text-[11px] text-brandDark/40 mt-3 flex items-center gap-1"><Lock className="w-3 h-3" /> Staff roles & permissions are managed by Techinfigo. Message us to change them.</p>
+          <p className="text-[11px] text-ink/40 mt-3 flex items-center gap-1"><Lock className="w-3 h-3" /> Staff roles & permissions are managed by Techinfigo. Message us to change them.</p>
         </div>
       )}
     </div>
   );
 }
 
-function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout, onAddLead, canAdd }: { leads: PortalLead[]; businessType?: string; me?: string; theme: 'light' | 'dark'; onVisit: (leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', extra: { feedback?: string; note?: string; newDate?: string }) => void; onLogout: () => void; onAddLead?: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; canAdd?: boolean }) {
+function SiteTeamView({ leads, businessType, me, theme, crm = false, onVisit, onLogout, onAddLead, canAdd }: { leads: PortalLead[]; businessType?: string; me?: string; theme: 'light' | 'dark'; crm?: boolean; onVisit: (leadId: string, outcome: 'visited' | 'noshow' | 'rescheduled', extra: { feedback?: string; note?: string; newDate?: string }) => void; onLogout: () => void; onAddLead?: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; canAdd?: boolean }) {
   const dateKey = stage3DateKey(businessType);
   const visitStageLabel = clientStageLabel(businessType || 'general', 'interested');
   // L2-b: three views — visits given to them, leads they added, and all of theirs.
@@ -2444,48 +2444,48 @@ function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout, onAdd
   const [reDate, setReDate] = useState('');
   const fmt = (d?: string) => { if (!d) return ''; const x = new Date(d); return isNaN(x.getTime()) ? d : x.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); };
   return (
-    <div className={`portal-root min-h-[100svh] bg-brandBg text-brandDark${theme === 'dark' ? ' portal-dark' : ''}`}>
+    <div className={`portal-root min-h-[100svh] ${crm ? 'bg-canvas text-ink' : 'bg-brandBg text-brandDark'}${theme === 'dark' ? ' portal-dark' : ''}${crm ? ' portal-crm' : ''}`}>
       <div className="max-w-xl mx-auto p-4 sm:p-6">
         <div className="flex items-center justify-between mb-3">
-          <div><h1 className="text-xl font-black">Site Team</h1><p className="text-xs text-brandDark/50">Hi {me || 'there'}</p></div>
+          <div><h1 className="text-xl font-black">Site Team</h1><p className="text-xs text-ink/50">Hi {me || 'there'}</p></div>
           <button type="button" onClick={onLogout} className="text-sm font-bold text-red-500">Log out</button>
         </div>
 
         {/* Tabs + add */}
         <div className="flex items-center gap-2 mb-4 flex-wrap">
           {([['visits', `Given for visit · ${visitList.length}`], ['mine', `Added by me · ${mineList.length}`], ['all', `All mine · ${leads.length}`]] as const).map(([id, label]) => (
-            <button key={id} type="button" onClick={() => setTab(id)} className={`text-xs font-bold px-3 py-1.5 rounded-full border-2 transition ${tab === id ? 'border-brandYellow bg-brandYellow/15 text-brandDark' : 'border-brandDark/10 text-brandDark/55'}`}>{label}</button>
+            <button key={id} type="button" onClick={() => setTab(id)} className={`text-xs font-bold px-3 py-1.5 rounded-full border-2 transition ${tab === id ? 'border-brandYellow bg-brandYellow/15 text-ink' : 'border-ink/10 text-ink/55'}`}>{label}</button>
           ))}
           {canAdd && onAddLead && <button type="button" onClick={() => setAdding((v) => !v)} className="ml-auto text-xs font-black px-3 py-1.5 rounded-full bg-brandDark text-brandBg">+ Walk-in lead</button>}
         </div>
 
         {adding && canAdd && onAddLead && (
-          <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4 mb-4 grid gap-2.5">
-            <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Name" className="rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" />
-            <input value={ph} onChange={(e) => setPh(e.target.value)} inputMode="tel" placeholder="Phone" className="rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" />
-            <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="Note (optional)" className="rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" />
+          <div className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4 mb-4 grid gap-2.5">
+            <input value={nm} onChange={(e) => setNm(e.target.value)} placeholder="Name" className="rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" />
+            <input value={ph} onChange={(e) => setPh(e.target.value)} inputMode="tel" placeholder="Phone" className="rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" />
+            <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="Note (optional)" className="rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" />
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setAdding(false)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+              <button type="button" onClick={() => setAdding(false)} className="text-sm font-semibold text-ink/60 px-3 py-2">Cancel</button>
               <button type="button" disabled={!nm.trim() && !ph.trim()} onClick={submitAdd} className="text-sm font-black rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Add lead</button>
             </div>
           </div>
         )}
 
         {visits.length === 0 ? (
-          <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">{tab === 'visits' ? 'No visits yet. When a lead is moved to the Site Visit stage (or given a visit date), it shows here.' : tab === 'mine' ? 'You have not added any leads yet. Use “+ Walk-in lead”.' : 'No leads yet.'}</div>
+          <div className="rounded-2xl border-2 border-dashed border-ink/15 p-8 text-center text-ink/50 text-sm">{tab === 'visits' ? 'No visits yet. When a lead is moved to the Site Visit stage (or given a visit date), it shows here.' : tab === 'mine' ? 'You have not added any leads yet. Use “+ Walk-in lead”.' : 'No leads yet.'}</div>
         ) : (
           <div className="grid gap-3">
             {visits.map((l) => {
               const status = l.visit?.status;
               return (
-                <div key={l.id} className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
+                <div key={l.id} className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="font-black truncate">{l.name}</div>
-                      <div className="text-xs font-semibold text-brandDark/50">📅 {l.details?.[dateKey] ? fmt(l.details?.[dateKey]) : 'Date not set'}</div>
-                      {l.address && <div className="text-xs text-brandDark/45 truncate">📍 {l.address}</div>}
+                      <div className="text-xs font-semibold text-ink/50">📅 {l.details?.[dateKey] ? fmt(l.details?.[dateKey]) : 'Date not set'}</div>
+                      {l.address && <div className="text-xs text-ink/45 truncate">📍 {l.address}</div>}
                     </div>
-                    {l.phone && <a href={`tel:${l.phone}`} className="grid place-items-center h-9 w-9 rounded-xl border border-brandDark/10 bg-brandDark/5 shrink-0"><Phone className="w-4 h-4 text-brandDark/80" strokeWidth={2.4} /></a>}
+                    {l.phone && <a href={`tel:${l.phone}`} className="grid place-items-center h-9 w-9 rounded-xl border border-ink/10 bg-brandDark/5 shrink-0"><Phone className="w-4 h-4 text-ink/80" strokeWidth={2.4} /></a>}
                   </div>
                   {status ? (
                     <div className={`mt-3 rounded-xl px-3 py-2 text-sm font-bold ${status === 'visited' ? 'bg-emerald-50 text-emerald-700' : status === 'noshow' ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-700'}`}>
@@ -2494,8 +2494,8 @@ function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout, onAdd
                   ) : (
                     <div className="mt-3 grid grid-cols-3 gap-2">
                       <button type="button" onClick={() => { setFbFor(l.id); setFb(''); setFbNote(''); }} className="rounded-xl bg-brandDark text-brandBg text-xs font-black py-2.5">Visited</button>
-                      <button type="button" onClick={() => onVisit(l.id, 'noshow', {})} className="rounded-xl bg-brandDark/5 text-brandDark/70 text-xs font-black py-2.5">Didn&apos;t come</button>
-                      <button type="button" onClick={() => { setReFor(l.id); setReDate(''); }} className="rounded-xl bg-brandDark/5 text-brandDark/70 text-xs font-black py-2.5">Reschedule</button>
+                      <button type="button" onClick={() => onVisit(l.id, 'noshow', {})} className="rounded-xl bg-brandDark/5 text-ink/70 text-xs font-black py-2.5">Didn&apos;t come</button>
+                      <button type="button" onClick={() => { setReFor(l.id); setReDate(''); }} className="rounded-xl bg-brandDark/5 text-ink/70 text-xs font-black py-2.5">Reschedule</button>
                     </div>
                   )}
                 </div>
@@ -2506,14 +2506,14 @@ function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout, onAdd
       </div>
       {fbFor && (
         <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4" onClick={() => setFbFor(null)}>
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-black text-brandDark">How did the visit go?</h3>
+          <div className="w-full max-w-sm rounded-2xl bg-cardbg p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-black text-ink">How did the visit go?</h3>
             <div className="mt-3 grid gap-1.5">
-              {VISIT_FEEDBACK.map((f) => <button key={f} type="button" onClick={() => setFb(f)} className={`text-left text-sm font-semibold rounded-xl px-3 py-2 border-2 ${fb === f ? 'border-brandYellow bg-brandYellow/15 text-brandDark' : 'border-brandDark/10 text-brandDark/70'}`}>{f}</button>)}
+              {VISIT_FEEDBACK.map((f) => <button key={f} type="button" onClick={() => setFb(f)} className={`text-left text-sm font-semibold rounded-xl px-3 py-2 border-2 ${fb === f ? 'border-brandYellow bg-brandYellow/15 text-ink' : 'border-ink/10 text-ink/70'}`}>{f}</button>)}
             </div>
-            <input value={fbNote} onChange={(e) => setFbNote(e.target.value)} placeholder="Note (optional)" className="mt-2 w-full rounded-xl border-2 border-brandDark/10 px-3 py-2 text-sm" />
+            <input value={fbNote} onChange={(e) => setFbNote(e.target.value)} placeholder="Note (optional)" className="mt-2 w-full rounded-xl border-2 border-ink/10 px-3 py-2 text-sm" />
             <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => setFbFor(null)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+              <button type="button" onClick={() => setFbFor(null)} className="text-sm font-semibold text-ink/60 px-3 py-2">Cancel</button>
               <button type="button" disabled={!fb} onClick={() => { const id = fbFor; setFbFor(null); if (id) onVisit(id, 'visited', { feedback: fb, note: fbNote.trim() }); }} className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Save</button>
             </div>
           </div>
@@ -2521,11 +2521,11 @@ function SiteTeamView({ leads, businessType, me, theme, onVisit, onLogout, onAdd
       )}
       {reFor && (
         <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4" onClick={() => setReFor(null)}>
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-black text-brandDark">New visit date</h3>
-            <input type="datetime-local" value={reDate} onChange={(e) => setReDate(e.target.value)} className="mt-3 w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" />
+          <div className="w-full max-w-sm rounded-2xl bg-cardbg p-5" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-black text-ink">New visit date</h3>
+            <input type="datetime-local" value={reDate} onChange={(e) => setReDate(e.target.value)} className="mt-3 w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" />
             <div className="mt-4 flex justify-end gap-2">
-              <button type="button" onClick={() => setReFor(null)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+              <button type="button" onClick={() => setReFor(null)} className="text-sm font-semibold text-ink/60 px-3 py-2">Cancel</button>
               <button type="button" disabled={!reDate} onClick={() => { const id = reFor; const d = reDate; setReFor(null); if (id && d) onVisit(id, 'rescheduled', { newDate: d }); }} className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Save</button>
             </div>
           </div>
@@ -2556,46 +2556,46 @@ function CustomersTab({ customers, businessType, canSeePhone = true, canAddSale 
   const avgSale = allPurchases.length ? Math.round(totalSales / allPurchases.length) : 0;
   return (
     <div className="p-4 sm:p-6 max-w-5xl mx-auto">
-      <h2 className="text-xl font-black text-brandDark mb-3">{label}</h2>
+      <h2 className="text-xl font-black text-ink mb-3">{label}</h2>
       {sorted.length > 0 && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-5">
-          <div className="rounded-2xl bg-white border-2 border-brandDark/10 px-3.5 py-3"><div className="text-lg font-black text-brandDark tabular-nums">{inr(monthBusiness)}</div><div className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 mt-0.5">This month</div></div>
-          <div className="rounded-2xl bg-white border-2 border-brandDark/10 px-3.5 py-3"><div className="text-lg font-black text-brandDark tabular-nums">{inr(totalSales)}</div><div className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 mt-0.5">Total business</div></div>
-          <div className="rounded-2xl bg-white border-2 border-brandDark/10 px-3.5 py-3"><div className="text-lg font-black text-brandDark tabular-nums">{repeatCount}</div><div className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 mt-0.5">Repeat {label.toLowerCase()}</div></div>
-          <div className="rounded-2xl bg-white border-2 border-brandDark/10 px-3.5 py-3"><div className="text-lg font-black text-brandDark tabular-nums">{inr(avgSale)}</div><div className="text-[10px] font-bold uppercase tracking-wide text-brandDark/40 mt-0.5">Average sale</div></div>
+          <div className="rounded-2xl bg-cardbg border-2 border-ink/10 px-3.5 py-3"><div className="text-lg font-black text-ink tabular-nums">{inr(monthBusiness)}</div><div className="text-[10px] font-bold uppercase tracking-wide text-ink/40 mt-0.5">This month</div></div>
+          <div className="rounded-2xl bg-cardbg border-2 border-ink/10 px-3.5 py-3"><div className="text-lg font-black text-ink tabular-nums">{inr(totalSales)}</div><div className="text-[10px] font-bold uppercase tracking-wide text-ink/40 mt-0.5">Total business</div></div>
+          <div className="rounded-2xl bg-cardbg border-2 border-ink/10 px-3.5 py-3"><div className="text-lg font-black text-ink tabular-nums">{repeatCount}</div><div className="text-[10px] font-bold uppercase tracking-wide text-ink/40 mt-0.5">Repeat {label.toLowerCase()}</div></div>
+          <div className="rounded-2xl bg-cardbg border-2 border-ink/10 px-3.5 py-3"><div className="text-lg font-black text-ink tabular-nums">{inr(avgSale)}</div><div className="text-[10px] font-bold uppercase tracking-wide text-ink/40 mt-0.5">Average sale</div></div>
         </div>
       )}
       {sorted.length === 0 ? (
-        <div className="rounded-2xl border-2 border-dashed border-brandDark/15 p-8 text-center text-brandDark/50 text-sm">No {label.toLowerCase()} yet. When you mark a lead <b>Converted</b>, they appear here with the sale.</div>
+        <div className="rounded-2xl border-2 border-dashed border-ink/15 p-8 text-center text-ink/50 text-sm">No {label.toLowerCase()} yet. When you mark a lead <b>Converted</b>, they appear here with the sale.</div>
       ) : (
         <div className="grid gap-2.5">
           {sorted.map((c) => (
-            <div key={c.id} className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
+            <div key={c.id} className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-black text-brandDark truncate">{c.name}</span>
-                    {c.repeat && <span className="text-[10px] font-black uppercase tracking-wide rounded-full bg-brandYellow/25 text-brandDark px-2 py-0.5">Repeat</span>}
+                    <span className="font-black text-ink truncate">{c.name}</span>
+                    {c.repeat && <span className="text-[10px] font-black uppercase tracking-wide rounded-full bg-brandYellow/25 text-ink px-2 py-0.5">Repeat</span>}
                   </div>
-                  {c.phone && <div className="text-xs font-semibold text-brandDark/50 tabular-nums">{mask(c.phone)}</div>}
+                  {c.phone && <div className="text-xs font-semibold text-ink/50 tabular-nums">{mask(c.phone)}</div>}
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="text-base font-black text-brandDark tabular-nums">{inr(c.total)}</div>
-                  <div className="text-[11px] text-brandDark/40">{(c.purchases || []).length} purchase{(c.purchases || []).length > 1 ? 's' : ''}</div>
+                  <div className="text-base font-black text-ink tabular-nums">{inr(c.total)}</div>
+                  <div className="text-[11px] text-ink/40">{(c.purchases || []).length} purchase{(c.purchases || []).length > 1 ? 's' : ''}</div>
                 </div>
               </div>
               {(c.purchases || []).length > 0 && (
-                <div className="mt-2 grid gap-1 border-t border-brandDark/10 pt-2">
+                <div className="mt-2 grid gap-1 border-t border-ink/10 pt-2">
                   {[...c.purchases].sort((a, b) => (b.date || '').localeCompare(a.date || '')).map((p, i) => (
                     <div key={i} className="flex items-center justify-between text-xs">
-                      <span className="text-brandDark/60 truncate">{p.item || 'Purchase'} <span className="text-brandDark/35">· {p.date}</span></span>
-                      <span className="font-bold text-brandDark tabular-nums">{inr(p.amount)}</span>
+                      <span className="text-ink/60 truncate">{p.item || 'Purchase'} <span className="text-ink/35">· {p.date}</span></span>
+                      <span className="font-bold text-ink tabular-nums">{inr(p.amount)}</span>
                     </div>
                   ))}
                 </div>
               )}
               {canAddSale && onAddSale && (
-                <button type="button" onClick={() => openSale(c)} className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-brandDark/[0.06] hover:bg-brandDark/10 text-brandDark text-xs font-bold px-3 py-1.5">
+                <button type="button" onClick={() => openSale(c)} className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-brandDark/[0.06] hover:bg-brandDark/10 text-ink text-xs font-bold px-3 py-1.5">
                   <span className="text-sm leading-none">+</span> Add sale
                 </button>
               )}
@@ -2607,19 +2607,19 @@ function CustomersTab({ customers, businessType, canSeePhone = true, canAddSale 
       {/* Add repeat sale modal */}
       {saleFor && onAddSale && (
         <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4" onClick={() => setSaleFor(null)}>
-          <div className="w-full max-w-sm rounded-2xl bg-white p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-black text-brandDark">Add a sale</h3>
-            <p className="text-xs text-brandDark/50 mb-3">For {saleFor.name}. Adds to their total and marks them Repeat.</p>
+          <div className="w-full max-w-sm rounded-2xl bg-cardbg p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-black text-ink">Add a sale</h3>
+            <p className="text-xs text-ink/50 mb-3">For {saleFor.name}. Adds to their total and marks them Repeat.</p>
             <div className="grid gap-3">
-              <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">Amount (₹) <span className="text-rose-500">*</span></span>
-                <input value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" placeholder="e.g. 5000" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" autoFocus /></label>
-              <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">Date <span className="text-rose-500">*</span></span>
-                <input type="date" value={dt} onChange={(e) => setDt(e.target.value)} className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
-              <label className="grid gap-1"><span className="text-xs font-bold text-brandDark/60">What they bought <span className="font-medium text-brandDark/35">(optional)</span></span>
-                <input value={itm} onChange={(e) => setItm(e.target.value)} placeholder="e.g. Repeat order" className="w-full rounded-xl border-2 border-brandDark/10 px-3 py-2.5 text-sm" /></label>
+              <label className="grid gap-1"><span className="text-xs font-bold text-ink/60">Amount (₹) <span className="text-rose-500">*</span></span>
+                <input value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" placeholder="e.g. 5000" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" autoFocus /></label>
+              <label className="grid gap-1"><span className="text-xs font-bold text-ink/60">Date <span className="text-rose-500">*</span></span>
+                <input type="date" value={dt} onChange={(e) => setDt(e.target.value)} className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
+              <label className="grid gap-1"><span className="text-xs font-bold text-ink/60">What they bought <span className="font-medium text-ink/35">(optional)</span></span>
+                <input value={itm} onChange={(e) => setItm(e.target.value)} placeholder="e.g. Repeat order" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
             </div>
             <div className="mt-4 flex items-center justify-end gap-2">
-              <button type="button" onClick={() => setSaleFor(null)} className="text-sm font-semibold text-brandDark/60 px-3 py-2">Cancel</button>
+              <button type="button" onClick={() => setSaleFor(null)} className="text-sm font-semibold text-ink/60 px-3 py-2">Cancel</button>
               <button type="button" disabled={!(Number(amt) > 0) || !dt} onClick={() => { const c = saleFor; const a = Number(amt); setSaleFor(null); if (c && a > 0 && dt) onAddSale(c.id, { amount: a, date: dt, item: itm.trim() }); }} className="text-sm font-bold rounded-xl bg-brandDark text-brandBg px-4 py-2 disabled:opacity-40">Save sale</button>
             </div>
           </div>
@@ -2646,7 +2646,7 @@ function CalendarTab({ plans, todayKey, onAct, leads = [], invoices = [], busine
     if (l.visit?.status === 'rescheduled') return { text: '↻ Rescheduled', cls: 'text-amber-700' };
     const day = (when || '').slice(0, 10);
     if (day && day < todayKey && l.status !== 'Closed Won') return { text: '⚠ Not visited', cls: 'text-rose-600' };
-    return { text: apptWordCal, cls: 'text-brandDark/50' };
+    return { text: apptWordCal, cls: 'text-ink/50' };
   };
   const apptEvents = useMemo(() => leads
     .map((l) => ({ l, when: l.details?.[dateKey] || '' }))
@@ -2697,18 +2697,18 @@ function CalendarTab({ plans, todayKey, onAct, leads = [], invoices = [], busine
       {/* Header */}
       <div>
         <h2 className="text-2xl font-black">Calendar</h2>
-        <p className="text-sm font-medium text-brandDark/55">Your content, appointments, follow-ups{showPayments ? ' and payments' : ''} — all in one place.</p>
+        <p className="text-sm font-medium text-ink/55">Your content, appointments, follow-ups{showPayments ? ' and payments' : ''} — all in one place.</p>
       </div>
 
       {/* Step 9 / Phase 9: appointments + follow-ups + payments for the current month */}
       {(apptEvents.length > 0 || fuEvents.length > 0 || payEvents.length > 0) && (
-        <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-4">
+        <div className="rounded-3xl bg-cardbg border-2 border-ink/10 p-4">
           <div className="flex items-center justify-between gap-2 flex-wrap">
-            <h3 className="font-black text-brandDark">This month</h3>
+            <h3 className="font-black text-ink">This month</h3>
             <div className="flex gap-1.5 flex-wrap">
-              <button type="button" onClick={() => setShowAppts((v) => !v)} className={`text-xs font-bold rounded-full px-3 py-1.5 border-2 transition ${showAppts ? 'border-violet-400 bg-violet-50 text-violet-700' : 'border-brandDark/10 text-brandDark/40'}`}>● {apptWordCal === 'site visit' ? 'Site visits' : apptWordCal === 'demo' ? 'Demos' : 'Appointments'}</button>
-              <button type="button" onClick={() => setShowFu((v) => !v)} className={`text-xs font-bold rounded-full px-3 py-1.5 border-2 transition ${showFu ? 'border-amber-400 bg-amber-50 text-amber-700' : 'border-brandDark/10 text-brandDark/40'}`}>● Follow-ups</button>
-              {showPayments && <button type="button" onClick={() => setShowPays((v) => !v)} className={`text-xs font-bold rounded-full px-3 py-1.5 border-2 transition ${showPays ? 'border-emerald-400 bg-emerald-50 text-emerald-700' : 'border-brandDark/10 text-brandDark/40'}`}>● Payments</button>}
+              <button type="button" onClick={() => setShowAppts((v) => !v)} className={`text-xs font-bold rounded-full px-3 py-1.5 border-2 transition ${showAppts ? 'border-violet-400 bg-violet-50 text-violet-700' : 'border-ink/10 text-ink/40'}`}>● {apptWordCal === 'site visit' ? 'Site visits' : apptWordCal === 'demo' ? 'Demos' : 'Appointments'}</button>
+              <button type="button" onClick={() => setShowFu((v) => !v)} className={`text-xs font-bold rounded-full px-3 py-1.5 border-2 transition ${showFu ? 'border-amber-400 bg-amber-50 text-amber-700' : 'border-ink/10 text-ink/40'}`}>● Follow-ups</button>
+              {showPayments && <button type="button" onClick={() => setShowPays((v) => !v)} className={`text-xs font-bold rounded-full px-3 py-1.5 border-2 transition ${showPays ? 'border-emerald-400 bg-emerald-50 text-emerald-700' : 'border-ink/10 text-ink/40'}`}>● Payments</button>}
             </div>
           </div>
           <div className="mt-3 grid gap-2">
@@ -2717,7 +2717,7 @@ function CalendarTab({ plans, todayKey, onAct, leads = [], invoices = [], busine
               const miss = vs.text === '⚠ Not visited' || vs.text === '✗ Did not come';
               return (
                 <button key={'a' + l.id} type="button" onClick={onGoLeads} className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left ${miss ? 'border-rose-200 bg-rose-50/50' : 'border-violet-200 bg-violet-50/50'}`}>
-                  <span className="min-w-0 truncate"><span className="font-bold text-brandDark">{l.name}</span> <span className={`text-xs ${vs.cls}`}>· {vs.text}</span></span>
+                  <span className="min-w-0 truncate"><span className="font-bold text-ink">{l.name}</span> <span className={`text-xs ${vs.cls}`}>· {vs.text}</span></span>
                   <span className={`text-xs font-bold shrink-0 ${miss ? 'text-rose-600' : 'text-violet-700'}`}>{fmtDT(when)}</span>
                 </button>
               );
@@ -2726,18 +2726,18 @@ function CalendarTab({ plans, todayKey, onAct, leads = [], invoices = [], busine
               const overdue = (when || '').slice(0, 10) < todayKey;
               return (
                 <button key={'f' + l.id} type="button" onClick={onGoLeads} className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left ${overdue ? 'border-rose-200 bg-rose-50/50' : 'border-amber-200 bg-amber-50/50'}`}>
-                  <span className="min-w-0 truncate"><span className="font-bold text-brandDark">{l.name}</span> <span className={`text-xs ${overdue ? 'text-rose-600' : 'text-amber-700'}`}>· follow-up{overdue ? ' (overdue)' : ''}</span></span>
+                  <span className="min-w-0 truncate"><span className="font-bold text-ink">{l.name}</span> <span className={`text-xs ${overdue ? 'text-rose-600' : 'text-amber-700'}`}>· follow-up{overdue ? ' (overdue)' : ''}</span></span>
                   <span className={`text-xs font-bold shrink-0 ${overdue ? 'text-rose-600' : 'text-amber-700'}`}>{fmtDT(when)}</span>
                 </button>
               );
             })}
             {showPays && payEvents.map(({ inv, when }) => (
               <button key={'p' + inv.id} type="button" onClick={onGoFinances} className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-left">
-                <span className="min-w-0 truncate"><span className="font-bold text-brandDark">Invoice {inv.number}</span> <span className="text-xs text-brandDark/50">· {inv.status}</span></span>
+                <span className="min-w-0 truncate"><span className="font-bold text-ink">Invoice {inv.number}</span> <span className="text-xs text-ink/50">· {inv.status}</span></span>
                 <span className="text-xs font-bold text-emerald-700 shrink-0">₹{(inv.due || inv.total || 0).toLocaleString('en-IN')} · {fmtDT(when)}</span>
               </button>
             ))}
-            {!(showAppts && apptEvents.length) && !(showFu && fuEvents.length) && !(showPays && payEvents.length) && <p className="text-sm text-brandDark/40">Nothing to show — toggle a filter above.</p>}
+            {!(showAppts && apptEvents.length) && !(showFu && fuEvents.length) && !(showPays && payEvents.length) && <p className="text-sm text-ink/40">Nothing to show — toggle a filter above.</p>}
           </div>
         </div>
       )}
@@ -2752,34 +2752,34 @@ function CalendarTab({ plans, todayKey, onAct, leads = [], invoices = [], busine
           <p className="text-3xl font-black leading-none">{doneCount}<span className="text-xl text-brandBg/45">/{target}</span></p>
           <p className="mb-0.5 text-sm font-semibold text-brandBg/60">published</p>
         </div>
-        <div className="mt-3 h-2.5 rounded-full bg-brandBg/15 overflow-hidden"><div className="h-full rounded-full bg-brandYellow transition-all" style={{ width: `${pct}%` }} /></div>
+        <div className="mt-3 h-2.5 rounded-full bg-canvas/15 overflow-hidden"><div className="h-full rounded-full bg-brandYellow transition-all" style={{ width: `${pct}%` }} /></div>
         <div className="mt-3 grid grid-cols-3 gap-2 text-center">
-          <div className="rounded-xl bg-brandBg/10 py-2"><p className="text-lg font-black leading-none text-emerald-300">{doneCount}</p><p className="text-[10px] font-bold uppercase tracking-wide text-brandBg/55 mt-1">Published</p></div>
-          <div className="rounded-xl bg-brandBg/10 py-2"><p className="text-lg font-black leading-none text-sky-300">{willGoCount}</p><p className="text-[10px] font-bold uppercase tracking-wide text-brandBg/55 mt-1">Will go</p></div>
-          <div className="rounded-xl bg-brandBg/10 py-2"><p className="text-lg font-black leading-none text-amber-300">{leftCount}</p><p className="text-[10px] font-bold uppercase tracking-wide text-brandBg/55 mt-1">Left</p></div>
+          <div className="rounded-xl bg-canvas/10 py-2"><p className="text-lg font-black leading-none text-emerald-300">{doneCount}</p><p className="text-[10px] font-bold uppercase tracking-wide text-brandBg/55 mt-1">Published</p></div>
+          <div className="rounded-xl bg-canvas/10 py-2"><p className="text-lg font-black leading-none text-sky-300">{willGoCount}</p><p className="text-[10px] font-bold uppercase tracking-wide text-brandBg/55 mt-1">Will go</p></div>
+          <div className="rounded-xl bg-canvas/10 py-2"><p className="text-lg font-black leading-none text-amber-300">{leftCount}</p><p className="text-[10px] font-bold uppercase tracking-wide text-brandBg/55 mt-1">Left</p></div>
         </div>
         {carriedIn > 0 && <p className="mt-3 inline-flex items-start gap-1.5 text-xs font-semibold text-brandBg/75"><Plus className="w-3.5 h-3.5 mt-0.5 shrink-0 text-brandYellow" strokeWidth={2.6} /> {carriedIn} piece{carriedIn > 1 ? 's' : ''} carried over from last month, added to this month&apos;s count.</p>}
         {leftCount > 0 && <p className="mt-1.5 inline-flex items-start gap-1.5 text-xs font-semibold text-amber-200"><Clock className="w-3.5 h-3.5 mt-0.5 shrink-0" strokeWidth={2.6} /> {leftCount} not posted yet — {leftCount > 1 ? 'these carry' : 'this carries'} into next month, so you never lose content you&apos;ve paid for.</p>}
-        {waitingCount > 0 && <button type="button" onClick={() => { setView('list'); setFilter('approve'); }} className="mt-3 w-full rounded-xl bg-brandYellow text-brandDark text-sm font-black py-2.5 inline-flex items-center justify-center gap-1.5"><Clock className="w-4 h-4" strokeWidth={2.6} /> {waitingCount} waiting for your approval</button>}
+        {waitingCount > 0 && <button type="button" onClick={() => { setView('list'); setFilter('approve'); }} className="mt-3 w-full rounded-xl bg-brandYellow text-ink text-sm font-black py-2.5 inline-flex items-center justify-center gap-1.5"><Clock className="w-4 h-4" strokeWidth={2.6} /> {waitingCount} waiting for your approval</button>}
       </div>
 
       {/* Controls: Calendar / List view toggle · (list filter) · month nav */}
       <div className="flex items-center gap-2 flex-wrap">
-        <div className="flex bg-white border-2 border-brandDark/10 rounded-2xl p-1">
-          <button type="button" onClick={() => setView('grid')} className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-bold transition ${view === 'grid' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}><Calendar className="w-3.5 h-3.5" strokeWidth={2.4} /> Calendar</button>
-          <button type="button" onClick={() => setView('list')} className={`rounded-xl px-3.5 py-1.5 text-sm font-bold transition ${view === 'list' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>List</button>
+        <div className="flex bg-cardbg border-2 border-ink/10 rounded-2xl p-1">
+          <button type="button" onClick={() => setView('grid')} className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-sm font-bold transition ${view === 'grid' ? 'bg-brandDark text-white' : 'text-ink/55'}`}><Calendar className="w-3.5 h-3.5" strokeWidth={2.4} /> Calendar</button>
+          <button type="button" onClick={() => setView('list')} className={`rounded-xl px-3.5 py-1.5 text-sm font-bold transition ${view === 'list' ? 'bg-brandDark text-white' : 'text-ink/55'}`}>List</button>
         </div>
         {view === 'list' && (
-          <div className="flex bg-white border-2 border-brandDark/10 rounded-2xl p-1">
-            <button type="button" onClick={() => setFilter('all')} className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${filter === 'all' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}>All</button>
-            <button type="button" onClick={() => setFilter('approve')} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold transition ${filter === 'approve' ? 'bg-brandDark text-white' : 'text-brandDark/55'}`}><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Need OK{waitingCount > 0 ? ` ${waitingCount}` : ''}</button>
+          <div className="flex bg-cardbg border-2 border-ink/10 rounded-2xl p-1">
+            <button type="button" onClick={() => setFilter('all')} className={`rounded-xl px-3 py-1.5 text-sm font-bold transition ${filter === 'all' ? 'bg-brandDark text-white' : 'text-ink/55'}`}>All</button>
+            <button type="button" onClick={() => setFilter('approve')} className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-bold transition ${filter === 'approve' ? 'bg-brandDark text-white' : 'text-ink/55'}`}><Clock className="w-3.5 h-3.5" strokeWidth={2.4} /> Need OK{waitingCount > 0 ? ` ${waitingCount}` : ''}</button>
           </div>
         )}
         {(view === 'grid' || filter === 'all') && (
           <div className="ml-auto flex items-center gap-1">
-            <button type="button" onClick={() => shift(-1)} className="w-9 h-9 rounded-xl bg-white border-2 border-brandDark/10 font-black" aria-label="Previous month">‹</button>
-            <span className="font-black text-sm text-brandDark text-center min-w-[112px]">{label}</span>
-            <button type="button" onClick={() => shift(1)} className="w-9 h-9 rounded-xl bg-white border-2 border-brandDark/10 font-black" aria-label="Next month">›</button>
+            <button type="button" onClick={() => shift(-1)} className="w-9 h-9 rounded-xl bg-cardbg border-2 border-ink/10 font-black" aria-label="Previous month">‹</button>
+            <span className="font-black text-sm text-ink text-center min-w-[112px]">{label}</span>
+            <button type="button" onClick={() => shift(1)} className="w-9 h-9 rounded-xl bg-cardbg border-2 border-ink/10 font-black" aria-label="Next month">›</button>
           </div>
         )}
       </div>
@@ -2789,7 +2789,7 @@ function CalendarTab({ plans, todayKey, onAct, leads = [], invoices = [], busine
       ) : (
         <>
           {list.length === 0 && (
-            <p className="rounded-3xl bg-white border-2 border-brandDark/10 p-6 text-center font-semibold text-brandDark/60">
+            <p className="rounded-3xl bg-cardbg border-2 border-ink/10 p-6 text-center font-semibold text-ink/60">
               {filter === 'approve' ? '🎉 Nothing waiting. All caught up!' : 'Nothing planned this month yet.'}
             </p>
           )}
@@ -2804,10 +2804,10 @@ function CalendarTab({ plans, todayKey, onAct, leads = [], invoices = [], busine
       {/* Day detail popup */}
       {openDay && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setOpenDay(null)}>
-          <div className="w-full sm:max-w-md bg-brandBg rounded-t-3xl sm:rounded-3xl p-4 shadow-2xl max-h-[82vh] overflow-y-auto" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+          <div className="w-full sm:max-w-md bg-canvas rounded-t-3xl sm:rounded-3xl p-4 shadow-2xl max-h-[82vh] overflow-y-auto" onClick={(e) => e.stopPropagation()} style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-base font-black text-brandDark">{new Date(openDay).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
-              <button type="button" onClick={() => setOpenDay(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-brandDark/50 font-bold">✕</button>
+              <h3 className="text-base font-black text-ink">{new Date(openDay).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
+              <button type="button" onClick={() => setOpenDay(null)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold">✕</button>
             </div>
             <div className="grid gap-3">
               {monthPlans.filter((p) => p.date === openDay).map((p) => <PlanCard key={p.id} p={p} todayKey={todayKey} onAct={onAct} />)}
@@ -2830,9 +2830,9 @@ function MonthGrid({ month, monthPlans, todayKey, statusColor, onOpenDay }: { mo
   const cells: (number | null)[] = [...Array(firstDow).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
   const dows = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
   return (
-    <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-2.5 sm:p-4 shadow-card">
+    <div className="rounded-3xl bg-cardbg border-2 border-ink/10 p-2.5 sm:p-4 shadow-card">
       <div className="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1">
-        {dows.map((d, i) => <div key={i} className="text-center text-[10px] sm:text-xs font-black uppercase tracking-wide text-brandDark/35 py-1">{d}</div>)}
+        {dows.map((d, i) => <div key={i} className="text-center text-[10px] sm:text-xs font-black uppercase tracking-wide text-ink/35 py-1">{d}</div>)}
       </div>
       <div className="grid grid-cols-7 gap-1 sm:gap-1.5">
         {cells.map((d, i) => {
@@ -2841,17 +2841,17 @@ function MonthGrid({ month, monthPlans, todayKey, statusColor, onOpenDay }: { mo
           const items = byDay[d] || [];
           const isToday = key === todayKey;
           return (
-            <button key={i} type="button" disabled={!items.length} onClick={() => items.length && onOpenDay(key)} className={`min-h-[50px] sm:min-h-[88px] rounded-lg sm:rounded-xl border p-1 sm:p-1.5 flex flex-col text-left transition ${isToday ? 'border-brandYellow bg-brandYellow/10' : 'border-brandDark/[0.08] bg-white'} ${items.length ? 'hover:border-brandDark/25 cursor-pointer' : 'opacity-50'}`}>
-              <span className={`text-[10px] sm:text-xs font-bold ${isToday ? 'text-brandDark' : 'text-brandDark/45'}`}>{d}</span>
+            <button key={i} type="button" disabled={!items.length} onClick={() => items.length && onOpenDay(key)} className={`min-h-[50px] sm:min-h-[88px] rounded-lg sm:rounded-xl border p-1 sm:p-1.5 flex flex-col text-left transition ${isToday ? 'border-brandYellow bg-brandYellow/10' : 'border-ink/[0.08] bg-cardbg'} ${items.length ? 'hover:border-ink/25 cursor-pointer' : 'opacity-50'}`}>
+              <span className={`text-[10px] sm:text-xs font-bold ${isToday ? 'text-ink' : 'text-ink/45'}`}>{d}</span>
               {items.length > 0 && (
                 <div className="mt-auto">
                   <div className="hidden sm:grid gap-0.5">
                     {items.slice(0, 3).map((p) => <span key={p.id} className={`truncate rounded px-1 py-0.5 text-[9px] font-bold text-white ${statusColor(p)}`}>{p.title}</span>)}
-                    {items.length > 3 && <span className="text-[9px] font-bold text-brandDark/40 px-1">+{items.length - 3} more</span>}
+                    {items.length > 3 && <span className="text-[9px] font-bold text-ink/40 px-1">+{items.length - 3} more</span>}
                   </div>
                   <div className="flex sm:hidden flex-wrap gap-0.5">
                     {items.slice(0, 4).map((p) => <span key={p.id} className={`h-1.5 w-1.5 rounded-full ${statusColor(p)}`} />)}
-                    {items.length > 4 && <span className="text-[8px] font-bold text-brandDark/40">+{items.length - 4}</span>}
+                    {items.length > 4 && <span className="text-[8px] font-bold text-ink/40">+{items.length - 4}</span>}
                   </div>
                 </div>
               )}
@@ -2860,7 +2860,7 @@ function MonthGrid({ month, monthPlans, todayKey, statusColor, onOpenDay }: { mo
         })}
       </div>
       {/* Legend */}
-      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] sm:text-[11px] font-bold text-brandDark/55">
+      <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[10px] sm:text-[11px] font-bold text-ink/55">
         <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-emerald-500" /> Published</span>
         <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-sky-500" /> Scheduled</span>
         <span className="inline-flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-amber-500" /> Need OK</span>
@@ -2903,16 +2903,16 @@ function PlanCard({ p, todayKey, onAct }: { p: PortalPlan; todayKey: string; onA
   };
 
   return (
-    <div className={`rounded-2xl border-2 p-4 ${need ? 'bg-brandYellow/[0.06] border-brandYellow' : 'bg-white border-brandDark/10'}`}>
+    <div className={`rounded-2xl border-2 p-4 ${need ? 'bg-brandYellow/[0.06] border-brandYellow' : 'bg-cardbg border-ink/10'}`}>
       <div className="flex items-center gap-4 flex-wrap">
         <div className="w-11 text-center shrink-0">
           <p className={`text-xl font-black leading-none ${isToday ? 'text-emerald-600' : ''}`}>{dayNum}</p>
-          <p className="text-[10px] font-bold text-brandDark/45 uppercase mt-0.5">{isToday ? 'Today' : wd}</p>
+          <p className="text-[10px] font-bold text-ink/45 uppercase mt-0.5">{isToday ? 'Today' : wd}</p>
         </div>
         <span className="grid place-items-center h-14 w-14 rounded-xl bg-gradient-to-br from-brandSurface to-brandDark text-2xl shrink-0">{EMOJI[p.kind] || '📌'}</span>
         <div className="flex-1 min-w-[150px]">
           <p className="font-black leading-snug">{p.title}</p>
-          <p className="text-xs text-brandDark/50">
+          <p className="text-xs text-ink/50">
             {p.kind}
             {p.platforms.length && isContent(p.kind) ? ` · ${p.platforms.join(', ')}` : ''}
             {p.time ? ` · ${time12(p.time)}` : ''}
@@ -2921,29 +2921,29 @@ function PlanCard({ p, todayKey, onAct }: { p: PortalPlan; todayKey: string; onA
         </div>
         <div className="flex flex-wrap gap-2 ml-auto">
           {p.previewUrl && (
-            <a href={p.previewUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-brandDark/15 px-3.5 py-2 text-sm font-bold"><ExternalLink className="w-4 h-4" strokeWidth={2.4} /> See design</a>
+            <a href={p.previewUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg border-2 border-ink/15 px-3.5 py-2 text-sm font-bold"><ExternalLink className="w-4 h-4" strokeWidth={2.4} /> See design</a>
           )}
           {canAct && mode === 'idle' && (
             <>
-              <button type="button" disabled={busy} onClick={() => send('approve')} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-brandDark px-4 py-2 text-sm font-bold disabled:opacity-50"><Check className="w-4 h-4" strokeWidth={2.6} /> {busy ? '…' : 'Approve'}</button>
-              <button type="button" disabled={busy} onClick={() => setMode('change')} className="inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-brandDark/15 text-brandDark px-4 py-2 text-sm font-bold"><PenLine className="w-4 h-4" strokeWidth={2.4} /> Request change</button>
+              <button type="button" disabled={busy} onClick={() => send('approve')} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-ink px-4 py-2 text-sm font-bold disabled:opacity-50"><Check className="w-4 h-4" strokeWidth={2.6} /> {busy ? '…' : 'Approve'}</button>
+              <button type="button" disabled={busy} onClick={() => setMode('change')} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg border-2 border-ink/15 text-ink px-4 py-2 text-sm font-bold"><PenLine className="w-4 h-4" strokeWidth={2.4} /> Request change</button>
             </>
           )}
         </div>
       </div>
       {p.clientComment && (
-        <p className="mt-3 rounded-xl bg-brandBg px-3 py-2 text-sm">
+        <p className="mt-3 rounded-xl bg-canvas px-3 py-2 text-sm">
           <b>Your note:</b> {p.clientComment}
         </p>
       )}
       {mode === 'change' && (
         <div className="mt-3 grid gap-2">
-          <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={3} maxLength={500} placeholder="Jaise: text bada karo, offer ₹999 likho, photo badlo…" className="w-full rounded-xl border-2 border-brandDark/15 px-3 py-2 font-semibold outline-none focus:border-brandYellow" />
+          <textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={3} maxLength={500} placeholder="Jaise: text bada karo, offer ₹999 likho, photo badlo…" className="w-full rounded-xl border-2 border-ink/15 px-3 py-2 font-semibold outline-none focus:border-brandYellow" />
           <div className="flex gap-2">
             <button type="button" disabled={busy} onClick={() => send('change')} className="rounded-xl bg-brandDark text-white px-4 py-2 text-sm font-bold disabled:opacity-50">
               {busy ? 'Sending…' : 'Send to team'}
             </button>
-            <button type="button" onClick={() => setMode('idle')} className="rounded-xl border-2 border-brandDark/15 px-4 py-2 text-sm font-bold">
+            <button type="button" onClick={() => setMode('idle')} className="rounded-xl border-2 border-ink/15 px-4 py-2 text-sm font-bold">
               Cancel
             </button>
           </div>
@@ -2969,51 +2969,51 @@ function PaymentsTab({ data }: { data: PortalSnapshot }) {
       <h2 className="text-2xl font-black">Finances</h2>
       {/* Summary */}
       <div className="grid grid-cols-3 gap-3">
-        <div className="rounded-2xl bg-white border border-brandDark/[0.08] p-4 shadow-card flex flex-col gap-2"><span className="h-1.5 w-6 rounded-full bg-brandDark/20" /><p className="text-xl sm:text-[26px] font-black leading-none tracking-tight">{inr(totalBilled)}</p><p className="text-[11px] font-bold uppercase tracking-wide text-brandDark/40">Total billed</p></div>
-        <div className="rounded-2xl bg-white border border-brandDark/[0.08] p-4 shadow-card flex flex-col gap-2"><span className="h-1.5 w-6 rounded-full bg-emerald-500" /><p className="text-xl sm:text-[26px] font-black leading-none tracking-tight text-emerald-600">{inr(totalPaid)}</p><p className="text-[11px] font-bold uppercase tracking-wide text-brandDark/40">Paid</p></div>
-        <div className="rounded-2xl bg-white border border-brandDark/[0.08] p-4 shadow-card flex flex-col gap-2"><span className="h-1.5 w-6 rounded-full bg-brandYellow" /><p className={`text-xl sm:text-[26px] font-black leading-none tracking-tight ${totalDue > 0 ? 'text-rose-600' : 'text-brandDark'}`}>{inr(totalDue)}</p><p className="text-[11px] font-bold uppercase tracking-wide text-brandDark/40">Due now</p></div>
+        <div className="rounded-2xl bg-cardbg border border-ink/[0.08] p-4 shadow-card flex flex-col gap-2"><span className="h-1.5 w-6 rounded-full bg-brandDark/20" /><p className="text-xl sm:text-[26px] font-black leading-none tracking-tight">{inr(totalBilled)}</p><p className="text-[11px] font-bold uppercase tracking-wide text-ink/40">Total billed</p></div>
+        <div className="rounded-2xl bg-cardbg border border-ink/[0.08] p-4 shadow-card flex flex-col gap-2"><span className="h-1.5 w-6 rounded-full bg-emerald-500" /><p className="text-xl sm:text-[26px] font-black leading-none tracking-tight text-emerald-600">{inr(totalPaid)}</p><p className="text-[11px] font-bold uppercase tracking-wide text-ink/40">Paid</p></div>
+        <div className="rounded-2xl bg-cardbg border border-ink/[0.08] p-4 shadow-card flex flex-col gap-2"><span className="h-1.5 w-6 rounded-full bg-brandYellow" /><p className={`text-xl sm:text-[26px] font-black leading-none tracking-tight ${totalDue > 0 ? 'text-rose-600' : 'text-ink'}`}>{inr(totalDue)}</p><p className="text-[11px] font-bold uppercase tracking-wide text-ink/40">Due now</p></div>
       </div>
-      {list.length === 0 && <p className="rounded-3xl bg-white border-2 border-brandDark/10 p-6 text-center font-semibold text-brandDark/60">No invoices yet.</p>}
+      {list.length === 0 && <p className="rounded-3xl bg-cardbg border-2 border-ink/10 p-6 text-center font-semibold text-ink/60">No invoices yet.</p>}
       <div className="grid gap-3">
         {list.map((i) => {
           const paid = i.due <= 0.5;
           return (
-            <div key={i.id} className={`rounded-2xl border-2 p-4 ${paid ? 'bg-white border-brandDark/10' : 'bg-red-50/40 border-red-200'}`}>
+            <div key={i.id} className={`rounded-2xl border-2 p-4 ${paid ? 'bg-cardbg border-ink/10' : 'bg-red-50/40 border-red-200'}`}>
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex-1 min-w-[150px]">
                   <p className="font-black text-sm flex items-center gap-1.5 flex-wrap">Invoice {i.number}
-                    <span className={`inline-flex items-center rounded-md text-[10px] font-bold px-1.5 py-0.5 ${i.gst ? 'bg-emerald-100 text-emerald-700' : 'bg-brandDark/5 text-brandDark/45'}`}>{i.gst ? `GST${i.taxRate ? ` ${i.taxRate}%` : ''}` : 'No GST'}</span>
+                    <span className={`inline-flex items-center rounded-md text-[10px] font-bold px-1.5 py-0.5 ${i.gst ? 'bg-emerald-100 text-emerald-700' : 'bg-brandDark/5 text-ink/45'}`}>{i.gst ? `GST${i.taxRate ? ` ${i.taxRate}%` : ''}` : 'No GST'}</span>
                   </p>
-                  <p className="text-xs text-brandDark/50">Billed {niceDay(i.issueDate)}{!paid && i.dueDate ? ` · due ${niceDay(i.dueDate)}` : ''}</p>
+                  <p className="text-xs text-ink/50">Billed {niceDay(i.issueDate)}{!paid && i.dueDate ? ` · due ${niceDay(i.dueDate)}` : ''}</p>
                 </div>
                 <div className="text-right">
                   <p className="font-black text-lg leading-none whitespace-nowrap">{inr(i.total)}</p>
-                  <p className="text-[11px] font-semibold text-brandDark/50 mt-0.5 whitespace-nowrap">Paid {inr(i.paid)}{i.due > 0.5 ? ` · Due ${inr(i.due)}` : ''}</p>
+                  <p className="text-[11px] font-semibold text-ink/50 mt-0.5 whitespace-nowrap">Paid {inr(i.paid)}{i.due > 0.5 ? ` · Due ${inr(i.due)}` : ''}</p>
                 </div>
-                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${paid ? 'bg-emerald-100 text-emerald-800' : i.status === 'Overdue' ? 'bg-red-100 text-red-800' : 'bg-brandYellow/30 text-brandDark'}`}>
+                <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${paid ? 'bg-emerald-100 text-emerald-800' : i.status === 'Overdue' ? 'bg-red-100 text-red-800' : 'bg-brandYellow/30 text-ink'}`}>
                   {paid ? <><Check className="w-3.5 h-3.5" strokeWidth={2.6} /> Paid</> : <><span className="h-1.5 w-1.5 rounded-full bg-current" /> {i.status === 'Overdue' ? 'Overdue' : 'Due'}</>}
                 </span>
                 {!paid && data.upiId && (
-                  <a href={upi(i.due, i.number)} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm"><CreditCard className="w-4 h-4" strokeWidth={2.4} /> Pay with UPI</a>
+                  <a href={upi(i.due, i.number)} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-ink font-black px-4 py-2.5 text-sm"><CreditCard className="w-4 h-4" strokeWidth={2.4} /> Pay with UPI</a>
                 )}
               </div>
               {i.payments && i.payments.length > 0 ? (
-                <div className="mt-3 border-t border-brandDark/[0.06] pt-2.5 grid gap-1.5">
+                <div className="mt-3 border-t border-ink/[0.06] pt-2.5 grid gap-1.5">
                   {i.payments.map((p, k) => (
                     <div key={k} className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-brandDark/60">{MODE_EMOJI[p.mode] || '•'} Paid by {p.mode}{p.date ? ` · ${niceDay(p.date)}` : ''}</span>
+                      <span className="font-semibold text-ink/60">{MODE_EMOJI[p.mode] || '•'} Paid by {p.mode}{p.date ? ` · ${niceDay(p.date)}` : ''}</span>
                       <span className="font-bold text-emerald-600">{inr(p.amount)}</span>
                     </div>
                   ))}
                 </div>
               ) : paid && i.paidDate ? (
-                <p className="mt-2.5 border-t border-brandDark/[0.06] pt-2 text-xs font-semibold text-emerald-600">✓ Paid on {niceDay(i.paidDate)}</p>
+                <p className="mt-2.5 border-t border-ink/[0.06] pt-2 text-xs font-semibold text-emerald-600">✓ Paid on {niceDay(i.paidDate)}</p>
               ) : null}
             </div>
           );
         })}
       </div>
-      {data.upiId && <p className="text-center text-xs text-brandDark/50">UPI ID: <b>{data.upiId}</b> · After paying, please WhatsApp us the screenshot 🙏</p>}
+      {data.upiId && <p className="text-center text-xs text-ink/50">UPI ID: <b>{data.upiId}</b> · After paying, please WhatsApp us the screenshot 🙏</p>}
     </div>
   );
 }
@@ -3024,17 +3024,17 @@ function DocsTab({ data }: { data: PortalSnapshot }) {
   return (
     <div className="grid grid-cols-1 gap-4">
       <h2 className="text-2xl font-black">Documents</h2>
-      {data.docs.length === 0 && <p className="rounded-3xl bg-white border-2 border-brandDark/10 p-6 text-center font-semibold text-brandDark/60">No documents yet. Proposals, agreements and reports will show here.</p>}
+      {data.docs.length === 0 && <p className="rounded-3xl bg-cardbg border-2 border-ink/10 p-6 text-center font-semibold text-ink/60">No documents yet. Proposals, agreements and reports will show here.</p>}
       <div className="grid gap-3">
         {data.docs.map((d, i) => (
-          <div key={i} className="flex items-center gap-4 rounded-2xl bg-white border-2 border-brandDark/10 p-4">
-            <span className="grid place-items-center h-11 w-11 rounded-xl bg-brandYellow/20 text-brandDark shrink-0"><FileText className="w-5 h-5" strokeWidth={2.2} /></span>
+          <div key={i} className="flex items-center gap-4 rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
+            <span className="grid place-items-center h-11 w-11 rounded-xl bg-brandYellow/20 text-ink shrink-0"><FileText className="w-5 h-5" strokeWidth={2.2} /></span>
             <div className="flex-1 min-w-0">
               <p className="font-black text-sm truncate">{d.title}</p>
-              {d.date && <p className="text-xs text-brandDark/50">{niceDay(d.date)}</p>}
+              {d.date && <p className="text-xs text-ink/50">{niceDay(d.date)}</p>}
             </div>
             <a href={d.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-brandDark text-white text-sm font-bold px-4 py-2 shrink-0"><ExternalLink className="w-4 h-4" strokeWidth={2.4} /> View</a>
-            <a href={d.url} download target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-white border-2 border-brandDark/15 text-brandDark/70 text-sm font-bold px-3 py-2 shrink-0"><Download className="w-4 h-4" strokeWidth={2.4} /></a>
+            <a href={d.url} download target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg border-2 border-ink/15 text-ink/70 text-sm font-bold px-3 py-2 shrink-0"><Download className="w-4 h-4" strokeWidth={2.4} /></a>
           </div>
         ))}
       </div>
@@ -3060,7 +3060,7 @@ function IntegrationsTab({ data, webhookToken }: { data: PortalSnapshot; webhook
     <div className="grid grid-cols-1 gap-4">
       <div>
         <h2 className="text-xl sm:text-2xl font-black">Capture leads &amp; connect accounts</h2>
-        <p className="text-sm font-medium text-brandDark/55">Send every enquiry from your website and ads straight into your Leads — automatically.</p>
+        <p className="text-sm font-medium text-ink/55">Send every enquiry from your website and ads straight into your Leads — automatically.</p>
       </div>
 
       {/* Lead capture webhook */}
@@ -3070,7 +3070,7 @@ function IntegrationsTab({ data, webhookToken }: { data: PortalSnapshot; webhook
         {hookUrl ? (
           <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2">
             <code className="flex-1 min-w-0 rounded-xl bg-brandSurface/80 ring-1 ring-brandBg/10 px-3 py-2.5 text-xs sm:text-sm text-brandBg overflow-x-auto whitespace-nowrap">{hookUrl}</code>
-            <button type="button" onClick={copy} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shrink-0 w-full sm:w-auto">{copied ? <><Check className="w-4 h-4" strokeWidth={2.6} /> Copied</> : <><Download className="w-4 h-4" strokeWidth={2.4} /> Copy link</>}</button>
+            <button type="button" onClick={copy} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-ink font-black px-4 py-2.5 text-sm shrink-0 w-full sm:w-auto">{copied ? <><Check className="w-4 h-4" strokeWidth={2.6} /> Copied</> : <><Download className="w-4 h-4" strokeWidth={2.4} /> Copy link</>}</button>
           </div>
         ) : (
           <p className="mt-3 rounded-xl bg-brandSurface/80 px-3 py-2.5 text-sm text-brandBg/70">Your link is being set up — refresh in a moment, or <a className="underline font-bold" href={whatsappUrl('Hello, I need my lead-capture webhook link.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
@@ -3079,43 +3079,43 @@ function IntegrationsTab({ data, webhookToken }: { data: PortalSnapshot; webhook
 
       {/* How to use it */}
       <div className="grid gap-3 sm:grid-cols-2">
-        <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
+        <div className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
           <p className="flex items-center gap-2 font-black"><span className="grid place-items-center h-8 w-8 rounded-lg bg-brandDark text-brandYellow text-sm">🌐</span> Website form</p>
-          <p className="mt-2 text-sm text-brandDark/60">In your form tool (WordPress, Elementor, Shopify, etc.) add a <b>Webhook</b> action and paste the link above. Send <b>name</b>, <b>phone</b>, <b>email</b>.</p>
+          <p className="mt-2 text-sm text-ink/60">In your form tool (WordPress, Elementor, Shopify, etc.) add a <b>Webhook</b> action and paste the link above. Send <b>name</b>, <b>phone</b>, <b>email</b>.</p>
         </div>
-        <div className="rounded-2xl bg-white border-2 border-brandDark/10 p-4">
+        <div className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
           <p className="flex items-center gap-2 font-black"><span className="grid place-items-center h-8 w-8 rounded-lg bg-brandDark text-brandYellow text-sm">f</span> Meta (FB / Instagram) ads</p>
-          <p className="mt-2 text-sm text-brandDark/60">In <b>Zapier</b>: Facebook Lead Ads → <b>Webhooks POST</b> → paste the link above. Your ad leads arrive here instantly. Need help? <a className="font-bold underline" href={whatsappUrl('Hello, I want to connect Meta ads to my portal.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
+          <p className="mt-2 text-sm text-ink/60">In <b>Zapier</b>: Facebook Lead Ads → <b>Webhooks POST</b> → paste the link above. Your ad leads arrive here instantly. Need help? <a className="font-bold underline" href={whatsappUrl('Hello, I want to connect Meta ads to my portal.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
         </div>
       </div>
 
       {/* Listing-site leads by email */}
-      <div className="rounded-3xl bg-white border-2 border-brandDark/10 p-5 sm:p-6">
-        <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-brandDark/45"><Mail className="w-4 h-4" strokeWidth={2.4} /> Leads from IndiaMART, JustDial, 99acres, MagicBricks</p>
-        <p className="mt-1.5 font-medium text-brandDark/60 text-sm">These sites email you every lead. Forward those emails to the address below and each one becomes a lead here automatically — name, phone and all.</p>
+      <div className="rounded-3xl bg-cardbg border-2 border-ink/10 p-5 sm:p-6">
+        <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-ink/45"><Mail className="w-4 h-4" strokeWidth={2.4} /> Leads from IndiaMART, JustDial, 99acres, MagicBricks</p>
+        <p className="mt-1.5 font-medium text-ink/60 text-sm">These sites email you every lead. Forward those emails to the address below and each one becomes a lead here automatically — name, phone and all.</p>
         {leadEmail ? (
           <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2">
-            <code className="flex-1 min-w-0 rounded-xl bg-brandDark/5 ring-1 ring-brandDark/10 px-3 py-2.5 text-xs sm:text-sm text-brandDark overflow-x-auto whitespace-nowrap">{leadEmail}</code>
-            <button type="button" onClick={copyMail} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-brandDark font-black px-4 py-2.5 text-sm shrink-0 w-full sm:w-auto">{copiedMail ? <><Check className="w-4 h-4" strokeWidth={2.6} /> Copied</> : <><Download className="w-4 h-4" strokeWidth={2.4} /> Copy address</>}</button>
+            <code className="flex-1 min-w-0 rounded-xl bg-brandDark/5 ring-1 ring-brandDark/10 px-3 py-2.5 text-xs sm:text-sm text-ink overflow-x-auto whitespace-nowrap">{leadEmail}</code>
+            <button type="button" onClick={copyMail} className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-ink font-black px-4 py-2.5 text-sm shrink-0 w-full sm:w-auto">{copiedMail ? <><Check className="w-4 h-4" strokeWidth={2.6} /> Copied</> : <><Download className="w-4 h-4" strokeWidth={2.4} /> Copy address</>}</button>
           </div>
         ) : (
-          <p className="mt-3 rounded-xl bg-brandDark/5 px-3 py-2.5 text-sm text-brandDark/60">Being set up — refresh in a moment.</p>
+          <p className="mt-3 rounded-xl bg-brandDark/5 px-3 py-2.5 text-sm text-ink/60">Being set up — refresh in a moment.</p>
         )}
-        <p className="mt-3 text-xs text-brandDark/55">Set your lead email to auto-forward here, or add this address as a lead/CC recipient in your IndiaMART, JustDial, 99acres or MagicBricks account. Want us to set it up? <a className="font-bold underline" href={whatsappUrl('Hello, I want to connect my listing-site leads (IndiaMART/JustDial/99acres/MagicBricks) to the portal.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
+        <p className="mt-3 text-xs text-ink/55">Set your lead email to auto-forward here, or add this address as a lead/CC recipient in your IndiaMART, JustDial, 99acres or MagicBricks account. Want us to set it up? <a className="font-bold underline" href={whatsappUrl('Hello, I want to connect my listing-site leads (IndiaMART/JustDial/99acres/MagicBricks) to the portal.')} target="_blank" rel="noopener noreferrer">WhatsApp us</a>.</p>
       </div>
 
       {/* Other accounts */}
       <div>
-        <p className="font-black text-sm text-brandDark/70 mb-2">Connect your accounts (we set these up for you)</p>
+        <p className="font-black text-sm text-ink/70 mb-2">Connect your accounts (we set these up for you)</p>
         <div className="grid gap-3 sm:grid-cols-2">
           {apps.map((a) => (
-            <div key={a.name} className="rounded-2xl bg-white border-2 border-brandDark/10 p-4 flex flex-wrap items-center gap-3">
+            <div key={a.name} className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4 flex flex-wrap items-center gap-3">
               <span className="grid place-items-center h-11 w-11 rounded-xl bg-brandDark text-brandYellow font-black text-sm shrink-0">{a.badge}</span>
               <div className="flex-1 min-w-[140px]">
                 <p className="font-black text-sm">{a.name}</p>
-                <p className="text-xs text-brandDark/55">{a.desc}</p>
+                <p className="text-xs text-ink/55">{a.desc}</p>
               </div>
-              <a href={whatsappUrl(`Hello, I want to connect my ${a.name} to ${data.business || 'portal'}.`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-brandDark text-sm font-bold px-4 py-2.5 shrink-0 w-full sm:w-auto"><Plus className="w-4 h-4" strokeWidth={2.6} /> Connect</a>
+              <a href={whatsappUrl(`Hello, I want to connect my ${a.name} to ${data.business || 'portal'}.`)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-brandYellow text-ink text-sm font-bold px-4 py-2.5 shrink-0 w-full sm:w-auto"><Plus className="w-4 h-4" strokeWidth={2.6} /> Connect</a>
             </div>
           ))}
         </div>
@@ -3140,10 +3140,10 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
       setMsg('Password badal gaya ✅');
     } else setMsg(json?.error || 'That did not work.');
   };
-  const input = 'mt-1 w-full rounded-xl border-2 border-brandDark/15 px-4 py-3 font-semibold outline-none focus:border-brandYellow';
+  const input = 'mt-1 w-full rounded-xl border-2 border-ink/15 px-4 py-3 font-semibold outline-none focus:border-brandYellow';
   return (
     <div className="fixed inset-0 z-30 bg-black/40 grid place-items-center p-4" onClick={onClose}>
-      <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-3xl bg-white p-5 grid gap-3">
+      <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="w-full max-w-sm rounded-3xl bg-cardbg p-5 grid gap-3">
         <p className="text-xl font-black">🔑 Change password</p>
         <label className="text-sm font-bold">
           Current password
@@ -3160,7 +3160,7 @@ function PasswordDialog({ onClose }: { onClose: () => void }) {
               Save
             </button>
           )}
-          <button type="button" onClick={onClose} className="flex-1 rounded-xl border-2 border-brandDark/15 py-3 font-bold">
+          <button type="button" onClick={onClose} className="flex-1 rounded-xl border-2 border-ink/15 py-3 font-bold">
             {ok ? 'Done' : 'Cancel'}
           </button>
         </div>

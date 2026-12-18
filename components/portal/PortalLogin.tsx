@@ -52,7 +52,7 @@ export default function PortalLogin() {
                   <p className="text-sm text-brandBg/50">Facebook Ad · Skincare</p>
                 </div>
                 <div className="flex gap-2">
-                  <span className="grid place-items-center h-9 w-9 rounded-xl bg-brandYellow text-brandDark">📞</span>
+                  <span className="grid place-items-center h-9 w-9 rounded-xl bg-brandYellow text-ink">📞</span>
                   <span className="grid place-items-center h-9 w-9 rounded-xl bg-emerald-500 text-white">💬</span>
                 </div>
               </div>
@@ -61,25 +61,25 @@ export default function PortalLogin() {
         </div>
 
         {/* Right — form panel */}
-        <div className="bg-brandBg text-brandDark p-8 sm:p-10 flex items-center">
+        <div className="bg-canvas text-ink p-8 sm:p-10 flex items-center">
           <div className="w-full max-w-sm mx-auto">
             <h2 className="text-3xl font-black">Welcome back</h2>
-            <p className="mt-2 font-medium text-brandDark/55">Log in to see your dashboard.</p>
+            <p className="mt-2 font-medium text-ink/55">Log in to see your dashboard.</p>
 
             <form onSubmit={submit} className="mt-7 grid gap-4">
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-brandDark/45 mb-2">Mobile number</label>
-                <div className="flex rounded-2xl bg-white ring-1 ring-brandDark/10 focus-within:ring-2 focus-within:ring-brandYellow overflow-hidden transition">
-                  <span className="px-4 grid place-items-center bg-brandDark/5 font-bold text-brandDark/60 border-r border-brandDark/10">+91</span>
+                <label className="block text-xs font-bold uppercase tracking-wider text-ink/45 mb-2">Mobile number</label>
+                <div className="flex rounded-2xl bg-cardbg ring-1 ring-brandDark/10 focus-within:ring-2 focus-within:ring-brandYellow overflow-hidden transition">
+                  <span className="px-4 grid place-items-center bg-brandDark/5 font-bold text-ink/60 border-r border-ink/10">+91</span>
                   <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="numeric" autoComplete="tel-national" placeholder="98765 43210" maxLength={14} className="w-full bg-transparent px-4 py-3.5 text-lg font-semibold outline-none" />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-brandDark/45 mb-2">Password</label>
-                <div className="relative rounded-2xl bg-white ring-1 ring-brandDark/10 focus-within:ring-2 focus-within:ring-brandYellow overflow-hidden transition">
+                <label className="block text-xs font-bold uppercase tracking-wider text-ink/45 mb-2">Password</label>
+                <div className="relative rounded-2xl bg-cardbg ring-1 ring-brandDark/10 focus-within:ring-2 focus-within:ring-brandYellow overflow-hidden transition">
                   <input type={show ? 'text' : 'password'} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" placeholder="••••••••" className="w-full bg-transparent px-4 py-3.5 pr-16 text-lg font-semibold outline-none" />
-                  <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold uppercase tracking-wide text-brandDark/40 hover:text-brandDark">
+                  <button type="button" onClick={() => setShow((s) => !s)} className="absolute right-4 top-1/2 -translate-y-1/2 text-xs font-bold uppercase tracking-wide text-ink/40 hover:text-ink">
                     {show ? 'Hide' : 'Show'}
                   </button>
                 </div>
@@ -91,14 +91,14 @@ export default function PortalLogin() {
                 </p>
               )}
 
-              <button type="submit" disabled={busy || !phone || !password} className="mt-1 w-full rounded-2xl bg-brandYellow py-4 text-lg font-black text-brandDark shadow-glow transition hover:brightness-105 disabled:opacity-40 disabled:shadow-none">
+              <button type="submit" disabled={busy || !phone || !password} className="mt-1 w-full rounded-2xl bg-brandYellow py-4 text-lg font-black text-ink shadow-glow transition hover:brightness-105 disabled:opacity-40 disabled:shadow-none">
                 {busy ? 'Logging in…' : 'Log in to dashboard'}
               </button>
             </form>
 
-            <p className="mt-5 text-center text-sm font-medium text-brandDark/50">
+            <p className="mt-5 text-center text-sm font-medium text-ink/50">
               Forgot password?{' '}
-              <a className="font-bold text-brandDark underline decoration-brandYellow decoration-2 underline-offset-2" href={whatsappUrl('Hello, I need my client portal password.')} target="_blank" rel="noopener noreferrer">
+              <a className="font-bold text-ink underline decoration-brandYellow decoration-2 underline-offset-2" href={whatsappUrl('Hello, I need my client portal password.')} target="_blank" rel="noopener noreferrer">
                 WhatsApp us
               </a>
             </p>
