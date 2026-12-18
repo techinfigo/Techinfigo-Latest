@@ -107,11 +107,15 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   const [tab, setTab] = useState<Tab>('leads');
   // Light / dark theme — remembered per device, defaults to the phone's setting.
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  // portalMatchCrmV1: when ON, the portal uses the CRM design system + a client
+  // name bar on top. OFF (default) = the portal looks exactly as it does today.
+  const [crm, setCrm] = useState(false);
   useEffect(() => {
     try {
       const saved = localStorage.getItem('portal-theme');
       if (saved === 'dark' || saved === 'light') setTheme(saved);
       else if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) setTheme('dark');
+      setCrm(localStorage.getItem('portalMatchCrmV1') === 'on');
     } catch { /* ignore */ }
   }, []);
   const toggleTheme = () => setTheme((t) => { const n = t === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('portal-theme', n); } catch { /* ignore */ } return n; });
@@ -439,7 +443,16 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   }
 
   return (
-    <div className={`portal-root min-h-[100svh] bg-brandBg text-brandDark${theme === 'dark' ? ' portal-dark' : ''}`} style={theme === 'dark' ? ({ '--color-brandDark': '#eaf1ef' } as React.CSSProperties) : undefined}>
+    <div className={`portal-root min-h-[100svh] ${crm ? 'bg-canvas text-ink' : 'bg-brandBg text-brandDark'}${theme === 'dark' ? ' portal-dark' : ''}${crm ? ' portal-crm' : ''}`} style={!crm && theme === 'dark' ? ({ '--color-brandDark': '#eaf1ef' } as React.CSSProperties) : undefined}>
+      {/* portalMatchCrmV1: thin client-identity bar — the only thing that marks
+          whose portal this is once the look matches the CRM. */}
+      {crm && (
+        <div className="sticky top-0 z-50 flex items-center gap-2.5 px-4 py-2 bg-brandDark text-brandBg border-b border-white/10">
+          <span className="w-6 h-6 rounded-md bg-brandYellow text-brandDark grid place-items-center text-xs font-black shrink-0">{(data.business || 'C').charAt(0).toUpperCase()}</span>
+          <span className="text-sm font-bold truncate">{data.business || 'Client portal'}</span>
+          <span className="ml-auto text-[10px] font-semibold uppercase tracking-wide text-brandBg/50">Client portal</span>
+        </div>
+      )}
       {/* "Lost" reason prompt */}
       {lostPrompt && (
         <div className="fixed inset-0 z-[60] grid place-items-center bg-black/40 p-4" onClick={() => { setLostPrompt(null); setLostReason(''); }}>

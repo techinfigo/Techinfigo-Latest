@@ -6,6 +6,18 @@
   --color-brandYellow: #fcb632;
   --color-brandBg: #faf6ed;
   --color-brandText: #001d21;
+  /* portalMatchCrmV1 semantic tokens (CRM design system). These flip between
+     light and dark, so Stage 2 can convert portal screens to them for a real
+     dark mode: `ink`/`muted` for text, `cardbg`/`canvas`/`panel` for surfaces,
+     `hair` for borders. Button fills keep using brandDark/brandYellow (fixed in
+     both modes). Values are defined on .portal-crm (and .portal-crm.portal-dark)
+     below, so OFF (no .portal-crm) changes nothing. */
+  --color-cardbg: var(--c-cardbg, #ffffff);
+  --color-canvas: var(--c-canvas, #faf6ed);
+  --color-panel: var(--c-panel, #f0f9ff);
+  --color-ink: var(--c-ink, #001d21);
+  --color-muted: var(--c-muted, #5b7175);
+  --color-hair: var(--c-hair, rgba(0, 0, 0, 0.1));
   --font-sans: var(--font-poppins), 'Inter', 'system-ui', 'sans-serif';
   --shadow-glow: 0 0 30px -5px rgba(252, 182, 50, 0.3);
   --shadow-3xl: 0 35px 60px -15px rgba(0, 0, 0, 0.1);
@@ -50,6 +62,26 @@
   ::-webkit-scrollbar-thumb:hover {
     background: var(--color-brandYellow);
   }
+}
+
+/* portalMatchCrmV1: CRM design-system tokens for the client portal. Scoped to
+   .portal-crm so the marketing site is never affected; flag OFF = no class = no
+   change. Dark values match the CRM's dark theme. */
+.portal-crm {
+  --c-cardbg: #ffffff;
+  --c-canvas: #faf6ed;
+  --c-panel: #f0f9ff;
+  --c-ink: #001d21;
+  --c-muted: #5b7175;
+  --c-hair: rgba(0, 0, 0, 0.1);
+}
+.portal-crm.portal-dark {
+  --c-cardbg: #002c33;
+  --c-canvas: #12100e;
+  --c-panel: #02343b;
+  --c-ink: #e6fbfc;
+  --c-muted: #a3b5b7;
+  --c-hair: rgba(255, 255, 255, 0.12);
 }
 
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
