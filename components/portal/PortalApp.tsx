@@ -3,6 +3,7 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, Mail, PenLine, Clock, ArrowRight, Plus, Search, Check, CreditCard, Download, ExternalLink, Upload, SlidersHorizontal, Blocks, MapPin, Lock, ChevronDown, Sun, Moon, Eye, BarChart3, RotateCcw, Trophy, RefreshCw, Users, FileBarChart, LogOut, type LucideIcon } from 'lucide-react';
 import { whatsappUrl } from '../../config/site';
+import { packFor } from '../../lib/templateContent';
 
 // The real WhatsApp glyph (lucide's MessageCircle is a generic chat bubble).
 const WhatsAppIcon = ({ className }: { className?: string }) => (
@@ -110,12 +111,16 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   // portalMatchCrmV1: when ON, the portal uses the CRM design system + a client
   // name bar on top. OFF (default) = the portal looks exactly as it does today.
   const [crm, setCrm] = useState(false);
+  // templateAwareFieldsV1: form example text matches the client's template.
+  const [taf, setTaf] = useState(false);
+  const pack = packFor(businessType);
   useEffect(() => {
     try {
       const saved = localStorage.getItem('portal-theme');
       if (saved === 'dark' || saved === 'light') setTheme(saved);
       else if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) setTheme('dark');
       setCrm(localStorage.getItem('portalMatchCrmV1') === 'on');
+      setTaf(localStorage.getItem('templateAwareFieldsV1') === 'on');
     } catch { /* ignore */ }
   }, []);
   const toggleTheme = () => setTheme((t) => { const n = t === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('portal-theme', n); } catch { /* ignore */ } return n; });
@@ -493,7 +498,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
               <label className="grid gap-1"><span className="text-xs font-bold text-ink/60">Date <span className="text-rose-500">*</span></span>
                 <input type="date" value={convDate} onChange={(e) => setConvDate(e.target.value)} className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
               <label className="grid gap-1"><span className="text-xs font-bold text-ink/60">What they bought <span className="font-medium text-ink/35">(optional)</span></span>
-                <input value={convItem} onChange={(e) => setConvItem(e.target.value)} placeholder="e.g. Cataract surgery" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
+                <input value={convItem} onChange={(e) => setConvItem(e.target.value)} placeholder={taf ? pack.itemPh : "e.g. Cataract surgery"} className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
             </div>
             <div className="mt-4 flex items-center justify-end gap-2">
               <button type="button" onClick={() => setConvertPrompt(null)} className="text-sm font-semibold text-ink/60 px-3 py-2">Cancel</button>
@@ -809,8 +814,8 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </div>
         )}
 
-        {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} canChangeStage={!perms || perms.changeStage} alert24={alert24} />}
-        {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={custList} businessType={businessType} canSeePhone={!perms || perms.seeFullPhone} canAddSale={!perms || perms.changeStage} onAddSale={onAddSale} />}
+        {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} taf={taf} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} canChangeStage={!perms || perms.changeStage} alert24={alert24} />}
+        {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={custList} businessType={businessType} taf={taf} canSeePhone={!perms || perms.seeFullPhone} canAddSale={!perms || perms.changeStage} onAddSale={onAddSale} />}
         {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} webhookToken={webhookToken} business={data.business} isOwner={isOwner} />}
         {tab === 'reports' && !isLocked('reports') && <ReportsTab reports={reports} businessType={businessType} />}
         {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} leads={leads} invoices={data.invoices} businessType={businessType} isOwner={isOwner} showPayments={!isLocked('payments') && isOwner} onGoLeads={() => setTab('leads')} onGoFinances={() => setTab('payments')} />}
@@ -1028,7 +1033,7 @@ const WA_TEMPLATES = [
   { label: 'Still interested?', text: 'Hello! Are you still interested? We would love to help you. Let us know. 🙂' },
 ];
 
-function LeadsTab({ leads, invoices = [], business = '', stages, businessType, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone, canAdd = true, canEdit = true, canSeePhone = true, canChangeStage = true, alert24 = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canSeePhone?: boolean; canChangeStage?: boolean; alert24?: boolean }) {
+function LeadsTab({ leads, invoices = [], business = '', stages, businessType, taf = false, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone, canAdd = true, canEdit = true, canSeePhone = true, canChangeStage = true, alert24 = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; taf?: boolean; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canSeePhone?: boolean; canChangeStage?: boolean; alert24?: boolean }) {
   // Mask the DISPLAYED phone for staff without "see full phone" (call/WhatsApp still work).
   const showPhone = (p?: string) => { const d = (p || '').replace(/\D/g, ''); return canSeePhone ? (p || '') : (d ? `••••••${d.slice(-2)}` : ''); };
   const isV2 = (stages || []).some((s) => !!s.id); // 5-stage model has stage ids
@@ -1039,6 +1044,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
     : [];
   const stageName = (l: PortalLead): string => l.stage || deriveStageName(l.status, stages);
   const tmpl = leadTemplate(businessType);
+  const lpack = packFor(businessType);
   const [adding, setAdding] = useState(false);
   const [fromCall, setFromCall] = useState(false);
   const [nm, setNm] = useState('');
@@ -1269,7 +1275,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
             <label className="grid gap-1 content-start"><span className="text-xs font-bold text-ink/50">Area / City / Address <span className="font-medium text-ink/35">(optional)</span></span>
               <input value={addr} onChange={(e) => setAddr(e.target.value)} placeholder="e.g. Kamla Nagar, Agra" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm font-semibold" /></label>
             <label className="grid gap-1 content-start"><span className="text-xs font-bold text-ink/50">Note <span className="font-medium text-ink/35">(optional)</span></span>
-              <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder="e.g. wants 2BHK, budget 50L" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
+              <input value={nt} onChange={(e) => setNt(e.target.value)} placeholder={taf ? lpack.notePh : "e.g. wants 2BHK, budget 50L"} className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
             <div className="sm:col-span-2"><DetailsSection fields={tmpl} values={addDetails} setValues={setAddDetails} /></div>
             {isV2 && (
               <div className="sm:col-span-2">
@@ -2537,7 +2543,8 @@ function SiteTeamView({ leads, businessType, me, theme, crm = false, onVisit, on
 
 /* ------------------------------------------------------------ customers */
 
-function CustomersTab({ customers, businessType, canSeePhone = true, canAddSale = false, onAddSale }: { customers: PortalCustomer[]; businessType?: string; canSeePhone?: boolean; canAddSale?: boolean; onAddSale?: (customerId: string, sale: { amount: number; date: string; item: string }) => void }) {
+function CustomersTab({ customers, businessType, taf = false, canSeePhone = true, canAddSale = false, onAddSale }: { customers: PortalCustomer[]; businessType?: string; taf?: boolean; canSeePhone?: boolean; canAddSale?: boolean; onAddSale?: (customerId: string, sale: { amount: number; date: string; item: string }) => void }) {
+  const cpack = packFor(businessType);
   const label = customerLabel(businessType);
   const sorted = [...customers].sort((a, b) => (b.firstAt || '').localeCompare(a.firstAt || ''));
   const totalSales = sorted.reduce((t, c) => t + (c.total || 0), 0);
@@ -2616,7 +2623,7 @@ function CustomersTab({ customers, businessType, canSeePhone = true, canAddSale 
               <label className="grid gap-1"><span className="text-xs font-bold text-ink/60">Date <span className="text-rose-500">*</span></span>
                 <input type="date" value={dt} onChange={(e) => setDt(e.target.value)} className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
               <label className="grid gap-1"><span className="text-xs font-bold text-ink/60">What they bought <span className="font-medium text-ink/35">(optional)</span></span>
-                <input value={itm} onChange={(e) => setItm(e.target.value)} placeholder="e.g. Repeat order" className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
+                <input value={itm} onChange={(e) => setItm(e.target.value)} placeholder={taf ? cpack.itemPh : "e.g. Repeat order"} className="w-full rounded-xl border-2 border-ink/10 px-3 py-2.5 text-sm" /></label>
             </div>
             <div className="mt-4 flex items-center justify-end gap-2">
               <button type="button" onClick={() => setSaleFor(null)} className="text-sm font-semibold text-ink/60 px-3 py-2">Cancel</button>
