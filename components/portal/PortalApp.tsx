@@ -111,6 +111,9 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   // portalMatchCrmV1: when ON, the portal uses the CRM design system + a client
   // name bar on top. OFF (default) = the portal looks exactly as it does today.
   const [crm, setCrm] = useState(false);
+  // rolePowersNotDesignV1: a role (e.g. Site Team) sees the SAME portal with its
+  // powers limited, instead of a separate screen. OFF = today's SiteTeamView.
+  const [rpnd, setRpnd] = useState(false);
   // templateAwareFieldsV1: form example text matches the client's template.
   const [taf, setTaf] = useState(false);
   const pack = packFor(businessType);
@@ -120,6 +123,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       if (saved === 'dark' || saved === 'light') setTheme(saved);
       else if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches) setTheme('dark');
       setCrm(localStorage.getItem('portalMatchCrmV1') === 'on');
+      setRpnd(localStorage.getItem('rolePowersNotDesignV1') === 'on');
       setTaf(localStorage.getItem('templateAwareFieldsV1') === 'on');
     } catch { /* ignore */ }
   }, []);
@@ -443,7 +447,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   // Step 6: Site Team members get a dedicated visits-only screen.
   // They see visits assigned to them AND any unassigned ones (so the owner
   // doesn't have to hand-assign every lead to the field person).
-  if (memberRole === 'siteteam') {
+  if (memberRole === 'siteteam' && !rpnd) {
     return <SiteTeamView leads={leads.filter((l) => !l.owner || l.owner === me)} businessType={businessType} me={me} theme={theme} crm={crm} onVisit={onVisit} onLogout={logout} onAddLead={onAddLead} canAdd={!perms || perms.add} />;
   }
 
