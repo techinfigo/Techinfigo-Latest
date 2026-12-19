@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { whatsappUrl } from '../../config/site';
 
 /** Client portal sign-in: mobile number + password (given by Techinfigo). */
@@ -10,6 +10,12 @@ export default function PortalLogin() {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // portalMatchCrmV1 (#7): match the CRM look on the sign-in screen too.
+  // Read after mount to avoid SSR mismatch; OFF keeps the current light form.
+  const [crm, setCrm] = useState(false);
+  useEffect(() => {
+    try { setCrm(localStorage.getItem('portalMatchCrmV1') === 'on'); } catch { /* ignore */ }
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -30,7 +36,7 @@ export default function PortalLogin() {
   };
 
   return (
-    <div className="min-h-[100svh] bg-brandDark sm:grid sm:place-items-center sm:p-6">
+    <div className={`min-h-[100svh] bg-brandDark sm:grid sm:place-items-center sm:p-6${crm ? ' portal-crm portal-dark' : ''}`}>
       <div className="w-full sm:max-w-5xl grid md:grid-cols-2 sm:rounded-[32px] overflow-hidden sm:shadow-big min-h-[100svh] sm:min-h-[580px]">
         {/* Left — brand panel */}
         <div className="relative bg-brandDark text-brandBg p-8 sm:p-10 flex flex-col overflow-hidden">
