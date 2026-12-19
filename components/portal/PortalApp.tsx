@@ -914,7 +914,12 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
         {tab === 'apps' && !isLocked('apps') && <IntegrationsTab data={data} webhookToken={webhookToken} />}
-        {tab === 'access' && <AccessTab perms={perms} isOwner={isOwner} me={me} team={team} tabs={tabs} isLocked={isLocked} businessName={data.business} />}
+        {tab === 'access' && <AccessTab perms={perms} isOwner={isOwner} me={me} team={team} tabs={tabs} isLocked={isLocked} businessName={data.business} onWithdrawConsent={consent ? () => {
+          if (typeof window !== 'undefined' && !window.confirm('Withdraw consent? New data capture from the app stops until you allow again, and you will see the consent screen again. Your earlier record is kept.')) return;
+          void fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: { action: 'consent withdrawn', version: 'v1-draft-2026-12', permissions: ['account', 'leads'], device: typeof navigator !== 'undefined' ? navigator.userAgent : '' } }) }).catch(() => 0);
+          try { localStorage.removeItem('consentAcceptedVersion'); } catch { /* ignore */ }
+          try { window.location.reload(); } catch { /* ignore */ }
+        } : undefined} />}
         {isLocked(tab) && <LockedScreen label={tabs.find((t) => t.t === tab)?.label || 'This feature'} onLeads={() => setTab('leads')} waUrl={whatsappUrl(`Hello, I'd like to activate more features for ${data.business}.`)} />}
 
         <p className="mt-8 text-center text-xs text-ink/40">
@@ -2460,7 +2465,7 @@ function ReportsTab({ reports, businessType }: { reports: PortalReport[]; busine
 
 const VISIT_FEEDBACK = ['Liked it', 'Thinking', 'Not liked', 'Budget issue'];
 // Part M (M4): the Client Admin / staff see what their business has and what they can do.
-function AccessTab({ perms, isOwner, me, team, tabs, isLocked, businessName }: { perms: MemberPerms | null; isOwner: boolean; me?: string; team: string[]; tabs: { t: Tab; label: string }[]; isLocked: (t: Tab) => boolean; businessName: string }) {
+function AccessTab({ perms, isOwner, me, team, tabs, isLocked, businessName, onWithdrawConsent }: { perms: MemberPerms | null; isOwner: boolean; me?: string; team: string[]; tabs: { t: Tab; label: string }[]; isLocked: (t: Tab) => boolean; businessName: string; onWithdrawConsent?: () => void }) {
   const yes = <Check className="w-4 h-4 text-emerald-600 inline" strokeWidth={3} />;
   const no = <span className="text-ink/25 font-bold">✕</span>;
   const can = (v: boolean | undefined) => (isOwner || v ? yes : no);
@@ -2478,6 +2483,14 @@ function AccessTab({ perms, isOwner, me, team, tabs, isLocked, businessName }: {
         <h1 className="text-xl font-black text-ink">{isOwner ? 'Team & Access' : 'My access'}</h1>
         <p className="text-xs text-ink/50">{isOwner ? `What ${businessName} has, and what your team can do.` : `Hi ${me || 'there'} — this is what you can do here.`}</p>
       </div>
+
+      {onWithdrawConsent && (
+        <div className="rounded-2xl bg-cardbg ring-1 ring-ink/10 p-4">
+          <p className="text-sm font-bold text-ink">Privacy &amp; consent</p>
+          <p className="text-xs text-ink/55 mt-1">You agreed to let us capture &amp; manage your leads. You can withdraw anytime — new capture stops until you allow again. Your earlier consent record is kept.</p>
+          <button type="button" onClick={onWithdrawConsent} className="mt-3 rounded-xl bg-brandDark/5 text-ink/70 text-sm font-bold px-4 py-2.5">Withdraw consent</button>
+        </div>
+      )}
 
       {/* What you / this member can do */}
       <div className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
