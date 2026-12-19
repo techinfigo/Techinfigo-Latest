@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import type { PortalPlan, ContentStatus } from '../../lib/portal-types';
+import ContentImport from './ContentImport';
 
 /**
  * contentCalendarV1 — the client's content calendar (shared data with the agency CRM).
@@ -42,6 +43,7 @@ const prettyDate = (d: string) => { const x = new Date(d + 'T00:00:00'); return 
 export default function ContentCalendar({ plans, todayKey, isOwner = true }: { plans: PortalPlan[]; todayKey: string; businessType?: string; isOwner?: boolean }) {
   const [month, setMonth] = useState(() => todayKey.slice(0, 7));
   const [openId, setOpenId] = useState<string | null>(null);
+  const [uploadOpen, setUploadOpen] = useState(false);
   const [y, m] = month.split('-').map(Number);
   const label = new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   const shift = (n: number) => { const d = new Date(y, m - 1 + n, 1); setMonth(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); };
@@ -59,6 +61,28 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true }: { p
 
   const open = openId ? monthPosts.find((p) => p.id === openId) || null : null;
   const counts = { total: monthPosts.length, approved: monthPosts.filter((p) => contentStatusOf(p) === 'Approved').length };
+  const existingDates = useMemo(() => plans.map((p) => p.date), [plans]);
+
+  const rowsForExport = () => monthPosts.map((p) => [p.date, formatOf(p), topicOf(p), p.hook || '', p.script || '', p.caption || '', p.cta || '', contentStatusOf(p)]);
+  const HEAD = ['Date', 'Format', 'Topic', 'Hook', 'Script', 'Caption', 'CTA', 'Status'];
+  const downloadExcel = async () => {
+    const XLSX = await import('xlsx');
+    const ws = XLSX.utils.aoa_to_sheet([HEAD, ...rowsForExport()]);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Content');
+    const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+    const url = URL.createObjectURL(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    const a = document.createElement('a'); a.href = url; a.download = `content-${month}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+  };
+  const downloadPdf = () => {
+    const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
+    const body = rowsForExport().map((r) => `<tr>${r.map((c) => `<td>${esc(String(c || ''))}</td>`).join('')}</tr>`).join('');
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Content ${month}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#001d21}h1{font-size:18px}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}th{background:#f3f3f3}</style></head><body><h1>Content calendar — ${label}</h1><table><thead><tr>${HEAD.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></body></html>`;
+    const ifr = document.createElement('iframe'); ifr.style.position = 'fixed'; ifr.style.right = '0'; ifr.style.bottom = '0'; ifr.style.width = '0'; ifr.style.height = '0'; ifr.style.border = '0';
+    document.body.appendChild(ifr);
+    const doc = ifr.contentWindow?.document; if (!doc) { ifr.remove(); return; }
+    doc.open(); doc.write(html); doc.close();
+    setTimeout(() => { try { ifr.contentWindow?.focus(); ifr.contentWindow?.print(); } catch { /* ignore */ } setTimeout(() => ifr.remove(), 1000); }, 250);
+  };
 
   return (
     <div>
@@ -69,6 +93,14 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true }: { p
           <div className="text-[11px] text-ink/50">{counts.total} posts · {counts.approved} approved</div>
         </div>
         <button type="button" onClick={() => shift(1)} aria-label="Next month" className="w-9 h-9 grid place-items-center rounded-xl bg-cardbg ring-1 ring-ink/10 text-ink/70 font-bold">›</button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        {isOwner && <button type="button" onClick={() => setUploadOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-ink font-black px-3.5 py-2 text-sm shadow-glow">⬆️ Upload calendar</button>}
+        {monthPosts.length > 0 && <>
+          <button type="button" onClick={downloadExcel} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-bold px-3 py-2 text-sm">⬇️ Excel</button>
+          <button type="button" onClick={downloadPdf} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-bold px-3 py-2 text-sm">⬇️ PDF</button>
+        </>}
       </div>
 
       {monthPosts.length === 0 ? (
@@ -100,6 +132,7 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true }: { p
       )}
 
       {open && <PostCard post={open} onClose={() => setOpenId(null)} />}
+      <ContentImport open={uploadOpen} onClose={() => setUploadOpen(false)} existingDates={existingDates} />
     </div>
   );
 }

@@ -67,7 +67,7 @@ const SESSION_DAYS = 30;
 
 /* ---------------------------------------------------------------- types */
 
-import type { PortalPlan, PortalLead, PortalSnapshot } from './portal-types';
+import type { PortalPlan, PortalLead, PortalSnapshot, ContentStatus } from './portal-types';
 import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, permsForRole, PORTAL_LIMITS_DEFAULT, CLIENT_SETTINGS_DEFAULT, AUTOMATIONS_DEFAULT, stage3DateKey, type PortalStage, type ClientStageId, type MemberRole, type MemberPerms, type PortalLimits, type ClientSettings, type PortalCustomer, type ClientAutomations, type PortalReport } from './portal-types';
 export type { PortalPlan, PortalInvoice, PortalService, PortalDoc, PortalLead, PortalSnapshot } from './portal-types';
 
@@ -95,6 +95,7 @@ const httpUrl = (v: unknown) => {
   return /^https:\/\/[^\s<>"]+$/i.test(s) ? s : '';
 };
 const STATUSES = ['Idea', 'Making', 'Approved', 'Done'] as const;
+const CONTENT_STATUSES: string[] = ['Draft', 'Sent for approval', 'Approved', 'Change requested', 'Updated'];
 const CONTENT = ['Post', 'Reel', 'Story', 'Ad'];
 export const isContentKind = (k: string) => CONTENT.includes(k);
 export const isClientId = (v: unknown): v is string => typeof v === 'string' && /^[\w-]{1,80}$/.test(v);
@@ -129,12 +130,24 @@ export function cleanSnapshot(raw: unknown): PortalSnapshot {
         date: day(p.date),
         ...(str(p.time, 5) ? { time: str(p.time, 5) } : {}),
         kind: str(p.kind, 12) || 'Other',
-        title: str(p.title, 140),
+        title: str(p.title, 140) || str(p.topic, 140),
         platforms: arr(p.platforms, 8).map((x) => str(x, 20)).filter(Boolean),
         status: (STATUSES as readonly string[]).includes(String(p.status)) ? (p.status as PortalPlan['status']) : 'Idea',
         ...(httpUrl(p.previewUrl) ? { previewUrl: httpUrl(p.previewUrl) } : {}),
         ...(str(p.clientComment, 500) ? { clientComment: str(p.clientComment, 500) } : {}),
         ...(p.changeRequested ? { changeRequested: true } : {}),
+        // contentCalendarV1: keep the richer content fields (stripped otherwise).
+        ...(str(p.format, 16) ? { format: str(p.format, 16) } : {}),
+        ...(str(p.topic, 200) ? { topic: str(p.topic, 200) } : {}),
+        ...(str(p.hook, 1000) ? { hook: str(p.hook, 1000) } : {}),
+        ...(str(p.script, 6000) ? { script: str(p.script, 6000) } : {}),
+        ...(str(p.caption, 3000) ? { caption: str(p.caption, 3000) } : {}),
+        ...(str(p.cta, 300) ? { cta: str(p.cta, 300) } : {}),
+        ...(CONTENT_STATUSES.includes(String(p.cstatus)) ? { cstatus: String(p.cstatus) as ContentStatus } : {}),
+        ...(str(p.approvedBy, 80) ? { approvedBy: str(p.approvedBy, 80) } : {}),
+        ...(str(p.approvedAt, 40) ? { approvedAt: str(p.approvedAt, 40) } : {}),
+        ...(p.locked ? { locked: true } : {}),
+        ...(p.suggestion ? { suggestion: true } : {}),
       }))
       .filter((p) => p.id && p.date && p.title),
     invoices: arr(r.invoices, 120)
@@ -946,6 +959,81 @@ export async function clientUndoImport(clientId: string, batchId: string): Promi
   return ok ? { removed } : 'bad';
 }
 
+// contentCalendarV1 Stage 2: bulk-add content posts to the calendar (one atomic batch).
+// Each post is also recorded as a planNew PORTAL_ACTIONS doc so it survives an agency
+// re-sync (nothing is ever lost). Records contentBatches.<batchId> for undo.
+export async function clientImportContent(
+  clientId: string,
+  posts: Array<{ date?: string; format?: string; topic?: string; hook?: string; script?: string; caption?: string; cta?: string; time?: string; more?: Record<string, string> }>,
+  batchId: string,
+): Promise<{ added: number; clashes: number; skipped: number } | 'bad'> {
+  if (!Array.isArray(posts) || !posts.length) return 'bad';
+  if (!/^cnt-[a-z0-9-]{3,40}$/i.test(batchId)) return 'bad';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  let added = 0, clashes = 0, skipped = 0;
+  const createdIds: string[] = [];
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false;
+    if ((snap.get('contentBatches') || {})[batchId]) return true; // double-submit guard
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const uid = String(snap.get('uid') || '');
+    const existingDates = new Set(s.plans.map((p) => p.date));
+    const now = Date.now();
+    posts.slice(0, 500).forEach((row, idx) => {
+      const date = day(row.date);
+      const format = str(row.format, 16);
+      const topic = str(row.topic, 200);
+      if (!date || !format || !topic) { skipped++; return; }
+      if (existingDates.has(date)) clashes++;
+      const id = `plan-imp-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
+      const plan: PortalPlan = {
+        id, date, kind: format.slice(0, 12), title: topic.slice(0, 140), platforms: [], status: 'Idea',
+        format, topic, cstatus: 'Draft',
+        ...(str(row.time, 5) ? { time: str(row.time, 5) } : {}),
+        ...(str(row.hook, 1000) ? { hook: str(row.hook, 1000) } : {}),
+        ...(str(row.script, 6000) ? { script: str(row.script, 6000) } : {}),
+        ...(str(row.caption, 3000) ? { caption: str(row.caption, 3000) } : {}),
+        ...(str(row.cta, 300) ? { cta: str(row.cta, 300) } : {}),
+      };
+      s.plans.push(plan);
+      createdIds.push(id);
+      added++;
+      // Safety net: record the post so a later agency sync can resurrect it if needed.
+      tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid, clientId, planId: id, planNew: true, plan, at: now });
+    });
+    if (!createdIds.length) return true;
+    const upd: Record<string, unknown> = { snapshot: s, syncedAt: now };
+    upd[`contentBatches.${batchId}`] = createdIds;
+    tx.update(ref, upd);
+    return true;
+  });
+  return ok ? { added, clashes, skipped } : 'bad';
+}
+
+// contentCalendarV1 Stage 2: undo a content upload — remove ONLY that batch's posts.
+export async function clientUndoContentImport(clientId: string, batchId: string): Promise<{ removed: number } | 'bad'> {
+  if (!/^cnt-[a-z0-9-]{3,40}$/i.test(batchId)) return 'bad';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  let removed = 0;
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return false;
+    const ids = ((snap.get('contentBatches') || {}) as Record<string, string[]>)[batchId];
+    if (!Array.isArray(ids) || !ids.length) return true;
+    const idSet = new Set(ids);
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const before = s.plans.length;
+    s.plans = s.plans.filter((p) => !idSet.has(String(p.id)));
+    removed = before - s.plans.length;
+    const upd: Record<string, unknown> = { snapshot: s, syncedAt: Date.now() };
+    upd[`contentBatches.${batchId}`] = FieldValue.delete();
+    tx.update(ref, upd);
+    return true;
+  });
+  return ok ? { removed } : 'bad';
+}
+
 /* ---------------------------------------------------------- CRM (owner) */
 
 export type PortalTeamMember = { name: string; phone: string };
@@ -1062,6 +1150,26 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
       p.changeRequested = true;
       p.clientComment = String(a.get('comment') || '');
     }
+  }
+  // contentCalendarV1: resurrect client-uploaded posts not yet pulled into the CRM, so
+  // an agency sync never loses them. Only acts on planNew actions (none exist until the
+  // content importer is used), and only while fresh — safe no-op otherwise.
+  for (const a of pending.docs.filter((d) => d.get('planNew')).sort((x, y) => Number(x.get('at')) - Number(y.get('at')))) {
+    const pid = String(a.get('planId') || '');
+    if (!pid || s.plans.find((x) => x.id === pid)) continue;            // already in the snapshot
+    if (Date.now() - Number(a.get('at') || 0) > 7 * 24 * 3600 * 1000) continue; // stale → CRM has it
+    const pf = (a.get('plan') || {}) as Record<string, unknown>;
+    const date = day(pf.date); const topic = str(pf.topic, 200); const format = str(pf.format, 16);
+    if (!date || !topic) continue;
+    s.plans.push({
+      id: pid, date, kind: (format || 'Other').slice(0, 12), title: topic.slice(0, 140), platforms: [], status: 'Idea',
+      format, topic, cstatus: 'Draft',
+      ...(str(pf.time, 5) ? { time: str(pf.time, 5) } : {}),
+      ...(str(pf.hook, 1000) ? { hook: str(pf.hook, 1000) } : {}),
+      ...(str(pf.script, 6000) ? { script: str(pf.script, 6000) } : {}),
+      ...(str(pf.caption, 3000) ? { caption: str(pf.caption, 3000) } : {}),
+      ...(str(pf.cta, 300) ? { cta: str(pf.cta, 300) } : {}),
+    });
   }
   for (const a of pending.docs.filter((d) => d.get('leadId')).sort((x, y) => Number(x.get('at')) - Number(y.get('at')))) {
     let l = s.leads.find((x) => x.id === a.get('leadId'));

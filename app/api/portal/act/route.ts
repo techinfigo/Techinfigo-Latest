@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -80,6 +80,26 @@ export async function POST(request: Request) {
   if (raw && typeof raw.undoImport === 'string') {
     if (!can('add')) return denied;
     const ur = await clientUndoImport(session.clientId, raw.undoImport).catch((e) => { console.error('[portal undoImport]', e); return 'bad' as const; });
+    return ur === 'bad' ? NextResponse.json({ ok: false, error: 'Could not undo. Please refresh and try again.' }, { status: 409, headers: H }) : NextResponse.json({ ok: true, ...ur }, { headers: H });
+  }
+
+  // contentCalendarV1 Stage 2: bulk upload content posts.
+  if (raw && Array.isArray(raw.importContent)) {
+    if (!can('add')) return denied;
+    const batchId = typeof raw.batchId === 'string' ? raw.batchId : '';
+    const posts = (raw.importContent as unknown[]).slice(0, 500).map((x) => {
+      const r = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+      const s = (k: string) => (typeof r[k] === 'string' ? (r[k] as string) : '');
+      return { date: s('date'), format: s('format'), topic: s('topic'), hook: s('hook'), script: s('script'), caption: s('caption'), cta: s('cta'), time: s('time') };
+    });
+    const cr = await clientImportContent(session.clientId, posts, batchId).catch((e) => { console.error('[portal importContent]', e); return 'bad' as const; });
+    return cr === 'bad' ? NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H }) : NextResponse.json({ ok: true, ...cr }, { headers: H });
+  }
+
+  // contentCalendarV1 Stage 2: undo a content upload.
+  if (raw && typeof raw.undoContent === 'string') {
+    if (!can('add')) return denied;
+    const ur = await clientUndoContentImport(session.clientId, raw.undoContent).catch((e) => { console.error('[portal undoContent]', e); return 'bad' as const; });
     return ur === 'bad' ? NextResponse.json({ ok: false, error: 'Could not undo. Please refresh and try again.' }, { status: 409, headers: H }) : NextResponse.json({ ok: true, ...ur }, { headers: H });
   }
 
