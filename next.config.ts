@@ -46,6 +46,18 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  // #8: serve the client portal at portal.techinfigo.com. Only requests whose host is
+  // the subdomain are rewritten (/ -> /portal); every other host is untouched, so this
+  // is a no-op until the domain is assigned to this project in Vercel.
+  async rewrites() {
+    return [
+      {
+        source: '/',
+        has: [{ type: 'host', value: 'portal.techinfigo.com' }],
+        destination: '/portal',
+      },
+    ];
+  },
   async redirects() {
     return [
       {
