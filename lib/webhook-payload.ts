@@ -87,6 +87,7 @@ const ALIASES = {
   email: ['email', 'emailaddress', 'youremail', 'senderemail', 'workemail', 'mail', 'emailid'],
   company: ['company', 'companyname', 'business', 'businessname', 'brand', 'brandname', 'organisation', 'organization', 'sendercompany', 'firm', 'shopname', 'storename'],
   city: ['city', 'sendercity', 'location', 'town'],
+  address: ['address', 'fulladdress', 'streetaddress', 'area', 'locality', 'pincode', 'pin', 'zipcode', 'zip', 'postalcode'],
   website: ['website', 'websiteurl', 'site', 'yourwebsite'],
   message: [
     'message', 'yourmessage', 'msg', 'query', 'querymessage', 'comments', 'comment', 'requirement', 'requirements',
@@ -102,6 +103,90 @@ const IGNORE = new Set([
 ]);
 
 type Kind = keyof typeof ALIASES;
+
+/* ------------------------------------------------------------------------ */
+/* Form-to-CRM field mapping (works for every client; no per-client fields). */
+/* ------------------------------------------------------------------------ */
+
+// Keys that mean "the customer's requested appointment / visit / demo date".
+const BOOKING_KEYS = [
+  'appointmentdate', 'appointment', 'preferreddate', 'preferredtime', 'bookingdate', 'booking',
+  'visitdate', 'sitevisitdate', 'sitevisit', 'demodate', 'demo', 'slot', 'slottime', 'preferredslot', 'schedule', 'scheduledate',
+];
+const MONTHS: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12 };
+
+/** Parse DD/MM/YYYY, YYYY-MM-DD, "25 Dec 2026", "Dec 25 2026" → YYYY-MM-DD, else ''. */
+export function parseBookingDate(raw: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const ymd = s.match(/\b(\d{4})[-/](\d{1,2})[-/](\d{1,2})\b/);
+  if (ymd) return iso(+ymd[1], +ymd[2], +ymd[3]);
+  const dmy = s.match(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b/);
+  if (dmy) { let y = +dmy[3]; if (y < 100) y += 2000; return iso(y, +dmy[2], +dmy[1]); } // day-first (India)
+  const txt = s.toLowerCase().match(/\b(\d{1,2})\s*(?:st|nd|rd|th)?\s*([a-z]{3,9})\s*(\d{4})\b/) || s.toLowerCase().match(/\b([a-z]{3,9})\s*(\d{1,2})\s*(\d{4})\b/);
+  if (txt) {
+    const mName = (txt[2] && isNaN(+txt[2])) ? txt[2] : txt[1];
+    const dNum = (txt[2] && isNaN(+txt[2])) ? +txt[1] : +txt[2];
+    const mo = MONTHS[(mName || '').slice(0, 4)] || MONTHS[(mName || '').slice(0, 3)];
+    if (mo) return iso(+txt[3], mo, dNum);
+  }
+  return '';
+}
+function iso(y: number, m: number, d: number): string {
+  if (!y || m < 1 || m > 12 || d < 1 || d > 31) return '';
+  const dt = new Date(y, m - 1, d);
+  if (dt.getFullYear() !== y || dt.getMonth() !== m - 1 || dt.getDate() !== d) return ''; // reject 31 Feb etc.
+  return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+}
+
+export type MappedLead = {
+  name: string; phone?: string; email?: string; address?: string; source?: string;
+  note?: string; details: Record<string, string>; bookingDate?: string; isTest: boolean;
+};
+
+/**
+ * Map ANY incoming form/webhook to our standard fields. Message → Notes; a recognised
+ * appointment/visit/demo date → bookingDate (valid only); every other unknown field →
+ * the "details" map (Form details). Junk/spam-trap fields are dropped. `override` lets a
+ * client remap one of their odd field names to a standard field once (their key → our kind).
+ */
+export function mapLead(pairs: Pair[], override?: Record<string, string>): MappedLead {
+  const ov = override || {};
+  // apply per-client override: rename matching incoming keys to a standard alias token
+  const mapped: Pair[] = pairs.map((p) => { const target = ov[norm(p.key)]; return target ? { key: target, value: p.value } : p; });
+  const { found, name, isTest } = pick(mapped);
+  const used = new Set<string>();
+  const stdKinds: Kind[] = ['name', 'firstname' as Kind, 'lastname' as Kind, 'phone', 'email', 'company', 'city', 'address', 'website', 'message'];
+  // mark the pairs that pick() consumed as standard, plus booking + ignore, so the rest → details
+  const details: Record<string, string> = {};
+  let bookingDate = '';
+  let bookingRaw = '';
+  const SPAM_KEY = /(human|captcha|recaptcha|hcaptcha|robot|areyou|notabot|verifyhuman|antispam|spamcheck|security(question|answer|check)|mathquestion|whatis)/;
+  for (const p of mapped) {
+    const k = norm(p.key);
+    if (IGNORE.has(k) || SPAM_KEY.test(k)) continue; // drop junk + security / spam-trap questions
+    // standard field already captured by pick → skip from details
+    const isStd = stdKinds.some((kind) => (ALIASES as Record<string, readonly string[]>)[kind as string]?.includes(k));
+    if (isStd) { used.add(k); continue; }
+    if (BOOKING_KEYS.includes(k) || /date|slot|appointment|visit|demo/.test(k)) {
+      const parsed = parseBookingDate(p.value);
+      if (parsed && !bookingDate) { bookingDate = parsed; bookingRaw = ''; continue; }
+      if (!parsed && !bookingDate) { bookingRaw = p.value; /* keep raw in details below */ }
+    }
+    // leftover unknown field → Form details (tidy label: value)
+    const label = p.key.replace(/[_-]+/g, ' ').trim().slice(0, 40);
+    if (label && p.value) details[label] = p.value.slice(0, 200);
+  }
+  void used;
+  return {
+    name,
+    phone: found.phone, email: found.email,
+    address: found.address || found.city || undefined,
+    note: found.message || undefined,
+    details, bookingDate: bookingDate || undefined,
+    isTest,
+  };
+}
 
 export function pick(pairs: Pair[]) {
   const found: Partial<Record<Kind, string>> = {};
