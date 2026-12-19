@@ -1851,7 +1851,7 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
       {/* Toolbar: search · date range · filters · view toggle · import · export · add — like the CRM */}
       <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) importCsv(f); if (e.target) e.target.value = ''; }} />
       {/* leadImportExcelV1: Excel/CSV importer with column mapping (opens when flag ON). */}
-      <LeadImportModal open={importOpen} onClose={() => setImportOpen(false)} />
+      <LeadImportModal open={importOpen} onClose={() => setImportOpen(false)} existingLeads={leads} />
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink/40" strokeWidth={2.4} />

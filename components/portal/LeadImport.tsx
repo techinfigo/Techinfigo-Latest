@@ -55,6 +55,57 @@ const autoMatch = (col: string): string => {
   return '__extra'; // unknown columns are kept, not dropped
 };
 
+// STAGE 3: clean a phone to a 10-digit key (strip +91 / 0 / spaces). '' = invalid.
+export const normPhone = (raw: string): string => {
+  const digits = (raw || '').replace(/\D/g, '');
+  const d = digits.length > 10 ? digits.slice(-10) : digits;
+  return d.length === 10 ? d : '';
+};
+
+export type BuiltLead = { name: string; phone: string; norm: string; email?: string; address?: string; company?: string; source?: string; rawStatus?: string; note?: string; details?: Record<string, string> };
+export type ReviewRow = { rowNo: number; status: 'new' | 'duplicate' | 'bad'; reason?: string; built?: BuiltLead };
+export type ImportResult = { rows: ReviewRow[]; newCount: number; dupCount: number; badCount: number };
+
+// STAGE 3: turn mapped rows into clean leads, classified as new / duplicate / bad.
+// Extra columns are kept in details; de-dupe is by phone against existing + the file.
+export function buildImport(sheet: ParsedSheet, mapping: Mapping, existingLeads: { phone?: string }[]): ImportResult {
+  const existing = new Set(existingLeads.map((l) => normPhone(String(l.phone || ''))).filter(Boolean));
+  const seen = new Set<string>(); // phones already taken earlier in this same file
+  const rows: ReviewRow[] = [];
+  let newCount = 0, dupCount = 0, badCount = 0;
+  sheet.rows.forEach((r, i) => {
+    const rowNo = i + 2; // +1 for the header row, +1 for 1-based
+    let name = '', phoneRaw = '', email = '', address = '', company = '', source = '', rawStatus = '', note = '';
+    const details: Record<string, string> = {};
+    sheet.columns.forEach((col, ci) => {
+      const v = (r[ci] || '').trim();
+      if (!v) return;
+      switch (mapping[col]) {
+        case 'name': name = v; break;
+        case 'phone': phoneRaw = v; break;
+        case 'email': email = v; break;
+        case 'city': address = v; break;
+        case 'company': company = v; break;
+        case 'source': source = v; break;
+        case 'status': rawStatus = v; break;
+        case 'notes': note = note ? `${note} · ${v}` : v; break;
+        case 'service': details['Service / Interest'] = v; break;
+        case '__ignore': break;
+        default: details[col] = v; // __extra or anything unmapped -> keep in details
+      }
+    });
+    const phone = normPhone(phoneRaw);
+    if (!name && !phone) { rows.push({ rowNo, status: 'bad', reason: 'Empty row (no name, no phone)' }); badCount++; return; }
+    if (!name) { rows.push({ rowNo, status: 'bad', reason: 'Missing name' }); badCount++; return; }
+    if (!phone) { rows.push({ rowNo, status: 'bad', reason: phoneRaw ? `Invalid phone: ${phoneRaw}` : 'Missing phone' }); badCount++; return; }
+    if (existing.has(phone) || seen.has(phone)) { rows.push({ rowNo, status: 'duplicate', reason: `Phone ${phone} already exists`, built: { name, phone: phoneRaw, norm: phone } }); dupCount++; return; }
+    seen.add(phone);
+    rows.push({ rowNo, status: 'new', built: { name, phone: phoneRaw, norm: phone, email: email || undefined, address: address || undefined, company: company || undefined, source: source || undefined, rawStatus: rawStatus || undefined, note: note || undefined, details: Object.keys(details).length ? details : undefined } });
+    newCount++;
+  });
+  return { rows, newCount, dupCount, badCount };
+}
+
 const sigOf = (columns: string[]) => 'leadImportMap:' + columns.map(norm).join('|');
 const loadSaved = (columns: string[]): Mapping | null => {
   try { const raw = localStorage.getItem(sigOf(columns)); return raw ? (JSON.parse(raw) as Mapping) : null; } catch { return null; }
@@ -63,17 +114,18 @@ const saveMapping = (columns: string[], m: Mapping) => {
   try { localStorage.setItem(sigOf(columns), JSON.stringify(m)); } catch { /* ignore */ }
 };
 
-export default function LeadImportModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export default function LeadImportModal({ open, onClose, existingLeads = [] }: { open: boolean; onClose: () => void; existingLeads?: { phone?: string }[] }) {
   const [sheet, setSheet] = useState<ParsedSheet | null>(null);
   const [mapping, setMapping] = useState<Mapping>({});
-  const [step, setStep] = useState<'upload' | 'map'>('upload');
+  const [step, setStep] = useState<'upload' | 'map' | 'review'>('upload');
+  const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   if (!open) return null;
 
-  const reset = () => { setSheet(null); setMapping({}); setStep('upload'); setError(''); };
+  const reset = () => { setSheet(null); setMapping({}); setResult(null); setStep('upload'); setError(''); };
 
   const readFile = async (f: File) => {
     setError('');
@@ -182,9 +234,38 @@ export default function LeadImportModal({ open, onClose }: { open: boolean; onCl
 
             <div className="mt-5 flex items-center justify-between gap-2">
               <button type="button" onClick={reset} className="rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold px-4 py-3">Choose another file</button>
-              <button type="button" disabled={!ready} title={ready ? '' : 'Map Name and Phone first'} className="rounded-xl bg-brandYellow text-ink text-sm font-black px-5 py-3 shadow-glow disabled:opacity-40 disabled:shadow-none">Next: preview</button>
+              <button type="button" disabled={!ready} onClick={() => { setResult(buildImport(sheet, mapping, existingLeads)); setStep('review'); }} title={ready ? '' : 'Map Name and Phone first'} className="rounded-xl bg-brandYellow text-ink text-sm font-black px-5 py-3 shadow-glow disabled:opacity-40 disabled:shadow-none">Next: preview</button>
             </div>
             <p className="mt-2 text-[11px] text-ink/40">Your mapping is remembered for this sheet. Next: we&rsquo;ll clean phone numbers, skip duplicates, and show a preview before anything is saved.</p>
+          </>
+        )}
+
+        {step === 'review' && result && (
+          <>
+            <p className="text-sm text-ink/55 mb-4">Here&rsquo;s what we found. <b className="text-ink">Nothing is saved yet.</b></p>
+            <div className="grid grid-cols-3 gap-2 mb-4">
+              <div className="rounded-xl ring-1 ring-ink/10 p-3 text-center"><div className="text-2xl font-black text-emerald-600">{result.newCount}</div><div className="text-[11px] font-bold text-ink/55">New leads</div></div>
+              <div className="rounded-xl ring-1 ring-ink/10 p-3 text-center"><div className="text-2xl font-black text-ink/70">{result.dupCount}</div><div className="text-[11px] font-bold text-ink/55">Already exist</div></div>
+              <div className="rounded-xl ring-1 ring-ink/10 p-3 text-center"><div className="text-2xl font-black text-red-600">{result.badCount}</div><div className="text-[11px] font-bold text-ink/55">Problem rows</div></div>
+            </div>
+
+            {result.dupCount > 0 && <p className="text-[12px] text-ink/55 mb-2">Duplicates (same phone already in your leads) will be <b>skipped</b>, not added twice.</p>}
+
+            {result.badCount > 0 && (
+              <div className="mb-3 rounded-xl bg-red-50 ring-1 ring-red-200 p-3">
+                <p className="text-[12px] font-bold text-red-700 mb-1">Problem rows (will be skipped):</p>
+                <ul className="text-[12px] text-red-700/90 space-y-0.5 max-h-32 overflow-y-auto">
+                  {result.rows.filter((r) => r.status === 'bad').slice(0, 20).map((r, i) => <li key={i}>Row {r.rowNo}: {r.reason}</li>)}
+                  {result.badCount > 20 && <li>…and {result.badCount - 20} more</li>}
+                </ul>
+              </div>
+            )}
+
+            <div className="mt-5 flex items-center justify-between gap-2">
+              <button type="button" onClick={() => setStep('map')} className="rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold px-4 py-3">Back to mapping</button>
+              <button type="button" disabled title="Saving comes in the next step" className="rounded-xl bg-brandYellow text-ink text-sm font-black px-5 py-3 shadow-glow disabled:opacity-40 disabled:shadow-none">Confirm &amp; import {result.newCount}</button>
+            </div>
+            <p className="mt-2 text-[11px] text-ink/40">Next step wires the Confirm button: it will add only the {result.newCount} new leads (Source = Import) as one undoable batch.</p>
           </>
         )}
       </div>
