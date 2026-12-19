@@ -3,7 +3,7 @@ import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { sendEmail, emailShell } from '../../../lib/email';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, adminClientExtras, adminSetLeadStage, adminListBugs, adminAddBug, adminSetBugStatus, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, pullContentReviews, markContentReviewed, adminContentReply, adminAcceptSuggestion, adminReturnSuggestion, adminErrorAlert, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalRolePerms, setPortalRoleStages, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, adminClientExtras, adminSetLeadStage, adminListBugs, adminAddBug, adminSetBugStatus, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, pullContentReviews, markContentReviewed, adminContentReply, adminAcceptSuggestion, adminReturnSuggestion, adminErrorAlert, setPortalAutomations, setPortalFeatures, setPortalFieldMap, setPortalLimits, setPortalRolePerms, setPortalRoleStages, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 import { readBackupStatus, runDailyBackup } from '../../../lib/backup';
 import { allowOrigin } from '../../../lib/cors';
 
@@ -86,6 +86,9 @@ export async function POST(request: Request) {
       case 'rolePerms':
         if (!isClientId(body.clientId)) return bad('Bad client.');
         return (await setPortalRolePerms(user, body.clientId, body.rolePerms)) ? NextResponse.json({ ok: true }, { headers }) : bad('No portal for this client.', 404);
+      case 'fieldMap':
+        if (!isClientId(body.clientId)) return bad('Bad client.');
+        return (await setPortalFieldMap(user, body.clientId, body.fieldMap)) ? NextResponse.json({ ok: true }, { headers }) : bad('No portal for this client.', 404);
       case 'roleStages':
         if (!isClientId(body.clientId)) return bad('Bad client.');
         return (await setPortalRoleStages(user, body.clientId, body.roleStages)) ? NextResponse.json({ ok: true }, { headers }) : bad('No portal for this client.', 404);
