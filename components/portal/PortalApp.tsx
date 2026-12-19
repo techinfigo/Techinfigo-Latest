@@ -118,6 +118,9 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   const [taf, setTaf] = useState(false);
   // leadPowersV1 (#4 Stage 3): show a 10-second Undo after a plain stage move.
   const [leadPowers, setLeadPowers] = useState(false);
+  // leadImportExcelV1: client uploads their own leads from Excel/CSV with column
+  // mapping. OFF (default) = no importer shown, everything exactly as today.
+  const [leadImport, setLeadImport] = useState(false);
   const pack = packFor(businessType);
   useEffect(() => {
     try {
@@ -128,6 +131,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       setRpnd(localStorage.getItem('rolePowersNotDesignV1') === 'on');
       setTaf(localStorage.getItem('templateAwareFieldsV1') === 'on');
       setLeadPowers(localStorage.getItem('leadPowersV1') === 'on');
+      setLeadImport(localStorage.getItem('leadImportExcelV1') === 'on');
     } catch { /* ignore */ }
   }, []);
   // #4 Stage 3: the 10-second Undo toast after a plain stage move.
