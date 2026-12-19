@@ -50,13 +50,19 @@ const nextConfig: NextConfig = {
   // the subdomain are rewritten (/ -> /portal); every other host is untouched, so this
   // is a no-op until the domain is assigned to this project in Vercel.
   async rewrites() {
-    return [
-      {
-        source: '/',
-        has: [{ type: 'host', value: 'portal.techinfigo.com' }],
-        destination: '/portal',
-      },
-    ];
+    return {
+      // beforeFiles runs before filesystem routes, so "/" on the subdomain maps to the
+      // portal instead of the marketing home page. Other hosts are untouched.
+      beforeFiles: [
+        {
+          source: '/',
+          has: [{ type: 'host', value: 'portal.techinfigo.com' }],
+          destination: '/portal',
+        },
+      ],
+      afterFiles: [],
+      fallback: [],
+    };
   },
   async redirects() {
     return [
