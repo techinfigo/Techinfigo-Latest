@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientAddComment, clientSuggestPost, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientAddComment, clientSuggestPost, clientReportProblem, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -161,6 +161,17 @@ export async function POST(request: Request) {
     const r = await clientAddComment(session.clientId, planId, text, session.memberName || '').catch((e) => { console.error('[portal contentComment]', e); return 'bad' as const; });
     return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
+  // errorLogV1 Stage 3: a portal user reports a problem (into the agency's Error Log).
+  if (raw && raw.reportProblem && typeof raw.reportProblem === 'object') {
+    const rp = raw.reportProblem as Record<string, unknown>;
+    const note = typeof rp.note === 'string' ? rp.note : '';
+    const screenshot = typeof rp.screenshot === 'string' ? rp.screenshot : '';
+    const page = typeof rp.page === 'string' ? rp.page : 'portal';
+    if (!note.trim()) return NextResponse.json({ ok: false, error: 'Please describe the problem.' }, { status: 400, headers: H });
+    const r = await clientReportProblem(session.clientId, note, screenshot, page, session.memberName || '').catch((e) => { console.error('[portal reportProblem]', e); return 'bad' as const; });
+    return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Could not send. Please try again.' }, { status: 500, headers: H });
+  }
+
   // contentCalendarV1 Stage 6 (Part G): client suggests a post.
   if (raw && raw.suggestPost && typeof raw.suggestPost === 'object') {
     if (!can('add')) return denied;

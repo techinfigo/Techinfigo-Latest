@@ -1706,6 +1706,31 @@ export async function pullContentReviews(user: CrmUser): Promise<ContentReview[]
     .map((d) => ({ id: d.id, clientId: String(d.get('clientId')), planId: String(d.get('planId') || ''), cact: String(d.get('cact')) as ContentReview['cact'], field: String(d.get('field') || ''), topic: String(d.get('topic') || ''), format: String(d.get('format') || ''), comment: String(d.get('cact') === 'comment' ? d.get('commentText') || '' : d.get('comment') || ''), by: String(d.get('by') || ''), at: Number(d.get('at') || 0) }))
     .sort((a, b) => b.at - a.at);
 }
+// errorLogV1 Stage 3: a portal user reports a problem — lands in the agency's own Error
+// Log (users/{agencyUid}/errorLogs), marked "reported by user". No lead data is added.
+export async function clientReportProblem(clientId: string, note: string, screenshot: string, page: string, by: string): Promise<'ok' | 'bad'> {
+  const n = String(note || '').trim().slice(0, 500);
+  if (!n) return 'bad';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists) return 'bad';
+  const uid = String(snap.get('uid') || '');
+  if (!uid) return 'bad';
+  const business = cleanSnapshot(snap.get('snapshot')).business || '';
+  const id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const sc = typeof screenshot === 'string' && screenshot.startsWith('data:image') ? screenshot.slice(0, 900000) : '';
+  try {
+    await crmDb().collection('users').doc(uid).collection('errorLogs').doc(id).set({
+      page: String(page || 'portal').slice(0, 120), action: 'user report (portal)', message: n.slice(0, 120), note: n,
+      role: 'client', clientId, device: 'client portal', reported: true, count: 1,
+      firstAt: FieldValue.serverTimestamp(), lastAt: FieldValue.serverTimestamp(), resolved: false,
+      ...(sc ? { screenshot: sc } : {}),
+    });
+  } catch { return 'bad'; }
+  await send({ title: `🛟 ${business || 'Client'} reported a problem`, body: n.slice(0, 80), path: '/', tag: `portal-report-${clientId}` }).catch(() => 0);
+  return 'ok';
+}
+
 // errorLogV1 Stage 2: email the agency on a SERIOUS error, grouped + rate-limited.
 // Same error → at most one email an hour; at most 8 alert emails an hour overall, so
 // a storm never floods the inbox. State lives in the agency's own Firestore.

@@ -6,6 +6,7 @@ import { whatsappUrl } from '../../config/site';
 import { packFor } from '../../lib/templateContent';
 import LeadImportModal from './LeadImport';
 import ContentCalendar from './ContentCalendar';
+import ReportProblem from './ReportProblem';
 
 // The real WhatsApp glyph (lucide's MessageCircle is a generic chat bubble).
 const WhatsAppIcon = ({ className }: { className?: string }) => (
@@ -126,6 +127,8 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   // contentCalendarV1: richer content calendar (bulk upload, script card, approve/
   // change, edits+diff, comments, suggest). OFF (default) = today's content view.
   const [contentCal, setContentCal] = useState(false);
+  // errorLogV1: show the "Report a problem" button. OFF (default) = hidden.
+  const [errLog, setErrLog] = useState(false);
   const pack = packFor(businessType);
   useEffect(() => {
     try {
@@ -138,6 +141,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       setLeadPowers(localStorage.getItem('leadPowersV1') === 'on');
       setLeadImport(localStorage.getItem('leadImportExcelV1') === 'on');
       setContentCal(localStorage.getItem('contentCalendarV1') === 'on');
+      setErrLog(localStorage.getItem('errorLogV1') === 'on');
     } catch { /* ignore */ }
   }, []);
   // #4 Stage 3: the 10-second Undo toast after a plain stage move.
@@ -519,6 +523,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
 
   return (
     <div className={`portal-root min-h-[100svh] ${crm ? 'bg-canvas text-ink' : 'bg-brandBg text-brandDark'}${theme === 'dark' ? ' portal-dark' : ''}${crm ? ' portal-crm' : ''}`} style={!crm && theme === 'dark' ? ({ '--color-brandDark': '#eaf1ef' } as React.CSSProperties) : undefined}>
+      {errLog && <ReportProblem />}
       {/* #4 Stage 3: 10-second Undo toast after a plain stage move. */}
       {undoToast && (
         <div className="fixed inset-x-0 bottom-5 z-[60] flex justify-center px-4 pointer-events-none">
