@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -54,6 +54,33 @@ export async function POST(request: Request) {
     const ar = await clientAddLead(session.clientId, name, phone, note, address, details, spoke, session.memberName || undefined).catch((e) => { console.error('[portal add lead]', e); return 'bad' as const; });
     if (ar === 'dup') return NextResponse.json({ ok: true, duplicate: true, message: 'Already a lead — your note was added to it.' }, { headers: H });
     return ar === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+
+  // leadImportExcelV1 Stage 4: bulk import leads from Excel/CSV, as one undoable batch.
+  if (raw && Array.isArray(raw.importLeads)) {
+    if (!can('add')) return denied;
+    const batchId = typeof raw.batchId === 'string' ? raw.batchId : '';
+    const leads = (raw.importLeads as unknown[]).slice(0, 1000).map((x) => {
+      const r = (x && typeof x === 'object' ? x : {}) as Record<string, unknown>;
+      const details = parseDetails(r.details);
+      return {
+        name: typeof r.name === 'string' ? r.name : '',
+        phone: typeof r.phone === 'string' ? r.phone : '',
+        note: typeof r.note === 'string' ? r.note : '',
+        address: typeof r.address === 'string' ? r.address : '',
+        source: typeof r.source === 'string' ? r.source : '',
+        details,
+      };
+    });
+    const ir = await clientImportLeads(session.clientId, leads, batchId).catch((e) => { console.error('[portal importLeads]', e); return 'bad' as const; });
+    return ir === 'bad' ? NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H }) : NextResponse.json({ ok: true, ...ir }, { headers: H });
+  }
+
+  // leadImportExcelV1 Stage 4: undo a whole import batch.
+  if (raw && typeof raw.undoImport === 'string') {
+    if (!can('add')) return denied;
+    const ur = await clientUndoImport(session.clientId, raw.undoImport).catch((e) => { console.error('[portal undoImport]', e); return 'bad' as const; });
+    return ur === 'bad' ? NextResponse.json({ ok: false, error: 'Could not undo. Please refresh and try again.' }, { status: 409, headers: H }) : NextResponse.json({ ok: true, ...ur }, { headers: H });
   }
 
   // Phase 11b: report a problem (any logged-in portal user).

@@ -117,15 +117,51 @@ const saveMapping = (columns: string[], m: Mapping) => {
 export default function LeadImportModal({ open, onClose, existingLeads = [] }: { open: boolean; onClose: () => void; existingLeads?: { phone?: string }[] }) {
   const [sheet, setSheet] = useState<ParsedSheet | null>(null);
   const [mapping, setMapping] = useState<Mapping>({});
-  const [step, setStep] = useState<'upload' | 'map' | 'review'>('upload');
+  const [step, setStep] = useState<'upload' | 'map' | 'review' | 'done'>('upload');
   const [result, setResult] = useState<ImportResult | null>(null);
+  const [done, setDone] = useState<{ added: number; skipped: number; batchId: string } | null>(null);
+  const [undone, setUndone] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   if (!open) return null;
 
-  const reset = () => { setSheet(null); setMapping({}); setResult(null); setStep('upload'); setError(''); };
+  const reset = () => { setSheet(null); setMapping({}); setResult(null); setDone(null); setUndone(false); setStep('upload'); setError(''); };
+  // When anything was imported, reload on close so the new leads appear in the list.
+  const finish = () => { if (done && !undone) { try { window.location.reload(); } catch { /* ignore */ } } onClose(); };
+
+  const doImport = async () => {
+    if (!result || !sheet) return;
+    setError('');
+    setImporting(true);
+    const batchId = `imp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    const payload = result.rows.filter((r) => r.status === 'new' && r.built).map((r) => {
+      const b = r.built!;
+      return { name: b.name, phone: b.phone, note: b.note, address: b.address, source: b.source, details: { ...(b.details || {}), ...(b.email ? { email: b.email } : {}), ...(b.company ? { Company: b.company } : {}) } };
+    });
+    try {
+      const res = await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ importLeads: payload, batchId }) });
+      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; added?: number; skipped?: number; error?: string };
+      if (res.ok && j.ok) { setDone({ added: j.added ?? payload.length, skipped: j.skipped ?? 0, batchId }); setStep('done'); }
+      else setError(j.error || 'Could not import. Please try again.');
+    } catch { setError('Please check your internet and try again.'); }
+    setImporting(false);
+  };
+
+  const undoImport = async () => {
+    if (!done) return;
+    setError('');
+    setImporting(true);
+    try {
+      const res = await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ undoImport: done.batchId }) });
+      const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+      if (res.ok && j.ok) setUndone(true);
+      else setError(j.error || 'Could not undo. Please try again.');
+    } catch { setError('Please check your internet and try again.'); }
+    setImporting(false);
+  };
 
   const readFile = async (f: File) => {
     setError('');
@@ -185,7 +221,7 @@ export default function LeadImportModal({ open, onClose, existingLeads = [] }: {
       <div className="w-full sm:max-w-2xl max-h-[90svh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-cardbg text-ink p-5 sm:p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3 mb-1">
           <h3 className="text-lg font-black">Import leads from Excel / CSV</h3>
-          <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold shrink-0">✕</button>
+          <button type="button" onClick={finish} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold shrink-0">✕</button>
         </div>
 
         {step === 'upload' && (
@@ -261,11 +297,40 @@ export default function LeadImportModal({ open, onClose, existingLeads = [] }: {
               </div>
             )}
 
+            {error && <p className="mb-3 rounded-xl bg-red-50 ring-1 ring-red-200 px-3 py-2 text-sm font-bold text-red-700">{error}</p>}
+
             <div className="mt-5 flex items-center justify-between gap-2">
               <button type="button" onClick={() => setStep('map')} className="rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold px-4 py-3">Back to mapping</button>
-              <button type="button" disabled title="Saving comes in the next step" className="rounded-xl bg-brandYellow text-ink text-sm font-black px-5 py-3 shadow-glow disabled:opacity-40 disabled:shadow-none">Confirm &amp; import {result.newCount}</button>
+              <button type="button" disabled={importing || result.newCount === 0} onClick={doImport} className="rounded-xl bg-brandYellow text-ink text-sm font-black px-5 py-3 shadow-glow disabled:opacity-40 disabled:shadow-none">{importing ? 'Importing…' : `Confirm & import ${result.newCount}`}</button>
             </div>
-            <p className="mt-2 text-[11px] text-ink/40">Next step wires the Confirm button: it will add only the {result.newCount} new leads (Source = Import) as one undoable batch.</p>
+            <p className="mt-2 text-[11px] text-ink/40">Only the {result.newCount} new leads are added (Source = Import). Duplicates and problem rows are skipped. You can undo right after.</p>
+          </>
+        )}
+
+        {step === 'done' && done && (
+          <>
+            {!undone ? (
+              <>
+                <div className="my-4 text-center">
+                  <div className="text-4xl mb-1">✅</div>
+                  <p className="text-lg font-black">{done.added} lead{done.added === 1 ? '' : 's'} imported</p>
+                  {done.skipped > 0 && <p className="text-sm text-ink/55 mt-1">{done.skipped} skipped (duplicates or problem rows).</p>}
+                  <p className="text-[12px] text-ink/45 mt-2">Added with Source = <b>Import</b>. Changed your mind?</p>
+                </div>
+                {error && <p className="mb-3 rounded-xl bg-red-50 ring-1 ring-red-200 px-3 py-2 text-sm font-bold text-red-700">{error}</p>}
+                <div className="flex items-center justify-between gap-2">
+                  <button type="button" disabled={importing} onClick={undoImport} className="rounded-xl bg-brandDark/5 text-ink/70 text-sm font-bold px-4 py-3 disabled:opacity-40">{importing ? 'Undoing…' : '↩ Undo this import'}</button>
+                  <button type="button" onClick={finish} className="rounded-xl bg-brandYellow text-ink text-sm font-black px-5 py-3 shadow-glow">Done</button>
+                </div>
+              </>
+            ) : (
+              <div className="my-4 text-center">
+                <div className="text-4xl mb-1">↩</div>
+                <p className="text-lg font-black">Import undone</p>
+                <p className="text-sm text-ink/55 mt-1">Those {done.added} leads were removed. Nothing else was changed.</p>
+                <button type="button" onClick={finish} className="mt-4 rounded-xl bg-brandYellow text-ink text-sm font-black px-5 py-3 shadow-glow">Close</button>
+              </div>
+            )}
           </>
         )}
       </div>

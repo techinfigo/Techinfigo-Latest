@@ -856,6 +856,96 @@ export async function clientAddLead(clientId: string, name: string, phone: strin
   return 'ok';
 }
 
+// leadImportExcelV1 Stage 4: add many leads in one atomic batch. Each gets
+// source='Import'. De-dupe by phone (last 10 digits) against existing leads and within
+// the batch. Records the exact created ids under importBatches.<batchId> so the import
+// can be undone precisely. Only ever touches this one client's doc (isolation).
+export async function clientImportLeads(
+  clientId: string,
+  incoming: Array<{ name?: string; phone?: string; note?: string; address?: string; details?: Record<string, string>; source?: string }>,
+  batchId: string,
+): Promise<{ added: number; skipped: number } | 'bad'> {
+  if (!Array.isArray(incoming) || !incoming.length) return 'bad';
+  if (!/^imp-[a-z0-9-]{3,40}$/i.test(batchId)) return 'bad';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  let added = 0, skipped = 0;
+  const createdIds: string[] = [];
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false;
+    if ((snap.get('importBatches') || {})[batchId]) return true; // already imported (double-submit guard)
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const stageV2 = String(snap.get('stageModel') || '') === 'v2';
+    const leadStages = (snap.get('leadStages') || {}) as Record<string, string>;
+    const leadStageAt = (snap.get('leadStageAt') || {}) as Record<string, string>;
+    const seen = new Set(s.leads.map((l) => String(l.phone || '').replace(/\D/g, '').slice(-10)).filter((x) => x.length === 10));
+    const now = Date.now();
+    const nowIso = new Date().toISOString();
+    const upd: Record<string, unknown> = {};
+    incoming.slice(0, 1000).forEach((row, idx) => {
+      const name = String(row.name || '').trim().slice(0, 120);
+      const phone = String(row.phone || '').trim().slice(0, 20);
+      const key = phone.replace(/\D/g, '').slice(-10);
+      if (!name || key.length !== 10) { skipped++; return; }
+      if (seen.has(key)) { skipped++; return; }
+      seen.add(key);
+      const id = `plead-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
+      const d = detailsMap(row.details || {});
+      if (row.source) d['Original source'] = String(row.source).slice(0, 120); // keep their source value, lead source stays 'Import'
+      s.leads.unshift({
+        id, name, phone, source: 'Import', status: 'New Lead',
+        ...(d.email ? { email: d.email } : {}),
+        ...(row.note ? { note: String(row.note).slice(0, 500) } : {}),
+        ...(row.address ? { address: String(row.address).slice(0, 160) } : {}),
+        ...(Object.keys(d).length ? { details: d } : {}),
+        at: nowIso,
+      });
+      if (Object.keys(d).length) upd[`leadDetails.${id}`] = d;
+      if (stageV2) { leadStages[id] = 'new'; leadStageAt[id] = nowIso; }
+      createdIds.push(id);
+      added++;
+    });
+    if (!createdIds.length) return true; // all duplicates / invalid — nothing added
+    upd.snapshot = s;
+    upd.syncedAt = now;
+    upd[`importBatches.${batchId}`] = createdIds;
+    if (stageV2) { upd.leadStages = leadStages; upd.leadStageAt = leadStageAt; }
+    tx.update(ref, upd);
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, importBatch: batchId, importCount: createdIds.length, at: now });
+    return true;
+  });
+  return ok ? { added, skipped } : 'bad';
+}
+
+// leadImportExcelV1 Stage 4: undo an import — remove ONLY the leads created by that
+// batch (by their recorded ids), nothing else. Safe by construction: batchId is unique
+// to one import and no pre-existing lead is ever in its id list.
+export async function clientUndoImport(clientId: string, batchId: string): Promise<{ removed: number } | 'bad'> {
+  if (!/^imp-[a-z0-9-]{3,40}$/i.test(batchId)) return 'bad';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  let removed = 0;
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return false;
+    const ids = ((snap.get('importBatches') || {}) as Record<string, string[]>)[batchId];
+    if (!Array.isArray(ids) || !ids.length) return true; // nothing to undo
+    const idSet = new Set(ids);
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const before = s.leads.length;
+    s.leads = s.leads.filter((l) => !idSet.has(String(l.id)));
+    removed = before - s.leads.length;
+    const leadStages = (snap.get('leadStages') || {}) as Record<string, string>;
+    const leadStageAt = (snap.get('leadStageAt') || {}) as Record<string, string>;
+    ids.forEach((id) => { delete leadStages[id]; delete leadStageAt[id]; });
+    const upd: Record<string, unknown> = { snapshot: s, leadStages, leadStageAt, syncedAt: Date.now() };
+    upd[`importBatches.${batchId}`] = FieldValue.delete();
+    ids.forEach((id) => { upd[`leadDetails.${id}`] = FieldValue.delete(); });
+    tx.update(ref, upd);
+    return true;
+  });
+  return ok ? { removed } : 'bad';
+}
+
 /* ---------------------------------------------------------- CRM (owner) */
 
 export type PortalTeamMember = { name: string; phone: string };
