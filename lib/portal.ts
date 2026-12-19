@@ -309,6 +309,14 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
       return null;
     }
     const memberRole = myMember ? String(myMember.role || '') : '';
+    // #4 Lead powers (leadPowersV1): layer the admin's per-role power overrides on top
+    // of the member's stored perms. No overrides saved => memberPerms stays exactly as
+    // before, so this is a no-op unless the admin edited that role in the CRM.
+    const rolePerms = (snap.get('rolePerms') || {}) as Record<string, Record<string, boolean>>;
+    if (memberPerms && memberRole) {
+      const ov = rolePerms[memberRole.toLowerCase()];
+      if (ov && Object.keys(ov).length > 0) memberPerms = { ...memberPerms, ...ov } as MemberPerms;
+    }
     const limits = { ...PORTAL_LIMITS_DEFAULT, ...((snap.get('limits') || {}) as Partial<PortalLimits>) };
     const settings = { ...CLIENT_SETTINGS_DEFAULT, ...((snap.get('clientSettings') || {}) as Partial<ClientSettings>) };
     const customers = Array.isArray(snap.get('customers')) ? (snap.get('customers') as PortalCustomer[]) : [];
@@ -1134,6 +1142,29 @@ export async function setStageModel(user: CrmUser, clientId: string, model: unkn
   const snap = await ref.get();
   if (!snap.exists || snap.get('uid') !== user.uid) return false;
   await ref.update({ stageModel: value });
+  return true;
+}
+
+/** #4 Lead powers (leadPowersV1): save the admin's per-role power overrides on the
+ *  portal client doc. Sanitised to known roles + boolean perm keys only. An empty map
+ *  means "use the role presets" — the login merge then changes nothing. */
+export async function setPortalRolePerms(user: CrmUser, clientId: string, rolePerms: unknown): Promise<boolean> {
+  const ROLE_KEYS = ['manager', 'sales', 'reception', 'siteteam'];
+  const PERM_KEYS = ['view', 'add', 'edit', 'del', 'download', 'changeStage', 'markLost', 'markVisit', 'seeFullPhone', 'settings', 'assign', 'import'];
+  const src = (rolePerms && typeof rolePerms === 'object') ? (rolePerms as Record<string, unknown>) : {};
+  const clean: Record<string, Record<string, boolean>> = {};
+  for (const role of ROLE_KEYS) {
+    const ov = src[role];
+    if (ov && typeof ov === 'object') {
+      const o: Record<string, boolean> = {};
+      for (const k of PERM_KEYS) if (typeof (ov as Record<string, unknown>)[k] === 'boolean') o[k] = (ov as Record<string, boolean>)[k];
+      if (Object.keys(o).length) clean[role] = o;
+    }
+  }
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists || snap.get('uid') !== user.uid) return false;
+  await ref.update({ rolePerms: clean });
   return true;
 }
 
