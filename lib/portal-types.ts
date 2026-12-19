@@ -268,22 +268,25 @@ export type MemberPerms = {
   // Per the modules the client has; kept simple: the common CRUD + export.
   view: boolean; add: boolean; edit: boolean; del: boolean; download: boolean;
   // Lead-specific.
-  leadScope: 'assigned' | 'all';
+  leadScope: 'assigned' | 'team' | 'all';
   changeStage: boolean;
   markLost: boolean;
   markVisit: boolean; // L2: marking a site visit is its own permission (any role can be given it)
   seeFullPhone: boolean;
   settings: boolean; // team members never get this by default
+  // leadPowersV1 (A): two more powers. Optional so existing perms stay valid.
+  assign?: boolean; // hand a lead to another member
+  import?: boolean; // import leads (dangerous, default off)
 };
 export type MemberRole = 'manager' | 'sales' | 'reception' | 'siteteam' | 'custom';
 
 /** Ready-made roles (the Client Admin picks one, then can fine-tune). */
 export const ROLE_PRESETS: Record<Exclude<MemberRole, 'custom'>, MemberPerms> = {
-  manager:   { view: true, add: true, edit: true, del: false, download: false, leadScope: 'all', changeStage: true, markLost: true, markVisit: true, seeFullPhone: true, settings: false },
-  sales:     { view: true, add: true, edit: true, del: false, download: false, leadScope: 'assigned', changeStage: true, markLost: true, markVisit: false, seeFullPhone: true, settings: false },
-  reception: { view: true, add: true, edit: false, del: false, download: false, leadScope: 'all', changeStage: true, markLost: false, markVisit: true, seeFullPhone: true, settings: false },
+  manager:   { view: true, add: true, edit: true, del: false, download: false, leadScope: 'all', changeStage: true, markLost: true, markVisit: true, seeFullPhone: true, settings: false, assign: true, import: false },
+  sales:     { view: true, add: true, edit: true, del: false, download: false, leadScope: 'assigned', changeStage: true, markLost: true, markVisit: false, seeFullPhone: true, settings: false, assign: false, import: false },
+  reception: { view: true, add: true, edit: false, del: false, download: false, leadScope: 'all', changeStage: true, markLost: false, markVisit: true, seeFullPhone: true, settings: false, assign: true, import: false },
   // L2: Site Team can now add walk-in leads (add:true) and mark visits by default.
-  siteteam:  { view: true, add: true, edit: false, del: false, download: false, leadScope: 'assigned', changeStage: false, markLost: false, markVisit: true, seeFullPhone: true, settings: false },
+  siteteam:  { view: true, add: true, edit: false, del: false, download: false, leadScope: 'assigned', changeStage: false, markLost: false, markVisit: true, seeFullPhone: true, settings: false, assign: false, import: false },
 };
 export function permsForRole(role: MemberRole, custom?: Partial<MemberPerms>): MemberPerms {
   if (role === 'custom') return { ...ROLE_PRESETS.sales, ...(custom || {}) };
