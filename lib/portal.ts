@@ -68,6 +68,7 @@ const SESSION_DAYS = 30;
 /* ---------------------------------------------------------------- types */
 
 import type { PortalPlan, PortalLead, PortalSnapshot, ContentStatus } from './portal-types';
+import { sendEmail, emailShell } from './email';
 import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, permsForRole, PORTAL_LIMITS_DEFAULT, CLIENT_SETTINGS_DEFAULT, AUTOMATIONS_DEFAULT, stage3DateKey, type PortalStage, type ClientStageId, type MemberRole, type MemberPerms, type PortalLimits, type ClientSettings, type PortalCustomer, type ClientAutomations, type PortalReport } from './portal-types';
 export type { PortalPlan, PortalInvoice, PortalService, PortalDoc, PortalLead, PortalSnapshot } from './portal-types';
 
@@ -1705,6 +1706,38 @@ export async function pullContentReviews(user: CrmUser): Promise<ContentReview[]
     .map((d) => ({ id: d.id, clientId: String(d.get('clientId')), planId: String(d.get('planId') || ''), cact: String(d.get('cact')) as ContentReview['cact'], field: String(d.get('field') || ''), topic: String(d.get('topic') || ''), format: String(d.get('format') || ''), comment: String(d.get('cact') === 'comment' ? d.get('commentText') || '' : d.get('comment') || ''), by: String(d.get('by') || ''), at: Number(d.get('at') || 0) }))
     .sort((a, b) => b.at - a.at);
 }
+// errorLogV1 Stage 2: email the agency on a SERIOUS error, grouped + rate-limited.
+// Same error → at most one email an hour; at most 8 alert emails an hour overall, so
+// a storm never floods the inbox. State lives in the agency's own Firestore.
+export async function adminErrorAlert(user: CrmUser, payload: { sig?: string; message?: string; page?: string; action?: string; count?: number }): Promise<'sent' | 'skipped'> {
+  const sig = String(payload.sig || '').slice(0, 40);
+  if (!sig) return 'skipped';
+  const ref = crmDb().collection('users').doc(user.uid).collection('meta').doc('errorAlerts');
+  const now = Date.now(); const HOUR = 3600e3; const CAP = 8;
+  let decision: 'sent' | 'skipped' = 'skipped';
+  try {
+    await crmDb().runTransaction(async (tx) => {
+      const snap = await tx.get(ref);
+      const d = (snap.exists ? snap.data() : {}) as { windowStart?: number; sent?: number; perSig?: Record<string, number> };
+      let windowStart = Number(d.windowStart || 0); let sent = Number(d.sent || 0);
+      if (now - windowStart > HOUR) { windowStart = now; sent = 0; }
+      const perSig = { ...(d.perSig || {}) };
+      if (perSig[sig] && now - perSig[sig] < HOUR) return;   // same error already emailed this hour
+      if (sent >= CAP) return;                                // hourly flood cap
+      perSig[sig] = now; sent += 1;
+      for (const k of Object.keys(perSig)) if (now - perSig[k] > 2 * HOUR) delete perSig[k];
+      tx.set(ref, { windowStart, sent, perSig }, { merge: true });
+      decision = 'sent';
+    });
+  } catch { return 'skipped'; }
+  if ((decision as string) !== 'sent') return 'skipped';
+  const esc = (s: string) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
+  const subject = `⚠️ CRM error: ${String(payload.message || 'A problem occurred').slice(0, 80)}`;
+  const html = emailShell('A serious error happened in your CRM', `<p style="font-weight:bold">${esc(String(payload.message || ''))}</p><p>Page: ${esc(String(payload.page || '—'))}<br>Action: ${esc(String(payload.action || '—'))}<br>Seen: ${Number(payload.count || 1)} time(s)</p><p>Open your CRM → Settings → Error Log for full details. (Server errors are in Vercel.)</p>`);
+  const r = await sendEmail(user.email, subject, html).catch(() => ({ ok: false }));
+  return r.ok ? 'sent' : 'skipped';
+}
+
 export async function markContentReviewed(user: CrmUser, ids: unknown): Promise<void> {
   const list = (Array.isArray(ids) ? ids : []).filter((x): x is string => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)).slice(0, 300);
   const col = crmDb().collection(PORTAL_ACTIONS);

@@ -3,7 +3,7 @@ import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { sendEmail, emailShell } from '../../../lib/email';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, adminClientExtras, adminSetLeadStage, adminListBugs, adminAddBug, adminSetBugStatus, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, pullContentReviews, markContentReviewed, adminContentReply, adminAcceptSuggestion, adminReturnSuggestion, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalRolePerms, setPortalRoleStages, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, adminClientExtras, adminSetLeadStage, adminListBugs, adminAddBug, adminSetBugStatus, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, pullContentReviews, markContentReviewed, adminContentReply, adminAcceptSuggestion, adminReturnSuggestion, adminErrorAlert, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalRolePerms, setPortalRoleStages, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 import { readBackupStatus, runDailyBackup } from '../../../lib/backup';
 import { allowOrigin } from '../../../lib/cors';
 
@@ -153,6 +153,10 @@ export async function POST(request: Request) {
       case 'contentReviewed':
         await markContentReviewed(user, body.ids);
         return NextResponse.json({ ok: true }, { headers });
+      case 'errorAlert': {
+        const r = await adminErrorAlert(user, { sig: String(body.sig || ''), message: String(body.message || ''), page: String(body.page || ''), action: String(body.action || ''), count: Number(body.count || 1) });
+        return NextResponse.json({ ok: true, alert: r }, { headers });
+      }
       case 'contentReply':
         if (!isClientId(body.clientId)) return bad('Bad client.');
         return (await adminContentReply(user, body.clientId, String(body.planId || ''), String(body.text || ''))) ? NextResponse.json({ ok: true }, { headers }) : bad('Could not reply.', 409);
