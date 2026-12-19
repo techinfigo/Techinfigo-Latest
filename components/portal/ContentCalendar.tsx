@@ -1,0 +1,143 @@
+'use client';
+
+import React, { useMemo, useState } from 'react';
+import type { PortalPlan, ContentStatus } from '../../lib/portal-types';
+
+/**
+ * contentCalendarV1 — the client's content calendar (shared data with the agency CRM).
+ *
+ * STAGE 1 (this file): show the month's posts grouped by date with a COLOURED FORMAT
+ * BADGE (Reel / Carousel / Story / Post), and a post card (Part B) that opens on click
+ * showing Date, Format, Topic, Hook, Script, Caption, CTA and a status badge. Reading
+ * only here — bulk upload, approve/change, edits and comments come in later stages.
+ */
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+// Coloured badge per format so one glance shows what each post is.
+export const FORMAT_BADGE: Record<string, string> = {
+  Reel: 'bg-violet-100 text-violet-900',
+  Carousel: 'bg-sky-100 text-sky-900',
+  Story: 'bg-amber-100 text-amber-900',
+  Post: 'bg-emerald-100 text-emerald-900',
+  Ad: 'bg-pink-100 text-pink-900',
+};
+export const formatOf = (p: PortalPlan): string => p.format || p.kind || 'Post';
+const badgeCls = (fmt: string) => FORMAT_BADGE[fmt] || 'bg-slate-100 text-slate-700';
+
+// Content status for the badge (falls back from the old status field).
+export const contentStatusOf = (p: PortalPlan): ContentStatus =>
+  p.cstatus || (p.status === 'Approved' || p.status === 'Done' ? 'Approved' : p.changeRequested ? 'Change requested' : 'Draft');
+const STATUS_CLS: Record<ContentStatus, string> = {
+  Draft: 'bg-slate-100 text-slate-700',
+  'Sent for approval': 'bg-amber-100 text-amber-900',
+  Approved: 'bg-emerald-100 text-emerald-900',
+  'Change requested': 'bg-rose-100 text-rose-900',
+  Updated: 'bg-sky-100 text-sky-900',
+};
+
+const topicOf = (p: PortalPlan) => p.topic || p.title || 'Untitled post';
+const prettyDate = (d: string) => { const x = new Date(d + 'T00:00:00'); return isNaN(x.getTime()) ? d : x.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }); };
+
+export default function ContentCalendar({ plans, todayKey, isOwner = true }: { plans: PortalPlan[]; todayKey: string; businessType?: string; isOwner?: boolean }) {
+  const [month, setMonth] = useState(() => todayKey.slice(0, 7));
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [y, m] = month.split('-').map(Number);
+  const label = new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const shift = (n: number) => { const d = new Date(y, m - 1 + n, 1); setMonth(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); };
+
+  const monthPosts = useMemo(
+    () => plans.filter((p) => (p.date || '').startsWith(month)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))),
+    [plans, month],
+  );
+  // Group by date for a clean calendar list.
+  const byDate = useMemo(() => {
+    const g: Record<string, PortalPlan[]> = {};
+    monthPosts.forEach((p) => { (g[p.date] = g[p.date] || []).push(p); });
+    return Object.entries(g);
+  }, [monthPosts]);
+
+  const open = openId ? monthPosts.find((p) => p.id === openId) || null : null;
+  const counts = { total: monthPosts.length, approved: monthPosts.filter((p) => contentStatusOf(p) === 'Approved').length };
+
+  return (
+    <div>
+      <div className="flex items-center justify-between gap-2 mb-3">
+        <button type="button" onClick={() => shift(-1)} aria-label="Previous month" className="w-9 h-9 grid place-items-center rounded-xl bg-cardbg ring-1 ring-ink/10 text-ink/70 font-bold">‹</button>
+        <div className="text-center">
+          <div className="font-black text-ink">{label}</div>
+          <div className="text-[11px] text-ink/50">{counts.total} posts · {counts.approved} approved</div>
+        </div>
+        <button type="button" onClick={() => shift(1)} aria-label="Next month" className="w-9 h-9 grid place-items-center rounded-xl bg-cardbg ring-1 ring-ink/10 text-ink/70 font-bold">›</button>
+      </div>
+
+      {monthPosts.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-ink/15 p-8 text-center text-ink/50 text-sm">No posts for {label} yet.{isOwner ? ' Upload a month to fill the calendar.' : ''}</div>
+      ) : (
+        <div className="space-y-4">
+          {byDate.map(([date, posts]) => (
+            <div key={date}>
+              <div className="flex items-center gap-2 mb-1.5">
+                <span className={`text-xs font-black ${date === todayKey ? 'text-brandYellow' : 'text-ink/70'}`}>{prettyDate(date)}</span>
+                {date === todayKey && <span className="text-[10px] font-bold text-brandYellow">TODAY</span>}
+              </div>
+              <div className="space-y-2">
+                {posts.map((p) => {
+                  const fmt = formatOf(p);
+                  const cs = contentStatusOf(p);
+                  return (
+                    <button key={p.id} type="button" onClick={() => setOpenId(p.id)} className="w-full text-left flex items-center gap-3 rounded-2xl bg-cardbg ring-1 ring-ink/10 px-3 py-2.5 hover:ring-brandYellow/60 transition">
+                      <span className={`shrink-0 px-2 py-0.5 rounded-lg text-[11px] font-black ${badgeCls(fmt)}`}>{fmt}</span>
+                      <span className="min-w-0 flex-1 truncate font-semibold text-sm text-ink">{topicOf(p)}</span>
+                      <span className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold ${STATUS_CLS[cs]}`}>{cs}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {open && <PostCard post={open} onClose={() => setOpenId(null)} />}
+    </div>
+  );
+}
+
+// Part B — the post card. STAGE 1: view only (approve / edit / comments come later).
+function PostCard({ post, onClose }: { post: PortalPlan; onClose: () => void }) {
+  const fmt = formatOf(post);
+  const cs = contentStatusOf(post);
+  const Row = ({ label, value }: { label: string; value?: string }) => (
+    value ? (
+      <div className="mt-3">
+        <div className="text-[11px] font-bold uppercase tracking-wide text-ink/45 mb-1">{label}</div>
+        <div className="text-sm text-ink whitespace-pre-wrap">{value}</div>
+      </div>
+    ) : null
+  );
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
+      <div className="w-full sm:max-w-lg max-h-[90svh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-cardbg text-ink p-5 sm:p-6" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className={`px-2 py-0.5 rounded-lg text-[11px] font-black ${badgeCls(fmt)}`}>{fmt}</span>
+            <span className={`px-2 py-0.5 rounded-lg text-[10px] font-bold ${STATUS_CLS[cs]}`}>{cs}</span>
+            {post.locked && <span className="px-2 py-0.5 rounded-lg text-[10px] font-bold bg-ink/10 text-ink/60">🔒 Locked</span>}
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold shrink-0">✕</button>
+        </div>
+        <div className="mt-2 text-[12px] font-semibold text-ink/50">{prettyDate(post.date)}{post.time ? ` · ${post.time}` : ''}</div>
+        <h3 className="mt-1 text-lg font-black">{topicOf(post)}</h3>
+        <Row label="Hook" value={post.hook} />
+        <Row label="Script" value={post.script} />
+        <Row label="Caption" value={post.caption} />
+        <Row label="CTA" value={post.cta} />
+        {post.approvedBy && <p className="mt-4 text-[11px] text-ink/45">Approved by {post.approvedBy}{post.approvedAt ? ` · ${new Date(post.approvedAt).toLocaleDateString('en-IN')}` : ''}</p>}
+        <div className="mt-5 flex justify-end">
+          <button type="button" onClick={onClose} className="rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold px-5 py-3">Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}

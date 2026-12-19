@@ -11,7 +11,22 @@ export type PortalPlan = {
   previewUrl?: string;
   clientComment?: string;
   changeRequested?: boolean;
+  // contentCalendarV1 (additive, optional — old plans simply don't have these):
+  format?: string;                 // Reel / Carousel / Story / Post (falls back to kind)
+  topic?: string;                  // falls back to title
+  hook?: string;
+  script?: string;
+  caption?: string;
+  cta?: string;
+  cstatus?: ContentStatus;         // richer approval status for the calendar
+  approvedBy?: string;
+  approvedAt?: string;
+  locked?: boolean;                // locked after approval
+  suggestion?: boolean;            // a client "Suggest a post" entry, not live yet
 };
+
+// contentCalendarV1 approval flow (Part C).
+export type ContentStatus = 'Draft' | 'Sent for approval' | 'Approved' | 'Change requested' | 'Updated';
 export type PortalPayment = { amount: number; date: string; mode: string };
 export type PortalInvoice = { id: string; number: string; issueDate: string; dueDate: string; total: number; paid: number; due: number; status: string; gst?: boolean; taxRate?: number; paidDate?: string; payments?: PortalPayment[] };
 export type PortalService = { name: string; cost: number; billingType: string };

@@ -5,6 +5,7 @@ import { Home, Target, Calendar, Receipt, FileText, Bell, Phone, MessageCircle, 
 import { whatsappUrl } from '../../config/site';
 import { packFor } from '../../lib/templateContent';
 import LeadImportModal from './LeadImport';
+import ContentCalendar from './ContentCalendar';
 
 // The real WhatsApp glyph (lucide's MessageCircle is a generic chat bubble).
 const WhatsAppIcon = ({ className }: { className?: string }) => (
@@ -862,7 +863,9 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={custList} businessType={businessType} taf={taf} canSeePhone={!perms || perms.seeFullPhone} canAddSale={!perms || perms.changeStage} onAddSale={onAddSale} />}
         {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} webhookToken={webhookToken} business={data.business} isOwner={isOwner} />}
         {tab === 'reports' && !isLocked('reports') && <ReportsTab reports={reports} businessType={businessType} />}
-        {tab === 'calendar' && !isLocked('calendar') && <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} leads={leads} invoices={data.invoices} businessType={businessType} isOwner={isOwner} showPayments={!isLocked('payments') && isOwner} onGoLeads={() => setTab('leads')} onGoFinances={() => setTab('payments')} />}
+        {tab === 'calendar' && !isLocked('calendar') && (contentCal
+          ? <ContentCalendar plans={plans} todayKey={todayKey} businessType={businessType} isOwner={isOwner} />
+          : <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} leads={leads} invoices={data.invoices} businessType={businessType} isOwner={isOwner} showPayments={!isLocked('payments') && isOwner} onGoLeads={() => setTab('leads')} onGoFinances={() => setTab('payments')} />)}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
         {tab === 'apps' && !isLocked('apps') && <IntegrationsTab data={data} webhookToken={webhookToken} />}
