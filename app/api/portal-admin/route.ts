@@ -3,7 +3,7 @@ import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { sendEmail, emailShell } from '../../../lib/email';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, adminClientExtras, adminSetLeadStage, adminListBugs, adminAddBug, adminSetBugStatus, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalRolePerms, setPortalRoleStages, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, adminClientExtras, adminSetLeadStage, adminListBugs, adminAddBug, adminSetBugStatus, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, pullContentReviews, markContentReviewed, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalRolePerms, setPortalRoleStages, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 import { readBackupStatus, runDailyBackup } from '../../../lib/backup';
 import { allowOrigin } from '../../../lib/cors';
 
@@ -147,6 +147,11 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: true, actions: await pullActions(user) }, { headers });
       case 'ack':
         await ackActions(user, body.ids);
+        return NextResponse.json({ ok: true }, { headers });
+      case 'contentReviews':
+        return NextResponse.json({ ok: true, reviews: await pullContentReviews(user) }, { headers });
+      case 'contentReviewed':
+        await markContentReviewed(user, body.ids);
         return NextResponse.json({ ok: true }, { headers });
       default:
         return bad('Bad request.');

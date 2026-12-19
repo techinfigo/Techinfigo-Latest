@@ -1054,7 +1054,7 @@ async function contentAct(clientId: string, planId: string, cact: 'approve' | 'c
     else { p.locked = false; p.cstatus = 'Updated'; } // unlock -> back to review
     title = p.topic || p.title || '';
     tx.update(ref, { snapshot: s, syncedAt: Date.now() });
-    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, planId, cact, comment: comment.slice(0, 500), by: by.slice(0, 80), at: Date.now() });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, planId, cact, comment: comment.slice(0, 500), by: by.slice(0, 80), at: Date.now(), topic: (p.topic || p.title || '').slice(0, 140), format: p.format || p.kind || '' });
     return true;
   });
   return ok ? { title } : 'bad';
@@ -1092,7 +1092,7 @@ export async function clientContentApproveMonth(clientId: string, month: string,
       if (!p.date.startsWith(month) || p.locked) return;
       p.cstatus = 'Approved'; p.locked = true; if (by) p.approvedBy = by.slice(0, 80); p.approvedAt = nowIso; delete p.changeRequested;
       approved++;
-      tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid, clientId, planId: p.id, cact: 'approve', comment: '', by: by.slice(0, 80), at: Date.now() });
+      tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid, clientId, planId: p.id, cact: 'approve', comment: '', by: by.slice(0, 80), at: Date.now(), topic: (p.topic || p.title || '').slice(0, 140), format: p.format || p.kind || '' });
     });
     if (approved) tx.update(ref, { snapshot: s, syncedAt: Date.now() });
     return true;
@@ -1124,7 +1124,7 @@ export async function clientContentEdit(clientId: string, planId: string, field:
     p.cstatus = 'Updated';
     title = p.topic || p.title || '';
     tx.update(ref, { snapshot: s, syncedAt: Date.now() });
-    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, planId, cact: 'edit', field, before, after, by: by.slice(0, 80), at: Date.now(), editAt: at });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, planId, cact: 'edit', field, before, after, by: by.slice(0, 80), at: Date.now(), editAt: at, topic: (p.topic || p.title || '').slice(0, 140), format: p.format || p.kind || '' });
     return 'ok' as const;
   });
   if (res === 'ok') { await send({ title: `✏️ Script edited: ${title}`, body: by ? `${by} edited the ${field} — review.` : `The ${field} was edited — review.`, path: '/', tag: `portal-content-${clientId}` }).catch(() => 0); return { title }; }
@@ -1149,7 +1149,7 @@ export async function clientContentRestore(clientId: string, planId: string, fie
     p[field] = last.before;
     p.cstatus = 'Draft';
     tx.update(ref, { snapshot: s, syncedAt: Date.now() });
-    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, planId, cact: 'edit', field, before: entry.before, after: entry.after, by: by.slice(0, 80), at: Date.now(), editAt: at });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, planId, cact: 'edit', field, before: entry.before, after: entry.after, by: by.slice(0, 80), at: Date.now(), editAt: at, topic: (p.topic || p.title || '').slice(0, 140), format: p.format || p.kind || '' });
     return true;
   });
   return ok ? 'ok' : 'bad';
@@ -1556,6 +1556,10 @@ export type PortalAction = { id: string; clientId: string; planId: string; actio
 export async function pullActions(user: CrmUser): Promise<PortalAction[]> {
   const docs = await crmDb().collection(PORTAL_ACTIONS).where('uid', '==', user.uid).get();
   return docs.docs
+    // contentCalendarV1: content actions (cact) and imported-post markers (planNew) are
+    // handled by the content-review feed + sync replay — never by the lead/approve pull,
+    // so they are not acked/deleted here.
+    .filter((d) => !d.get('cact') && !d.get('planNew'))
     .map((d) => ({ id: d.id, clientId: String(d.get('clientId')), planId: String(d.get('planId') || ''), action: d.get('action') === 'change' ? ('change' as const) : ('approve' as const), comment: String(d.get('comment') || ''), at: Number(d.get('at') || 0), ...(d.get('leadId') ? { leadId: String(d.get('leadId')), leadStatus: String(d.get('leadStatus') || ''), leadNote: String(d.get('leadNote') || ''), leadNextFollowUp: String(d.get('leadNextFollowUp') || ''), leadActivityType: String(d.get('leadActivityType') || ''), leadActivityNote: String(d.get('leadActivityNote') || ''), leadActivityBy: String(d.get('leadActivityBy') || ''), ...(d.get('leadNew') ? { leadNew: true, leadName: String(d.get('leadName') || ''), leadPhone: String(d.get('leadPhone') || '') } : {}) } : {}) }))
     .sort((a, b) => a.at - b.at);
 }
@@ -1570,4 +1574,24 @@ export async function ackActions(user: CrmUser, ids: unknown): Promise<void> {
       if (snap.exists && snap.get('uid') === user.uid) await ref.delete();
     }),
   );
+}
+
+// contentCalendarV1 Stage 5: the "Needs my attention" feed — content approvals, change
+// requests and edits by clients. READ-ONLY (does not delete), so the actions stay for
+// sync replay until the agency marks them reviewed.
+export type ContentReview = { id: string; clientId: string; planId: string; cact: 'approve' | 'change' | 'edit'; field?: string; topic: string; format: string; comment?: string; by: string; at: number };
+export async function pullContentReviews(user: CrmUser): Promise<ContentReview[]> {
+  const docs = await crmDb().collection(PORTAL_ACTIONS).where('uid', '==', user.uid).get();
+  return docs.docs
+    .filter((d) => d.get('cact'))
+    .map((d) => ({ id: d.id, clientId: String(d.get('clientId')), planId: String(d.get('planId') || ''), cact: (['approve', 'change', 'edit'].includes(String(d.get('cact'))) ? d.get('cact') : 'approve') as 'approve' | 'change' | 'edit', field: String(d.get('field') || ''), topic: String(d.get('topic') || ''), format: String(d.get('format') || ''), comment: String(d.get('comment') || ''), by: String(d.get('by') || ''), at: Number(d.get('at') || 0) }))
+    .sort((a, b) => b.at - a.at);
+}
+export async function markContentReviewed(user: CrmUser, ids: unknown): Promise<void> {
+  const list = (Array.isArray(ids) ? ids : []).filter((x): x is string => typeof x === 'string' && /^[\w-]{1,40}$/.test(x)).slice(0, 300);
+  const col = crmDb().collection(PORTAL_ACTIONS);
+  await Promise.all(list.map(async (id) => {
+    const ref = col.doc(id); const snap = await ref.get();
+    if (snap.exists && snap.get('uid') === user.uid && snap.get('cact')) await ref.delete();
+  }));
 }
