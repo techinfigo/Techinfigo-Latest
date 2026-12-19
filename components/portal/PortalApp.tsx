@@ -461,6 +461,12 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   };
 
   const onAct = (id: string, patch: Partial<PortalPlan>) => setPlans((ps) => ps.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+  // contentCalendarV1 Stage 3: approval actions (optimistic + server). me = member name.
+  const post = (body: Record<string, unknown>) => { void fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => 0); };
+  const onContentApprove = (id: string) => { onAct(id, { cstatus: 'Approved', locked: true, approvedBy: me || 'Owner', approvedAt: new Date().toISOString(), changeRequested: false }); post({ contentApprove: id }); };
+  const onContentChange = (id: string, comment: string) => { onAct(id, { cstatus: 'Change requested', clientComment: comment, locked: false }); post({ contentChange: { planId: id, comment } }); };
+  const onContentUnlock = (id: string) => { onAct(id, { locked: false, cstatus: 'Updated' }); post({ contentUnlock: id }); };
+  const onContentApproveAll = (month: string) => { setPlans((ps) => ps.map((p) => (p.date.startsWith(month) && !p.locked ? { ...p, cstatus: 'Approved' as const, locked: true, approvedBy: me || 'Owner', approvedAt: new Date().toISOString() } : p))); post({ contentApproveAll: month }); };
 
   const tabs: { t: Tab; Icon: LucideIcon; label: string; count?: number }[] = [
     { t: 'home', Icon: Home, label: 'Home' },
@@ -864,7 +870,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} webhookToken={webhookToken} business={data.business} isOwner={isOwner} />}
         {tab === 'reports' && !isLocked('reports') && <ReportsTab reports={reports} businessType={businessType} />}
         {tab === 'calendar' && !isLocked('calendar') && (contentCal
-          ? <ContentCalendar plans={plans} todayKey={todayKey} businessType={businessType} isOwner={isOwner} />
+          ? <ContentCalendar plans={plans} todayKey={todayKey} businessType={businessType} isOwner={isOwner} canApprove={!perms || perms.changeStage} onApprove={onContentApprove} onRequestChange={onContentChange} onUnlock={onContentUnlock} onApproveAll={onContentApproveAll} />
           : <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} leads={leads} invoices={data.invoices} businessType={businessType} isOwner={isOwner} showPayments={!isLocked('payments') && isOwner} onGoLeads={() => setTab('leads')} onGoFinances={() => setTab('payments')} />)}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}

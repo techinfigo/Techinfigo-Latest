@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -101,6 +101,35 @@ export async function POST(request: Request) {
     if (!can('add')) return denied;
     const ur = await clientUndoContentImport(session.clientId, raw.undoContent).catch((e) => { console.error('[portal undoContent]', e); return 'bad' as const; });
     return ur === 'bad' ? NextResponse.json({ ok: false, error: 'Could not undo. Please refresh and try again.' }, { status: 409, headers: H }) : NextResponse.json({ ok: true, ...ur }, { headers: H });
+  }
+
+  // contentCalendarV1 Stage 3: approve a post (locks it).
+  if (raw && typeof raw.contentApprove === 'string') {
+    if (!can('changeStage')) return denied;
+    const r = await clientContentApprove(session.clientId, raw.contentApprove, session.memberName || '').catch((e) => { console.error('[portal contentApprove]', e); return 'bad' as const; });
+    return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+  // contentCalendarV1 Stage 3: request a change (one-line note).
+  if (raw && raw.contentChange && typeof raw.contentChange === 'object') {
+    if (!can('changeStage')) return denied;
+    const cc = raw.contentChange as Record<string, unknown>;
+    const planId = typeof cc.planId === 'string' ? cc.planId : '';
+    const comment = typeof cc.comment === 'string' ? cc.comment.trim().slice(0, 500) : '';
+    if (!comment) return NextResponse.json({ ok: false, error: 'Please write what to change.' }, { status: 400, headers: H });
+    const r = await clientContentChange(session.clientId, planId, comment, session.memberName || '').catch((e) => { console.error('[portal contentChange]', e); return 'bad' as const; });
+    return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+  // contentCalendarV1 Stage 3: unlock an approved post (reopens to review).
+  if (raw && typeof raw.contentUnlock === 'string') {
+    if (!can('changeStage')) return denied;
+    const r = await clientContentUnlock(session.clientId, raw.contentUnlock, session.memberName || '').catch((e) => { console.error('[portal contentUnlock]', e); return 'bad' as const; });
+    return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+  // contentCalendarV1 Stage 3: approve the whole month.
+  if (raw && typeof raw.contentApproveAll === 'string') {
+    if (!can('changeStage')) return denied;
+    const r = await clientContentApproveMonth(session.clientId, raw.contentApproveAll, session.memberName || '').catch((e) => { console.error('[portal contentApproveAll]', e); return 'bad' as const; });
+    return r === 'bad' ? NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H }) : NextResponse.json({ ok: true, ...r }, { headers: H });
   }
 
   // Phase 11b: report a problem (any logged-in portal user).

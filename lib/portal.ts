@@ -1034,6 +1034,71 @@ export async function clientUndoContentImport(clientId: string, batchId: string)
   return ok ? { removed } : 'bad';
 }
 
+// contentCalendarV1 Stage 3: approval actions on a content post. Each mutates the plan
+// now AND records a PORTAL_ACTIONS doc (cact) so it survives an agency sync (replayed
+// in syncPortal). 'approve' locks the post; 'unlock' reopens it to review.
+async function contentAct(clientId: string, planId: string, cact: 'approve' | 'change' | 'unlock', comment: string, by: string): Promise<{ title: string } | 'bad'> {
+  if (!planId) return 'bad';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  let title = '';
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false;
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const p = s.plans.find((x) => x.id === planId);
+    if (!p) return false;
+    const nowIso = new Date().toISOString();
+    if (cact === 'approve') { p.cstatus = 'Approved'; p.locked = true; if (by) p.approvedBy = by.slice(0, 80); p.approvedAt = nowIso; delete p.changeRequested; }
+    else if (cact === 'change') { if (!comment) return false; p.cstatus = 'Change requested'; p.clientComment = comment.slice(0, 500); p.locked = false; }
+    else { p.locked = false; p.cstatus = 'Updated'; } // unlock -> back to review
+    title = p.topic || p.title || '';
+    tx.update(ref, { snapshot: s, syncedAt: Date.now() });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, planId, cact, comment: comment.slice(0, 500), by: by.slice(0, 80), at: Date.now() });
+    return true;
+  });
+  return ok ? { title } : 'bad';
+}
+
+export async function clientContentApprove(clientId: string, planId: string, by: string): Promise<'ok' | 'bad'> {
+  const r = await contentAct(clientId, planId, 'approve', '', by);
+  if (r === 'bad') return 'bad';
+  await send({ title: `✅ Content approved: ${r.title}`, body: by ? `Approved by ${by}.` : 'Approved in the calendar.', path: '/', tag: `portal-content-${clientId}` }).catch(() => 0);
+  return 'ok';
+}
+export async function clientContentChange(clientId: string, planId: string, comment: string, by: string): Promise<'ok' | 'bad'> {
+  const r = await contentAct(clientId, planId, 'change', comment, by);
+  if (r === 'bad') return 'bad';
+  await send({ title: `✏️ Change requested: ${r.title}`, body: `“${comment}”`, path: '/', tag: `portal-content-${clientId}` }).catch(() => 0);
+  return 'ok';
+}
+export async function clientContentUnlock(clientId: string, planId: string, by: string): Promise<'ok' | 'bad'> {
+  const r = await contentAct(clientId, planId, 'unlock', '', by);
+  return r === 'bad' ? 'bad' : 'ok';
+}
+
+// Approve every post in a month that isn't already locked. Records each (who + when).
+export async function clientContentApproveMonth(clientId: string, month: string, by: string): Promise<{ approved: number } | 'bad'> {
+  if (!/^\d{4}-\d{2}$/.test(month)) return 'bad';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  let approved = 0;
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false;
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const nowIso = new Date().toISOString();
+    const uid = String(snap.get('uid') || '');
+    s.plans.forEach((p) => {
+      if (!p.date.startsWith(month) || p.locked) return;
+      p.cstatus = 'Approved'; p.locked = true; if (by) p.approvedBy = by.slice(0, 80); p.approvedAt = nowIso; delete p.changeRequested;
+      approved++;
+      tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid, clientId, planId: p.id, cact: 'approve', comment: '', by: by.slice(0, 80), at: Date.now() });
+    });
+    if (approved) tx.update(ref, { snapshot: s, syncedAt: Date.now() });
+    return true;
+  });
+  return ok ? { approved } : 'bad';
+}
+
 /* ---------------------------------------------------------- CRM (owner) */
 
 export type PortalTeamMember = { name: string; phone: string };
@@ -1170,6 +1235,17 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
       ...(str(pf.caption, 3000) ? { caption: str(pf.caption, 3000) } : {}),
       ...(str(pf.cta, 300) ? { cta: str(pf.cta, 300) } : {}),
     });
+  }
+  // contentCalendarV1: replay content approval actions (approve / change / unlock) so
+  // the client's approvals survive an agency sync. Only acts on cact records.
+  for (const a of pending.docs.filter((d) => d.get('cact')).sort((x, y) => Number(x.get('at')) - Number(y.get('at')))) {
+    const p = s.plans.find((x) => x.id === a.get('planId'));
+    if (!p) continue;
+    const cact = String(a.get('cact'));
+    const by = String(a.get('by') || '');
+    if (cact === 'approve') { p.cstatus = 'Approved'; p.locked = true; if (by) p.approvedBy = by; p.approvedAt = new Date(Number(a.get('at')) || Date.now()).toISOString(); delete p.changeRequested; }
+    else if (cact === 'change') { p.cstatus = 'Change requested'; p.clientComment = String(a.get('comment') || ''); p.locked = false; }
+    else if (cact === 'unlock') { p.locked = false; p.cstatus = 'Updated'; }
   }
   for (const a of pending.docs.filter((d) => d.get('leadId')).sort((x, y) => Number(x.get('at')) - Number(y.get('at')))) {
     let l = s.leads.find((x) => x.id === a.get('leadId'));

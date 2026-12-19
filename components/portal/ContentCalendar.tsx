@@ -40,7 +40,7 @@ const STATUS_CLS: Record<ContentStatus, string> = {
 const topicOf = (p: PortalPlan) => p.topic || p.title || 'Untitled post';
 const prettyDate = (d: string) => { const x = new Date(d + 'T00:00:00'); return isNaN(x.getTime()) ? d : x.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }); };
 
-export default function ContentCalendar({ plans, todayKey, isOwner = true }: { plans: PortalPlan[]; todayKey: string; businessType?: string; isOwner?: boolean }) {
+export default function ContentCalendar({ plans, todayKey, isOwner = true, canApprove = false, onApprove, onRequestChange, onUnlock, onApproveAll }: { plans: PortalPlan[]; todayKey: string; businessType?: string; isOwner?: boolean; canApprove?: boolean; onApprove?: (id: string) => void; onRequestChange?: (id: string, comment: string) => void; onUnlock?: (id: string) => void; onApproveAll?: (month: string) => void }) {
   const [month, setMonth] = useState(() => todayKey.slice(0, 7));
   const [openId, setOpenId] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -60,7 +60,13 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true }: { p
   }, [monthPosts]);
 
   const open = openId ? monthPosts.find((p) => p.id === openId) || null : null;
-  const counts = { total: monthPosts.length, approved: monthPosts.filter((p) => contentStatusOf(p) === 'Approved').length };
+  const counts = {
+    total: monthPosts.length,
+    approved: monthPosts.filter((p) => contentStatusOf(p) === 'Approved').length,
+    changes: monthPosts.filter((p) => contentStatusOf(p) === 'Change requested').length,
+  };
+  const waiting = counts.total - counts.approved - counts.changes;
+  const pendingToApprove = monthPosts.some((p) => !p.locked);
   const existingDates = useMemo(() => plans.map((p) => p.date), [plans]);
 
   const rowsForExport = () => monthPosts.map((p) => [p.date, formatOf(p), topicOf(p), p.hook || '', p.script || '', p.caption || '', p.cta || '', contentStatusOf(p)]);
@@ -95,8 +101,17 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true }: { p
         <button type="button" onClick={() => shift(1)} aria-label="Next month" className="w-9 h-9 grid place-items-center rounded-xl bg-cardbg ring-1 ring-ink/10 text-ink/70 font-bold">›</button>
       </div>
 
+      {monthPosts.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2 mb-3 text-[11px] font-bold">
+          <span className="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-900">{counts.approved} approved</span>
+          <span className="px-2 py-1 rounded-lg bg-amber-100 text-amber-900">{waiting} waiting</span>
+          {counts.changes > 0 && <span className="px-2 py-1 rounded-lg bg-rose-100 text-rose-900">{counts.changes} change requested</span>}
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2 mb-4">
         {isOwner && <button type="button" onClick={() => setUploadOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-ink font-black px-3.5 py-2 text-sm shadow-glow">⬆️ Upload calendar</button>}
+        {canApprove && pendingToApprove && onApproveAll && <button type="button" onClick={() => { if (window.confirm(`Approve all ${waiting + counts.changes} remaining posts in ${label}?`)) onApproveAll(month); }} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 text-white font-black px-3.5 py-2 text-sm">✓ Approve all</button>}
         {monthPosts.length > 0 && <>
           <button type="button" onClick={downloadExcel} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-bold px-3 py-2 text-sm">⬇️ Excel</button>
           <button type="button" onClick={downloadPdf} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-bold px-3 py-2 text-sm">⬇️ PDF</button>
@@ -131,16 +146,18 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true }: { p
         </div>
       )}
 
-      {open && <PostCard post={open} onClose={() => setOpenId(null)} />}
+      {open && <PostCard post={open} onClose={() => setOpenId(null)} canApprove={canApprove} onApprove={onApprove} onRequestChange={onRequestChange} onUnlock={onUnlock} />}
       <ContentImport open={uploadOpen} onClose={() => setUploadOpen(false)} existingDates={existingDates} />
     </div>
   );
 }
 
-// Part B — the post card. STAGE 1: view only (approve / edit / comments come later).
-function PostCard({ post, onClose }: { post: PortalPlan; onClose: () => void }) {
+// Part B — the post card. STAGE 3: Approve / Request change / Unlock (edit + comments later).
+function PostCard({ post, onClose, canApprove = false, onApprove, onRequestChange, onUnlock }: { post: PortalPlan; onClose: () => void; canApprove?: boolean; onApprove?: (id: string) => void; onRequestChange?: (id: string, comment: string) => void; onUnlock?: (id: string) => void }) {
   const fmt = formatOf(post);
   const cs = contentStatusOf(post);
+  const [changeOpen, setChangeOpen] = useState(false);
+  const [changeText, setChangeText] = useState('');
   const Row = ({ label, value }: { label: string; value?: string }) => (
     value ? (
       <div className="mt-3">
@@ -166,10 +183,34 @@ function PostCard({ post, onClose }: { post: PortalPlan; onClose: () => void }) 
         <Row label="Script" value={post.script} />
         <Row label="Caption" value={post.caption} />
         <Row label="CTA" value={post.cta} />
+        {post.clientComment && cs === 'Change requested' && <div className="mt-3 rounded-xl bg-rose-50 ring-1 ring-rose-200 px-3 py-2 text-sm text-rose-800"><b>Change requested:</b> {post.clientComment}</div>}
         {post.approvedBy && <p className="mt-4 text-[11px] text-ink/45">Approved by {post.approvedBy}{post.approvedAt ? ` · ${new Date(post.approvedAt).toLocaleDateString('en-IN')}` : ''}</p>}
-        <div className="mt-5 flex justify-end">
-          <button type="button" onClick={onClose} className="rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold px-5 py-3">Close</button>
-        </div>
+
+        {canApprove ? (
+          post.locked ? (
+            <div className="mt-5 flex items-center justify-between gap-2">
+              <span className="text-[12px] font-semibold text-ink/50">🔒 Approved &amp; locked</span>
+              {onUnlock && <button type="button" onClick={() => { onUnlock(post.id); onClose(); }} className="rounded-xl bg-brandDark/5 text-ink/70 text-sm font-bold px-4 py-2.5">Unlock to edit</button>}
+            </div>
+          ) : changeOpen ? (
+            <div className="mt-5">
+              <textarea value={changeText} onChange={(e) => setChangeText(e.target.value)} rows={2} placeholder="What should we change?" className="w-full rounded-xl bg-cardbg ring-1 ring-ink/15 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brandYellow" />
+              <div className="mt-2 flex items-center justify-end gap-2">
+                <button type="button" onClick={() => setChangeOpen(false)} className="rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold px-4 py-2.5">Cancel</button>
+                <button type="button" disabled={!changeText.trim()} onClick={() => { onRequestChange?.(post.id, changeText.trim()); onClose(); }} className="rounded-xl bg-brandYellow text-ink text-sm font-black px-4 py-2.5 disabled:opacity-40">Send change request</button>
+              </div>
+            </div>
+          ) : (
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button type="button" onClick={() => setChangeOpen(true)} className="rounded-xl bg-brandDark/5 text-ink/70 text-sm font-bold px-4 py-2.5">Request change</button>
+              <button type="button" onClick={() => { onApprove?.(post.id); onClose(); }} className="rounded-xl bg-emerald-600 text-white text-sm font-black px-5 py-2.5">✓ Approve</button>
+            </div>
+          )
+        ) : (
+          <div className="mt-5 flex justify-end">
+            <button type="button" onClick={onClose} className="rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold px-5 py-3">Close</button>
+          </div>
+        )}
       </div>
     </div>
   );
