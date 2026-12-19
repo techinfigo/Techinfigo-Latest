@@ -122,6 +122,9 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   // leadImportExcelV1: client uploads their own leads from Excel/CSV with column
   // mapping. OFF (default) = no importer shown, everything exactly as today.
   const [leadImport, setLeadImport] = useState(false);
+  // contentCalendarV1: richer content calendar (bulk upload, script card, approve/
+  // change, edits+diff, comments, suggest). OFF (default) = today's content view.
+  const [contentCal, setContentCal] = useState(false);
   const pack = packFor(businessType);
   useEffect(() => {
     try {
@@ -133,6 +136,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       setTaf(localStorage.getItem('templateAwareFieldsV1') === 'on');
       setLeadPowers(localStorage.getItem('leadPowersV1') === 'on');
       setLeadImport(localStorage.getItem('leadImportExcelV1') === 'on');
+      setContentCal(localStorage.getItem('contentCalendarV1') === 'on');
     } catch { /* ignore */ }
   }, []);
   // #4 Stage 3: the 10-second Undo toast after a plain stage move.
