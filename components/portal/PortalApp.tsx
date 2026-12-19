@@ -528,7 +528,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   return (
     <div className={`portal-root min-h-[100svh] ${crm ? 'bg-canvas text-ink' : 'bg-brandBg text-brandDark'}${theme === 'dark' ? ' portal-dark' : ''}${crm ? ' portal-crm' : ''}`} style={!crm && theme === 'dark' ? ({ '--color-brandDark': '#eaf1ef' } as React.CSSProperties) : undefined}>
       {errLog && <ReportProblem />}
-      {consent && <ConsentGate />}
+      {consent && <ConsentGate onAllow={(version) => { void fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: { action: 'consent given', version, permissions: ['account', 'leads'], device: typeof navigator !== 'undefined' ? navigator.userAgent : '' } }) }).catch(() => 0); }} />}
       {/* #4 Stage 3: 10-second Undo toast after a plain stage move. */}
       {undoToast && (
         <div className="fixed inset-x-0 bottom-5 z-[60] flex justify-center px-4 pointer-events-none">

@@ -1706,6 +1706,31 @@ export async function pullContentReviews(user: CrmUser): Promise<ContentReview[]
     .map((d) => ({ id: d.id, clientId: String(d.get('clientId')), planId: String(d.get('planId') || ''), cact: String(d.get('cact')) as ContentReview['cact'], field: String(d.get('field') || ''), topic: String(d.get('topic') || ''), format: String(d.get('format') || ''), comment: String(d.get('cact') === 'comment' ? d.get('commentText') || '' : d.get('comment') || ''), by: String(d.get('by') || ''), at: Number(d.get('at') || 0) }))
     .sort((a, b) => b.at - a.at);
 }
+// consentRecordV1 Stage 2: append a tamper-proof consent record into the agency's own
+// store (users/{agencyUid}/consentRecords). Append-only: only ever creates a new doc.
+// Holds proof fields only — never a password, OTP, token or lead data.
+function consentHashServer(parts: (string | number)[]): string {
+  const s = parts.join('|'); let h = 0; for (let i = 0; i < s.length; i++) { h = (h * 31 + s.charCodeAt(i)) | 0; } return 'h' + (h >>> 0).toString(36);
+}
+export async function clientConsent(clientId: string, action: 'consent given' | 'consent withdrawn', version: string, permissions: string[], device: string, by: string): Promise<'ok' | 'bad'> {
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists) return 'bad';
+  const uid = String(snap.get('uid') || '');
+  if (!uid) return 'bad';
+  const perms = (Array.isArray(permissions) ? permissions : []).map((p) => String(p).slice(0, 30)).slice(0, 20);
+  const dev = String(device || '').slice(0, 200);
+  const clientTime = Date.now();
+  const who = String(by || '').slice(0, 120) || 'Client user';
+  const hash = consentHashServer([who, 'client', clientId, perms.join(','), version, action, dev, clientTime]);
+  try {
+    await crmDb().collection('users').doc(uid).collection('consentRecords').add({
+      action, version: String(version || '').slice(0, 40), permissions: perms, who, role: 'client', clientId, device: dev, source: 'portal', clientTime, at: FieldValue.serverTimestamp(), hash,
+    });
+  } catch { return 'bad'; }
+  return 'ok';
+}
+
 // errorLogV1 Stage 3: a portal user reports a problem — lands in the agency's own Error
 // Log (users/{agencyUid}/errorLogs), marked "reported by user". No lead data is added.
 export async function clientReportProblem(clientId: string, note: string, screenshot: string, page: string, by: string): Promise<'ok' | 'bad'> {

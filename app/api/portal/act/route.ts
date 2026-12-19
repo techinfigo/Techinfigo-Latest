@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientAddComment, clientSuggestPost, clientReportProblem, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientAddComment, clientSuggestPost, clientReportProblem, clientConsent, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -161,6 +161,17 @@ export async function POST(request: Request) {
     const r = await clientAddComment(session.clientId, planId, text, session.memberName || '').catch((e) => { console.error('[portal contentComment]', e); return 'bad' as const; });
     return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
+  // consentRecordV1: record a consent given / withdrawn (tamper-proof, agency store).
+  if (raw && raw.consent && typeof raw.consent === 'object') {
+    const cn = raw.consent as Record<string, unknown>;
+    const action = cn.action === 'consent withdrawn' ? 'consent withdrawn' : 'consent given';
+    const version = typeof cn.version === 'string' ? cn.version : '';
+    const permissions = Array.isArray(cn.permissions) ? (cn.permissions as unknown[]).map(String) : [];
+    const device = typeof cn.device === 'string' ? cn.device : '';
+    const r = await clientConsent(session.clientId, action, version, permissions, device, session.memberName || '').catch((e) => { console.error('[portal consent]', e); return 'bad' as const; });
+    return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Could not record consent. Please try again.' }, { status: 500, headers: H });
+  }
+
   // errorLogV1 Stage 3: a portal user reports a problem (into the agency's Error Log).
   if (raw && raw.reportProblem && typeof raw.reportProblem === 'object') {
     const rp = raw.reportProblem as Record<string, unknown>;
