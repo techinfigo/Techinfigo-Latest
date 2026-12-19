@@ -116,6 +116,8 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   const [rpnd, setRpnd] = useState(false);
   // templateAwareFieldsV1: form example text matches the client's template.
   const [taf, setTaf] = useState(false);
+  // leadPowersV1 (#4 Stage 3): show a 10-second Undo after a plain stage move.
+  const [leadPowers, setLeadPowers] = useState(false);
   const pack = packFor(businessType);
   useEffect(() => {
     try {
@@ -125,8 +127,12 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       setCrm(localStorage.getItem('portalMatchCrmV1') === 'on');
       setRpnd(localStorage.getItem('rolePowersNotDesignV1') === 'on');
       setTaf(localStorage.getItem('templateAwareFieldsV1') === 'on');
+      setLeadPowers(localStorage.getItem('leadPowersV1') === 'on');
     } catch { /* ignore */ }
   }, []);
+  // #4 Stage 3: the 10-second Undo toast after a plain stage move.
+  const [undoToast, setUndoToast] = useState<{ id: string; prevStage: string; label: string } | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const toggleTheme = () => setTheme((t) => { const n = t === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('portal-theme', n); } catch { /* ignore */ } return n; });
   // Pull the latest from the CRM (leads, calendar, payments) by reloading the portal.
   const [refreshing, setRefreshing] = useState(false);
@@ -287,10 +293,25 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   };
 
   const doStageMove = async (id: string, stageName: string, reason?: string, convert?: { amount: number; date: string; item?: string }, auto?: boolean) => {
+    const prevStage = leads.find((l) => l.id === id)?.stage || '';
     const idx = stageList.findIndex((s) => s.name === stageName);
     const mapped = idx >= 0 ? stageToStatus(stageList[idx], idx) : undefined;
     setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, stage: stageName, ...(mapped ? { status: mapped } : {}) } : l)));
     await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, stage: stageName, ...(reason ? { reason } : {}), ...(convert ? { convert } : {}), ...(auto ? { auto: true } : {}) }) }).catch(() => 0);
+    // #4 Stage 3: offer a 10-second Undo for a plain move (not auto, not convert/lost,
+    // where money or a reason was recorded). Undo just moves the stage back.
+    if (leadPowers && !auto && !reason && !convert && prevStage && prevStage !== stageName) {
+      if (undoTimer.current) clearTimeout(undoTimer.current);
+      setUndoToast({ id, prevStage, label: stageName });
+      undoTimer.current = setTimeout(() => setUndoToast(null), 10000);
+    }
+  };
+  const undoStageMove = () => {
+    if (!undoToast) return;
+    if (undoTimer.current) clearTimeout(undoTimer.current);
+    const { id, prevStage } = undoToast;
+    setUndoToast(null);
+    void doStageMove(id, prevStage, undefined, undefined, true); // auto:true so undo itself shows no toast
   };
 
   // Step 6: Site Team marks a visit outcome.
@@ -453,6 +474,16 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
 
   return (
     <div className={`portal-root min-h-[100svh] ${crm ? 'bg-canvas text-ink' : 'bg-brandBg text-brandDark'}${theme === 'dark' ? ' portal-dark' : ''}${crm ? ' portal-crm' : ''}`} style={!crm && theme === 'dark' ? ({ '--color-brandDark': '#eaf1ef' } as React.CSSProperties) : undefined}>
+      {/* #4 Stage 3: 10-second Undo toast after a plain stage move. */}
+      {undoToast && (
+        <div className="fixed inset-x-0 bottom-5 z-[60] flex justify-center px-4 pointer-events-none">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-2xl bg-brandDark text-brandBg px-4 py-3 shadow-big ring-1 ring-white/10">
+            <span className="text-sm font-semibold">Moved to {undoToast.label}</span>
+            <button type="button" onClick={undoStageMove} className="rounded-xl bg-brandYellow px-3 py-1.5 text-sm font-black text-brandDark hover:brightness-105">Undo</button>
+            <button type="button" aria-label="Dismiss" onClick={() => { if (undoTimer.current) clearTimeout(undoTimer.current); setUndoToast(null); }} className="text-brandBg/60 hover:text-brandBg text-lg leading-none px-1">×</button>
+          </div>
+        </div>
+      )}
       {/* portalMatchCrmV1: thin client-identity bar — the only thing that marks
           whose portal this is once the look matches the CRM. */}
       {crm && (
