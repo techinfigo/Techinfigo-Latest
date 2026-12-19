@@ -3,7 +3,7 @@ import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { sendEmail, emailShell } from '../../../lib/email';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, adminClientExtras, adminSetLeadStage, adminListBugs, adminAddBug, adminSetBugStatus, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, pullContentReviews, markContentReviewed, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalRolePerms, setPortalRoleStages, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, adminClientExtras, adminSetLeadStage, adminListBugs, adminAddBug, adminSetBugStatus, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, pullContentReviews, markContentReviewed, adminContentReply, adminAcceptSuggestion, adminReturnSuggestion, setPortalAutomations, setPortalFeatures, setPortalLimits, setPortalRolePerms, setPortalRoleStages, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 import { readBackupStatus, runDailyBackup } from '../../../lib/backup';
 import { allowOrigin } from '../../../lib/cors';
 
@@ -153,6 +153,15 @@ export async function POST(request: Request) {
       case 'contentReviewed':
         await markContentReviewed(user, body.ids);
         return NextResponse.json({ ok: true }, { headers });
+      case 'contentReply':
+        if (!isClientId(body.clientId)) return bad('Bad client.');
+        return (await adminContentReply(user, body.clientId, String(body.planId || ''), String(body.text || ''))) ? NextResponse.json({ ok: true }, { headers }) : bad('Could not reply.', 409);
+      case 'acceptSuggestion':
+        if (!isClientId(body.clientId)) return bad('Bad client.');
+        return (await adminAcceptSuggestion(user, body.clientId, String(body.planId || ''))) ? NextResponse.json({ ok: true }, { headers }) : bad('Could not accept.', 409);
+      case 'returnSuggestion':
+        if (!isClientId(body.clientId)) return bad('Bad client.');
+        return (await adminReturnSuggestion(user, body.clientId, String(body.planId || ''), String(body.reason || ''))) ? NextResponse.json({ ok: true }, { headers }) : bad('Could not return.', 409);
       default:
         return bad('Bad request.');
     }

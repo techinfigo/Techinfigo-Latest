@@ -149,6 +149,8 @@ export function cleanSnapshot(raw: unknown): PortalSnapshot {
         ...(p.locked ? { locked: true } : {}),
         ...(p.suggestion ? { suggestion: true } : {}),
         ...(Array.isArray(p.editHistory) ? { editHistory: (p.editHistory as unknown[]).slice(-40).map((e) => { const x = (e || {}) as Record<string, unknown>; return { field: x.field === 'caption' ? 'caption' as const : 'script' as const, before: str(x.before, 6000), after: str(x.after, 6000), by: str(x.by, 80), at: str(x.at, 40) }; }) } : {}),
+        ...(Array.isArray(p.comments) ? { comments: (p.comments as unknown[]).slice(-100).map((c) => { const x = (c || {}) as Record<string, unknown>; return { id: str(x.id, 60), side: x.side === 'agency' ? 'agency' as const : 'client' as const, by: str(x.by, 80), text: str(x.text, 1000), at: str(x.at, 40) }; }).filter((c) => c.id && c.text) } : {}),
+        ...(str(p.returnReason, 300) ? { returnReason: str(p.returnReason, 300) } : {}),
       }))
       .filter((p) => p.id && p.date && p.title),
     invoices: arr(r.invoices, 120)
@@ -1155,6 +1157,112 @@ export async function clientContentRestore(clientId: string, planId: string, fie
   return ok ? 'ok' : 'bad';
 }
 
+// contentCalendarV1 Stage 6 (Part F): add a comment to a post. side='client' from the
+// portal, 'agency' from the CRM. Recorded (cact=comment) so it survives sync.
+async function addComment(clientId: string, planId: string, text: string, by: string, side: 'client' | 'agency'): Promise<{ title: string } | 'bad'> {
+  const t = String(text || '').trim().slice(0, 1000);
+  if (!planId || !t) return 'bad';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  let title = '', topic = '', format = '';
+  const cid = `c-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  const at = new Date().toISOString();
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false; // agency uid is checked by the caller
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const p = s.plans.find((x) => x.id === planId);
+    if (!p) return false;
+    p.comments = [...(p.comments || []), { id: cid, side, by: by.slice(0, 80), text: t, at }].slice(-100);
+    title = p.topic || p.title || ''; topic = (p.topic || p.title || '').slice(0, 140); format = p.format || p.kind || '';
+    tx.update(ref, { snapshot: s, syncedAt: Date.now() });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, planId, cact: 'comment', commentId: cid, commentText: t, commentSide: side, commentBy: by.slice(0, 80), commentAt: at, by: by.slice(0, 80), at: Date.now(), topic, format });
+    return true;
+  });
+  return ok ? { title } : 'bad';
+}
+export async function clientAddComment(clientId: string, planId: string, text: string, by: string): Promise<'ok' | 'bad'> {
+  const r = await addComment(clientId, planId, text, by, 'client');
+  if (r === 'bad') return 'bad';
+  await send({ title: `💬 Comment on: ${r.title}`, body: by ? `${by}: ${String(text).slice(0, 80)}` : String(text).slice(0, 80), path: '/', tag: `portal-content-${clientId}` }).catch(() => 0);
+  return 'ok';
+}
+
+// contentCalendarV1 Stage 6 (Part G): a client suggests a post. Enters as suggestion
+// (not live) and comes to the agency for review. Recorded via planNew (so it survives
+// sync) + cact=suggest (for "Needs my attention").
+export async function clientSuggestPost(clientId: string, date: string, topic: string, script: string, by: string): Promise<'ok' | 'bad'> {
+  const d = day(date); const tp = String(topic || '').trim().slice(0, 200);
+  if (!d || !tp) return 'bad';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const id = `plan-sug-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+  const plan: PortalPlan = { id, date: d, kind: 'Post', title: tp, platforms: [], status: 'Idea', topic: tp, format: 'Post', cstatus: 'Draft', suggestion: true, ...(script ? { script: String(script).slice(0, 6000) } : {}) };
+  let title = '';
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false;
+    const s = cleanSnapshot(snap.get('snapshot'));
+    s.plans.push(plan);
+    const uid = String(snap.get('uid') || '');
+    const now = Date.now();
+    title = tp;
+    tx.update(ref, { snapshot: s, syncedAt: now });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid, clientId, planId: id, planNew: true, plan, at: now });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid, clientId, planId: id, cact: 'suggest', topic: tp, format: 'Post', by: by.slice(0, 80), at: now });
+    return true;
+  });
+  if (!ok) return 'bad';
+  await send({ title: `💡 New post suggestion: ${title}`, body: by ? `Suggested by ${by} for ${d}.` : `Suggested for ${d}.`, path: '/', tag: `portal-content-${clientId}` }).catch(() => 0);
+  return 'ok';
+}
+
+// Agency (CRM) side — write directly to the client's doc (uid-checked).
+export async function adminContentReply(user: CrmUser, clientId: string, planId: string, text: string): Promise<boolean> {
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap0 = await ref.get();
+  if (!snap0.exists || snap0.get('uid') !== user.uid) return false;
+  const r = await addComment(clientId, planId, text, 'Techinfigo', 'agency');
+  if (r === 'bad') return false;
+  await send({ title: `💬 Techinfigo replied`, body: String(text).slice(0, 80), path: '/', tag: `portal-content-${clientId}` }).catch(() => 0);
+  return true;
+}
+export async function adminAcceptSuggestion(user: CrmUser, clientId: string, planId: string): Promise<boolean> {
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get('uid') !== user.uid) return false;
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const p = s.plans.find((x) => x.id === planId);
+    if (!p) return false;
+    delete p.suggestion; p.cstatus = 'Draft';
+    tx.update(ref, { snapshot: s, syncedAt: Date.now() });
+    return true;
+  });
+  if (!ok) return false;
+  // Clear the planNew/suggest markers so it isn't re-flagged as a suggestion on sync.
+  const marks = await crmDb().collection(PORTAL_ACTIONS).where('clientId', '==', clientId).where('planId', '==', planId).get();
+  await Promise.all(marks.docs.filter((d) => d.get('planNew') || d.get('cact') === 'suggest').map((d) => d.ref.delete()));
+  await send({ title: `✅ Suggestion accepted`, body: 'Your suggested post was added to the calendar.', path: '/', tag: `portal-content-${clientId}` }).catch(() => 0);
+  return true;
+}
+export async function adminReturnSuggestion(user: CrmUser, clientId: string, planId: string, reason: string): Promise<boolean> {
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || snap.get('uid') !== user.uid) return false;
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const before = s.plans.length;
+    s.plans = s.plans.filter((x) => x.id !== planId);
+    if (s.plans.length === before) return false;
+    tx.update(ref, { snapshot: s, syncedAt: Date.now() });
+    return true;
+  });
+  if (!ok) return false;
+  const marks = await crmDb().collection(PORTAL_ACTIONS).where('clientId', '==', clientId).where('planId', '==', planId).get();
+  await Promise.all(marks.docs.filter((d) => d.get('planNew') || d.get('cact') === 'suggest').map((d) => d.ref.delete()));
+  await send({ title: `↩ Suggestion returned`, body: reason ? `“${String(reason).slice(0, 120)}”` : 'Your suggestion was returned.', path: '/', tag: `portal-content-${clientId}` }).catch(() => 0);
+  return true;
+}
+
 /* ---------------------------------------------------------- CRM (owner) */
 
 export type PortalTeamMember = { name: string; phone: string };
@@ -1290,6 +1398,7 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
       ...(str(pf.script, 6000) ? { script: str(pf.script, 6000) } : {}),
       ...(str(pf.caption, 3000) ? { caption: str(pf.caption, 3000) } : {}),
       ...(str(pf.cta, 300) ? { cta: str(pf.cta, 300) } : {}),
+      ...(pf.suggestion ? { suggestion: true } : {}),
     });
   }
   // contentCalendarV1: replay content approval actions (approve / change / unlock) so
@@ -1310,6 +1419,12 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
         p.editHistory = [...(p.editHistory || []), { field, before: String(a.get('before') || ''), after: String(a.get('after') || ''), by, at: editAt || new Date().toISOString() }].slice(-40);
         p[field] = String(a.get('after') || '');
         p.cstatus = 'Updated';
+      }
+    } else if (cact === 'comment') {
+      const cid = String(a.get('commentId') || '');
+      if (cid && !(p.comments || []).some((c) => c.id === cid)) {
+        const cside: 'agency' | 'client' = a.get('commentSide') === 'agency' ? 'agency' : 'client';
+        p.comments = [...(p.comments || []), { id: cid, side: cside, by: String(a.get('commentBy') || ''), text: String(a.get('commentText') || ''), at: String(a.get('commentAt') || new Date().toISOString()) }].slice(-100);
       }
     }
   }
@@ -1579,12 +1694,15 @@ export async function ackActions(user: CrmUser, ids: unknown): Promise<void> {
 // contentCalendarV1 Stage 5: the "Needs my attention" feed — content approvals, change
 // requests and edits by clients. READ-ONLY (does not delete), so the actions stay for
 // sync replay until the agency marks them reviewed.
-export type ContentReview = { id: string; clientId: string; planId: string; cact: 'approve' | 'change' | 'edit'; field?: string; topic: string; format: string; comment?: string; by: string; at: number };
+export type ContentReview = { id: string; clientId: string; planId: string; cact: 'approve' | 'change' | 'edit' | 'comment' | 'suggest'; field?: string; topic: string; format: string; comment?: string; by: string; at: number };
 export async function pullContentReviews(user: CrmUser): Promise<ContentReview[]> {
   const docs = await crmDb().collection(PORTAL_ACTIONS).where('uid', '==', user.uid).get();
+  const kinds = ['approve', 'change', 'edit', 'comment', 'suggest'];
   return docs.docs
-    .filter((d) => d.get('cact'))
-    .map((d) => ({ id: d.id, clientId: String(d.get('clientId')), planId: String(d.get('planId') || ''), cact: (['approve', 'change', 'edit'].includes(String(d.get('cact'))) ? d.get('cact') : 'approve') as 'approve' | 'change' | 'edit', field: String(d.get('field') || ''), topic: String(d.get('topic') || ''), format: String(d.get('format') || ''), comment: String(d.get('comment') || ''), by: String(d.get('by') || ''), at: Number(d.get('at') || 0) }))
+    .filter((d) => d.get('cact') && kinds.includes(String(d.get('cact'))))
+    // Agency's own replies aren't "needs my attention" — only the client's actions are.
+    .filter((d) => !(d.get('cact') === 'comment' && d.get('commentSide') === 'agency'))
+    .map((d) => ({ id: d.id, clientId: String(d.get('clientId')), planId: String(d.get('planId') || ''), cact: String(d.get('cact')) as ContentReview['cact'], field: String(d.get('field') || ''), topic: String(d.get('topic') || ''), format: String(d.get('format') || ''), comment: String(d.get('cact') === 'comment' ? d.get('commentText') || '' : d.get('comment') || ''), by: String(d.get('by') || ''), at: Number(d.get('at') || 0) }))
     .sort((a, b) => b.at - a.at);
 }
 export async function markContentReviewed(user: CrmUser, ids: unknown): Promise<void> {

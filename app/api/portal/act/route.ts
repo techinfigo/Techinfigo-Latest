@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientAddComment, clientSuggestPost, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -151,6 +151,26 @@ export async function POST(request: Request) {
     const field = cr.field === 'caption' ? 'caption' : 'script';
     const r = await clientContentRestore(session.clientId, planId, field, session.memberName || '').catch((e) => { console.error('[portal contentRestore]', e); return 'bad' as const; });
     return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Nothing to restore.' }, { status: 409, headers: H });
+  }
+  // contentCalendarV1 Stage 6 (Part F): client adds a comment to a post.
+  if (raw && raw.contentComment && typeof raw.contentComment === 'object') {
+    const cc = raw.contentComment as Record<string, unknown>;
+    const planId = typeof cc.planId === 'string' ? cc.planId : '';
+    const text = typeof cc.text === 'string' ? cc.text.trim().slice(0, 1000) : '';
+    if (!text) return NextResponse.json({ ok: false, error: 'Write a comment first.' }, { status: 400, headers: H });
+    const r = await clientAddComment(session.clientId, planId, text, session.memberName || '').catch((e) => { console.error('[portal contentComment]', e); return 'bad' as const; });
+    return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+  // contentCalendarV1 Stage 6 (Part G): client suggests a post.
+  if (raw && raw.suggestPost && typeof raw.suggestPost === 'object') {
+    if (!can('add')) return denied;
+    const sp = raw.suggestPost as Record<string, unknown>;
+    const date = typeof sp.date === 'string' ? sp.date : '';
+    const topic = typeof sp.topic === 'string' ? sp.topic : '';
+    const script = typeof sp.script === 'string' ? sp.script : '';
+    if (!date || !topic.trim()) return NextResponse.json({ ok: false, error: 'Pick a date and add a topic.' }, { status: 400, headers: H });
+    const r = await clientSuggestPost(session.clientId, date, topic, script, session.memberName || '').catch((e) => { console.error('[portal suggestPost]', e); return 'bad' as const; });
+    return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Phase 11b: report a problem (any logged-in portal user).

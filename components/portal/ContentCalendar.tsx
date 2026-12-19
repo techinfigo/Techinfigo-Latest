@@ -66,10 +66,14 @@ function DiffView({ before, after }: { before: string; after: string }) {
 const topicOf = (p: PortalPlan) => p.topic || p.title || 'Untitled post';
 const prettyDate = (d: string) => { const x = new Date(d + 'T00:00:00'); return isNaN(x.getTime()) ? d : x.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }); };
 
-export default function ContentCalendar({ plans, todayKey, isOwner = true, canApprove = false, canEdit = false, onApprove, onRequestChange, onUnlock, onApproveAll, onEdit, onRestore }: { plans: PortalPlan[]; todayKey: string; businessType?: string; isOwner?: boolean; canApprove?: boolean; canEdit?: boolean; onApprove?: (id: string) => void; onRequestChange?: (id: string, comment: string) => void; onUnlock?: (id: string) => void; onApproveAll?: (month: string) => void; onEdit?: (id: string, field: 'script' | 'caption', text: string) => void; onRestore?: (id: string, field: 'script' | 'caption') => void }) {
+export default function ContentCalendar({ plans, todayKey, isOwner = true, canApprove = false, canEdit = false, onApprove, onRequestChange, onUnlock, onApproveAll, onEdit, onRestore, onComment, onSuggest }: { plans: PortalPlan[]; todayKey: string; businessType?: string; isOwner?: boolean; canApprove?: boolean; canEdit?: boolean; onApprove?: (id: string) => void; onRequestChange?: (id: string, comment: string) => void; onUnlock?: (id: string) => void; onApproveAll?: (month: string) => void; onEdit?: (id: string, field: 'script' | 'caption', text: string) => void; onRestore?: (id: string, field: 'script' | 'caption') => void; onComment?: (id: string, text: string) => void; onSuggest?: (date: string, topic: string, script: string) => void }) {
   const [month, setMonth] = useState(() => todayKey.slice(0, 7));
   const [openId, setOpenId] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [sDate, setSDate] = useState(todayKey);
+  const [sTopic, setSTopic] = useState('');
+  const [sScript, setSScript] = useState('');
   const [y, m] = month.split('-').map(Number);
   const label = new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   const shift = (n: number) => { const d = new Date(y, m - 1 + n, 1); setMonth(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); };
@@ -138,6 +142,7 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
       <div className="flex flex-wrap items-center gap-2 mb-4">
         {isOwner && <button type="button" onClick={() => setUploadOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-ink font-black px-3.5 py-2 text-sm shadow-glow">⬆️ Upload calendar</button>}
         {canApprove && pendingToApprove && onApproveAll && <button type="button" onClick={() => { if (window.confirm(`Approve all ${waiting + counts.changes} remaining posts in ${label}?`)) onApproveAll(month); }} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 text-white font-black px-3.5 py-2 text-sm">✓ Approve all</button>}
+        {onSuggest && <button type="button" onClick={() => { setSDate(todayKey); setSTopic(''); setSScript(''); setSuggestOpen(true); }} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-bold px-3 py-2 text-sm">💡 Suggest a post</button>}
         {monthPosts.length > 0 && <>
           <button type="button" onClick={downloadExcel} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-bold px-3 py-2 text-sm">⬇️ Excel</button>
           <button type="button" onClick={downloadPdf} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-bold px-3 py-2 text-sm">⬇️ PDF</button>
@@ -161,8 +166,8 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
                   return (
                     <button key={p.id} type="button" onClick={() => setOpenId(p.id)} className="w-full text-left flex items-center gap-3 rounded-2xl bg-cardbg ring-1 ring-ink/10 px-3 py-2.5 hover:ring-brandYellow/60 transition">
                       <span className={`shrink-0 px-2 py-0.5 rounded-lg text-[11px] font-black ${badgeCls(fmt)}`}>{fmt}</span>
-                      <span className="min-w-0 flex-1 truncate font-semibold text-sm text-ink">{topicOf(p)}</span>
-                      <span className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold ${STATUS_CLS[cs]}`}>{cs}</span>
+                      <span className="min-w-0 flex-1 truncate font-semibold text-sm text-ink">{topicOf(p)}{p.comments && p.comments.length > 0 ? <span className="ml-1 text-[11px] text-ink/40">💬{p.comments.length}</span> : null}</span>
+                      {p.suggestion ? <span className="shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-100 text-indigo-900">Client suggestion</span> : <span className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold ${STATUS_CLS[cs]}`}>{cs}</span>}
                     </button>
                   );
                 })}
@@ -172,18 +177,38 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
         </div>
       )}
 
-      {open && <PostCard post={open} onClose={() => setOpenId(null)} canApprove={canApprove} canEdit={canEdit} onApprove={onApprove} onRequestChange={onRequestChange} onUnlock={onUnlock} onEdit={onEdit} onRestore={onRestore} />}
+      {open && <PostCard post={open} onClose={() => setOpenId(null)} canApprove={canApprove} canEdit={canEdit} onApprove={onApprove} onRequestChange={onRequestChange} onUnlock={onUnlock} onEdit={onEdit} onRestore={onRestore} onComment={onComment} />}
       <ContentImport open={uploadOpen} onClose={() => setUploadOpen(false)} existingDates={existingDates} />
+
+      {suggestOpen && onSuggest && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setSuggestOpen(false)}>
+          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-cardbg text-ink p-5 sm:p-6" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-start justify-between gap-3 mb-1"><h3 className="text-lg font-black">Suggest a post</h3><button type="button" onClick={() => setSuggestOpen(false)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold">✕</button></div>
+            <p className="text-sm text-ink/55 mb-4">Pick a date and your idea. It goes to Techinfigo for review — it&rsquo;s not live until we accept it.</p>
+            <label className="block text-[11px] font-bold uppercase tracking-wide text-ink/45 mb-1">Date</label>
+            <input type="date" value={sDate} onChange={(e) => setSDate(e.target.value)} className="w-full rounded-xl bg-cardbg ring-1 ring-ink/15 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-brandYellow mb-3" />
+            <label className="block text-[11px] font-bold uppercase tracking-wide text-ink/45 mb-1">Topic / idea</label>
+            <input value={sTopic} onChange={(e) => setSTopic(e.target.value)} placeholder="e.g. Diwali offer reel" className="w-full rounded-xl bg-cardbg ring-1 ring-ink/15 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-brandYellow mb-3" />
+            <label className="block text-[11px] font-bold uppercase tracking-wide text-ink/45 mb-1">Your script / notes (optional)</label>
+            <textarea value={sScript} onChange={(e) => setSScript(e.target.value)} rows={4} className="w-full rounded-xl bg-cardbg ring-1 ring-ink/15 px-3 py-2.5 text-sm outline-none focus:ring-2 focus:ring-brandYellow" />
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button type="button" onClick={() => setSuggestOpen(false)} className="rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold px-4 py-3">Cancel</button>
+              <button type="button" disabled={!sDate || !sTopic.trim()} onClick={() => { onSuggest(sDate, sTopic.trim(), sScript.trim()); setSuggestOpen(false); }} className="rounded-xl bg-brandYellow text-ink text-sm font-black px-5 py-3 shadow-glow disabled:opacity-40">Send suggestion</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
 // Part B — the post card. STAGE 3: Approve / Request change / Unlock (edit + comments later).
-function PostCard({ post, onClose, canApprove = false, canEdit = false, onApprove, onRequestChange, onUnlock, onEdit, onRestore }: { post: PortalPlan; onClose: () => void; canApprove?: boolean; canEdit?: boolean; onApprove?: (id: string) => void; onRequestChange?: (id: string, comment: string) => void; onUnlock?: (id: string) => void; onEdit?: (id: string, field: 'script' | 'caption', text: string) => void; onRestore?: (id: string, field: 'script' | 'caption') => void }) {
+function PostCard({ post, onClose, canApprove = false, canEdit = false, onApprove, onRequestChange, onUnlock, onEdit, onRestore, onComment }: { post: PortalPlan; onClose: () => void; canApprove?: boolean; canEdit?: boolean; onApprove?: (id: string) => void; onRequestChange?: (id: string, comment: string) => void; onUnlock?: (id: string) => void; onEdit?: (id: string, field: 'script' | 'caption', text: string) => void; onRestore?: (id: string, field: 'script' | 'caption') => void; onComment?: (id: string, text: string) => void }) {
   const fmt = formatOf(post);
   const cs = contentStatusOf(post);
   const [changeOpen, setChangeOpen] = useState(false);
   const [changeText, setChangeText] = useState('');
+  const [commentText, setCommentText] = useState('');
   const Row = ({ label, value }: { label: string; value?: string }) => (
     value ? (
       <div className="mt-3">
@@ -248,6 +273,26 @@ function PostCard({ post, onClose, canApprove = false, canEdit = false, onApprov
         <Row label="CTA" value={post.cta} />
         {post.clientComment && cs === 'Change requested' && <div className="mt-3 rounded-xl bg-rose-50 ring-1 ring-rose-200 px-3 py-2 text-sm text-rose-800"><b>Change requested:</b> {post.clientComment}</div>}
         {post.approvedBy && <p className="mt-4 text-[11px] text-ink/45">Approved by {post.approvedBy}{post.approvedAt ? ` · ${new Date(post.approvedAt).toLocaleDateString('en-IN')}` : ''}</p>}
+
+        {/* Part F: comment thread */}
+        {onComment && (
+          <div className="mt-4 border-t border-ink/10 pt-3">
+            <div className="text-[11px] font-bold uppercase tracking-wide text-ink/45 mb-2">Comments</div>
+            <div className="space-y-2 max-h-48 overflow-y-auto">
+              {(post.comments || []).length === 0 && <p className="text-[12px] text-ink/40">No comments yet. Ask a question or leave a note for the team.</p>}
+              {(post.comments || []).map((c) => (
+                <div key={c.id} className={`rounded-xl px-3 py-2 text-sm ${c.side === 'agency' ? 'bg-brandYellow/15' : 'bg-brandDark/5'}`}>
+                  <div className="text-[11px] font-bold text-ink/55">{c.side === 'agency' ? 'Techinfigo' : (c.by || 'You')} · {new Date(c.at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</div>
+                  <div className="text-ink whitespace-pre-wrap">{c.text}</div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 flex items-end gap-2">
+              <textarea value={commentText} onChange={(e) => setCommentText(e.target.value)} rows={1} placeholder="Write a comment…" className="flex-1 rounded-xl bg-cardbg ring-1 ring-ink/15 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brandYellow" />
+              <button type="button" disabled={!commentText.trim()} onClick={() => { onComment(post.id, commentText.trim()); setCommentText(''); }} className="rounded-xl bg-brandDark text-brandBg text-sm font-bold px-4 py-2 disabled:opacity-40">Send</button>
+            </div>
+          </div>
+        )}
 
         {canApprove ? (
           post.locked ? (
