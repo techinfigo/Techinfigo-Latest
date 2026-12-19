@@ -66,6 +66,14 @@ const nextConfig: NextConfig = {
   },
   async redirects() {
     return [
+      // #8 step 4: old /portal link now lives at portal.techinfigo.com. Only redirects on
+      // the www host (never on the subdomain, so no loop). Temporary (307) = reversible.
+      {
+        source: '/portal',
+        has: [{ type: 'host', value: 'www.techinfigo.com' }],
+        destination: 'https://portal.techinfigo.com',
+        permanent: false,
+      },
       {
         source: '/agra-landing',
         destination: '/digital-marketing-agency-agra',
