@@ -327,6 +327,19 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     if (memberName && memberPerms && memberPerms.leadScope === 'assigned') {
       snapshot.leads = snapshot.leads.filter((l) => { const o = String(l.owner || '').trim(); return !o || o === memberName; });
     }
+    // #4 Stage 2 (leadPowersV1): limit a role to chosen pipeline stages (by stage id).
+    // Empty list = all stages (no change). A lead whose stage has no id is left visible
+    // (fail-open) so a missing id can never wrongly hide a lead. Owner is never limited.
+    const roleStages = (snap.get('roleStages') || {}) as Record<string, string[]>;
+    const allowedStages: string[] = memberRole && Array.isArray(roleStages[memberRole.toLowerCase()]) ? roleStages[memberRole.toLowerCase()] : [];
+    if (memberName && allowedStages.length) {
+      const allow = new Set(allowedStages);
+      snapshot.leads = snapshot.leads.filter((l) => {
+        const nm = l.stage || deriveStageName(l.status, stages);
+        const id = stages.find((s) => s.name === nm)?.id as string | undefined;
+        return id ? allow.has(id) : true;
+      });
+    }
     return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, memberRole, limits, settings, stageV2, customers, automations, reports };
   } catch {
     return null;
@@ -1165,6 +1178,28 @@ export async function setPortalRolePerms(user: CrmUser, clientId: string, rolePe
   const snap = await ref.get();
   if (!snap.exists || snap.get('uid') !== user.uid) return false;
   await ref.update({ rolePerms: clean });
+  return true;
+}
+
+/** #4 Stage 2 (leadPowersV1): save the admin's per-role allowed stage ids on the portal
+ *  client doc. Sanitised to known roles + the 5 canonical stage ids. An empty list for a
+ *  role means "all stages" — the login filter then changes nothing for that role. */
+export async function setPortalRoleStages(user: CrmUser, clientId: string, roleStages: unknown): Promise<boolean> {
+  const ROLE_KEYS = ['manager', 'sales', 'reception', 'siteteam'];
+  const STAGE_IDS = ['new', 'contacted', 'interested', 'converted', 'lost'];
+  const src = (roleStages && typeof roleStages === 'object') ? (roleStages as Record<string, unknown>) : {};
+  const clean: Record<string, string[]> = {};
+  for (const role of ROLE_KEYS) {
+    const arr = src[role];
+    if (Array.isArray(arr)) {
+      const ids = arr.filter((x): x is string => typeof x === 'string' && STAGE_IDS.includes(x));
+      if (ids.length) clean[role] = Array.from(new Set(ids));
+    }
+  }
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists || snap.get('uid') !== user.uid) return false;
+  await ref.update({ roleStages: clean });
   return true;
 }
 
