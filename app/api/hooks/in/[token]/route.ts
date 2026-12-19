@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { findConnection } from '../../../../../lib/crm';
 import { intakeExternalLead } from '../../../../../lib/lead-intake';
-import { pick, readPayload } from '../../../../../lib/webhook-payload';
+import { mapLead, readPayload } from '../../../../../lib/webhook-payload';
 import { rateLimit } from '../../../../../lib/rate-limit';
 
 export const runtime = 'nodejs';
@@ -52,14 +52,16 @@ async function handle(request: Request, token: string) {
   if (!connection.enabled) return reply({ ok: false, error: 'connection paused' }, 403);
 
   const pairs = await readPayload(request);
-  const { found, name, answers, isTest } = pick(pairs);
+  // General field mapping: one shared mapper for every client. `connection.fieldMap` is
+  // the optional per-client override (their odd field name → our standard field).
+  const m = mapLead(pairs, connection.fieldMap);
   // Optional explicit source (e.g. the app sends source=Google for GMB WhatsApp leads).
   const explicitSource = pairs
     .find((p) => ['source', 'leadsource'].includes(p.key.toLowerCase().replace(/[^a-z0-9]/g, '')))
     ?.value.trim().slice(0, 40);
 
   // A plain visit to the link (some tools check it before saving) stores nothing.
-  if (!found.phone && !found.email && !found.name && !found.firstName) {
+  if (!m.phone && !m.email && (!m.name || m.name === 'Unknown')) {
     return reply({ ok: true, connection: connection.name, stored: false, note: 'No name, phone or email received.' });
   }
 
@@ -69,17 +71,20 @@ async function handle(request: Request, token: string) {
       sourceName: explicitSource || connection.name,
       statsKey: connection.id,
       clientId: connection.clientId ?? null,
-      name,
-      phone: found.phone ?? null,
-      email: found.email ?? null,
-      businessName: found.company ?? null,
-      city: found.city ?? null,
-      website: found.website ?? null,
-      note: found.message ?? null,
-      answers,
+      name: m.name,
+      phone: m.phone ?? null,
+      email: m.email ?? null,
+      businessName: null,
+      city: null,
+      address: m.address ?? null,
+      website: null,
+      note: m.note ?? null,
+      details: m.details,
+      requestedDate: m.bookingDate ?? null,
+      answers: [],
       campaign: null,
       adName: null,
-      isTest,
+      isTest: m.isTest,
     });
   } catch (error) {
     console.error('[hooks/in] CRM write failed:', error);

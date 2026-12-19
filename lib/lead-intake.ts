@@ -31,13 +31,25 @@ export type ExternalLead = {
   isTest: boolean;
   /** Which client this connection's leads belong to (client portal). */
   clientId?: string | null;
+  // Form-to-CRM mapping (general field mapping): richer fields the mapper found.
+  address?: string | null;
+  /** Unmapped fields as a tidy label:value map (goes to "Form details"). */
+  details?: Record<string, string> | null;
+  /** Customer's requested appointment / visit / demo date (YYYY-MM-DD), if valid. */
+  requestedDate?: string | null;
 };
 
 export async function intakeExternalLead(lead: ExternalLead): Promise<{ stored: boolean; id?: string }> {
   if (!isCrmConfigured()) return { stored: false };
 
-  const message =
-    [lead.note ?? '', lead.city ? `City: ${lead.city}` : '', ...lead.answers].filter(Boolean).join('\n') || null;
+  // General field mapping: the message box holds ONLY the real message now. City →
+  // address, and every other unknown field → the Form details map (not dumped here).
+  // Fallback (if no structured details came through) keeps the old behaviour so nothing
+  // is lost: city + leftover answers still go into the message.
+  const hasStructured = !!(lead.details && Object.keys(lead.details).length) || !!lead.address;
+  const message = hasStructured
+    ? (lead.note ?? null)
+    : ([lead.note ?? '', lead.city ? `City: ${lead.city}` : '', ...lead.answers].filter(Boolean).join('\n') || null);
   const name = lead.isTest ? `[TEST] ${lead.name}` : lead.name;
 
   const asNewLead: NewLead = {
@@ -75,6 +87,9 @@ export async function intakeExternalLead(lead: ExternalLead): Promise<{ stored: 
     sourceName: lead.sourceName ?? null,
     clientId: lead.clientId ?? null,
     isTest: lead.isTest,
+    address: lead.address ?? null,
+    details: lead.details ?? null,
+    requestedDate: lead.requestedDate ?? null,
   });
   if (!reasons.length || lead.isTest) await recordReceived(lead.statsKey, lead.isTest);
   return { stored: true, id };

@@ -58,7 +58,7 @@ function clean<T extends Record<string, unknown>>(obj: T): Record<string, unknow
 
 export async function sendToCrm(
   lead: NewLead,
-  extra: { status: EnquiryStatus; spamReasons: string[]; needs: string[]; sourceName?: string | null; checkup?: CheckupPayload | null; clientId?: string | null; isTest?: boolean },
+  extra: { status: EnquiryStatus; spamReasons: string[]; needs: string[]; sourceName?: string | null; checkup?: CheckupPayload | null; clientId?: string | null; isTest?: boolean; address?: string | null; details?: Record<string, string> | null; requestedDate?: string | null },
 ): Promise<string> {
   const ref = await crmDb()
     .collection(ENQUIRIES)
@@ -76,6 +76,10 @@ export async function sendToCrm(
         sourceName: extra.sourceName ?? null,
         clientId: extra.clientId ?? null,
         isTest: extra.isTest ? true : null,
+        // General field mapping: structured fields for the lead (CRM toLead reads these).
+        address: extra.address ?? null,
+        formDetails: extra.details && Object.keys(extra.details).length ? extra.details : null,
+        requestedDate: extra.requestedDate ?? null,
         landingPage: lead.landingPage,
         submittedFrom: lead.submittedFrom,
         utmSource: lead.utmSource,
@@ -137,7 +141,21 @@ export type Connection = {
   name: string;
   enabled: boolean;
   clientId?: string;
+  /** Per-client field override: incoming field name (normalised) → our standard field. */
+  fieldMap?: Record<string, string>;
 };
+
+/** Read + sanitise a stored per-client field override map. */
+function readFieldMap(v: unknown): Record<string, string> | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const STD = ['name', 'phone', 'email', 'address', 'message', 'company', 'city', 'source'];
+  const out: Record<string, string> = {};
+  for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+    const target = String(val || '').toLowerCase();
+    if (STD.includes(target)) out[k.toLowerCase().replace(/[^a-z0-9]/g, '')] = target;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
 
 /** Finds the connection that owns this secret token (URL token or Google Ads key). */
 export async function findConnection(token: string, kind: Connection['kind']): Promise<Connection | null> {
@@ -154,14 +172,14 @@ export async function findConnection(token: string, kind: Connection['kind']): P
       const p = await crmDb().collection('portals').where('webhookToken', '==', token).limit(1).get();
       const pd = p.docs[0];
       if (pd && pd.get('enabled') !== false) {
-        return { id: `portal-${pd.id}`, kind: 'webhook', name: 'Website & Ads', enabled: true, clientId: pd.id };
+        return { id: `portal-${pd.id}`, kind: 'webhook', name: 'Website & Ads', enabled: true, clientId: pd.id, fieldMap: readFieldMap(pd.get('fieldMap')) };
       }
     }
     return null;
   }
   const d = doc.data();
   if (d.kind !== kind) return null;
-  return { id: doc.id, kind, name: typeof d.name === 'string' && d.name ? d.name : 'Connection', enabled: d.enabled !== false, ...(typeof d.clientId === 'string' && d.clientId ? { clientId: d.clientId } : {}) };
+  return { id: doc.id, kind, name: typeof d.name === 'string' && d.name ? d.name : 'Connection', enabled: d.enabled !== false, ...(typeof d.clientId === 'string' && d.clientId ? { clientId: d.clientId } : {}), fieldMap: readFieldMap(d.fieldMap) };
 }
 
 /**
