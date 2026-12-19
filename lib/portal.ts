@@ -148,6 +148,7 @@ export function cleanSnapshot(raw: unknown): PortalSnapshot {
         ...(str(p.approvedAt, 40) ? { approvedAt: str(p.approvedAt, 40) } : {}),
         ...(p.locked ? { locked: true } : {}),
         ...(p.suggestion ? { suggestion: true } : {}),
+        ...(Array.isArray(p.editHistory) ? { editHistory: (p.editHistory as unknown[]).slice(-40).map((e) => { const x = (e || {}) as Record<string, unknown>; return { field: x.field === 'caption' ? 'caption' as const : 'script' as const, before: str(x.before, 6000), after: str(x.after, 6000), by: str(x.by, 80), at: str(x.at, 40) }; }) } : {}),
       }))
       .filter((p) => p.id && p.date && p.title),
     invoices: arr(r.invoices, 120)
@@ -1099,6 +1100,61 @@ export async function clientContentApproveMonth(clientId: string, month: string,
   return ok ? { approved } : 'bad';
 }
 
+// contentCalendarV1 Stage 4: a client edits a post's script/caption. The previous text
+// is kept in editHistory (never a silent overwrite), status becomes 'Updated' (needs
+// our review, NOT auto-approved). Locked posts can't be edited. Survives sync (cact=edit).
+export async function clientContentEdit(clientId: string, planId: string, field: 'script' | 'caption', text: string, by: string): Promise<{ title: string } | 'bad' | 'locked'> {
+  if (!planId || (field !== 'script' && field !== 'caption')) return 'bad';
+  const after = String(text || '').slice(0, 6000);
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  let title = '';
+  const res = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return 'bad' as const;
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const p = s.plans.find((x) => x.id === planId);
+    if (!p) return 'bad' as const;
+    if (p.locked) return 'locked' as const;
+    const before = String(p[field] || '');
+    if (before === after) return 'bad' as const; // no change
+    const at = new Date().toISOString();
+    const entry = { field, before, after, by: by.slice(0, 80), at };
+    p.editHistory = [...(p.editHistory || []), entry].slice(-40);
+    p[field] = after;
+    p.cstatus = 'Updated';
+    title = p.topic || p.title || '';
+    tx.update(ref, { snapshot: s, syncedAt: Date.now() });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, planId, cact: 'edit', field, before, after, by: by.slice(0, 80), at: Date.now(), editAt: at });
+    return 'ok' as const;
+  });
+  if (res === 'ok') { await send({ title: `✏️ Script edited: ${title}`, body: by ? `${by} edited the ${field} — review.` : `The ${field} was edited — review.`, path: '/', tag: `portal-content-${clientId}` }).catch(() => 0); return { title }; }
+  return res;
+}
+
+// Restore the agency's previous version of a field (the 'before' of the latest edit).
+export async function clientContentRestore(clientId: string, planId: string, field: 'script' | 'caption', by: string): Promise<'ok' | 'bad'> {
+  if (!planId || (field !== 'script' && field !== 'caption')) return 'bad';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return false;
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const p = s.plans.find((x) => x.id === planId);
+    if (!p) return false;
+    const last = [...(p.editHistory || [])].reverse().find((e) => e.field === field);
+    if (!last) return false;
+    const at = new Date().toISOString();
+    const entry = { field, before: String(p[field] || ''), after: last.before, by: by.slice(0, 80), at };
+    p.editHistory = [...(p.editHistory || []), entry].slice(-40);
+    p[field] = last.before;
+    p.cstatus = 'Draft';
+    tx.update(ref, { snapshot: s, syncedAt: Date.now() });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, planId, cact: 'edit', field, before: entry.before, after: entry.after, by: by.slice(0, 80), at: Date.now(), editAt: at });
+    return true;
+  });
+  return ok ? 'ok' : 'bad';
+}
+
 /* ---------------------------------------------------------- CRM (owner) */
 
 export type PortalTeamMember = { name: string; phone: string };
@@ -1246,6 +1302,16 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
     if (cact === 'approve') { p.cstatus = 'Approved'; p.locked = true; if (by) p.approvedBy = by; p.approvedAt = new Date(Number(a.get('at')) || Date.now()).toISOString(); delete p.changeRequested; }
     else if (cact === 'change') { p.cstatus = 'Change requested'; p.clientComment = String(a.get('comment') || ''); p.locked = false; }
     else if (cact === 'unlock') { p.locked = false; p.cstatus = 'Updated'; }
+    else if (cact === 'edit') {
+      const field: 'script' | 'caption' = a.get('field') === 'caption' ? 'caption' : 'script';
+      const editAt = String(a.get('editAt') || '');
+      // idempotent: skip if this exact edit is already recorded
+      if (!(p.editHistory || []).some((e) => e.at === editAt)) {
+        p.editHistory = [...(p.editHistory || []), { field, before: String(a.get('before') || ''), after: String(a.get('after') || ''), by, at: editAt || new Date().toISOString() }].slice(-40);
+        p[field] = String(a.get('after') || '');
+        p.cstatus = 'Updated';
+      }
+    }
   }
   for (const a of pending.docs.filter((d) => d.get('leadId')).sort((x, y) => Number(x.get('at')) - Number(y.get('at')))) {
     let l = s.leads.find((x) => x.id === a.get('leadId'));

@@ -37,10 +37,36 @@ const STATUS_CLS: Record<ContentStatus, string> = {
   Updated: 'bg-sky-100 text-sky-900',
 };
 
+// Part D — a line-by-line diff (LCS) between the old and new text.
+type DiffLine = { t: 'same' | 'del' | 'add'; text: string };
+function lineDiff(before: string, after: string): DiffLine[] {
+  const a = (before || '').split('\n'), b = (after || '').split('\n');
+  const n = a.length, m = b.length;
+  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  const out: DiffLine[] = []; let i = 0, j = 0;
+  while (i < n && j < m) { if (a[i] === b[j]) { out.push({ t: 'same', text: a[i] }); i++; j++; } else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push({ t: 'del', text: a[i] }); i++; } else { out.push({ t: 'add', text: b[j] }); j++; } }
+  while (i < n) out.push({ t: 'del', text: a[i++] });
+  while (j < m) out.push({ t: 'add', text: b[j++] });
+  return out;
+}
+function DiffView({ before, after }: { before: string; after: string }) {
+  const lines = lineDiff(before, after);
+  return (
+    <div className="rounded-xl ring-1 ring-ink/10 bg-brandDark/5 p-2 text-[12px] font-mono whitespace-pre-wrap leading-relaxed">
+      {lines.map((l, i) => (
+        <div key={i} className={l.t === 'del' ? 'text-red-600 line-through bg-red-50' : l.t === 'add' ? 'text-emerald-700 bg-emerald-50' : 'text-ink/60'}>
+          <span className="select-none opacity-50">{l.t === 'del' ? '- ' : l.t === 'add' ? '+ ' : '  '}</span>{l.text || '\u00A0'}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const topicOf = (p: PortalPlan) => p.topic || p.title || 'Untitled post';
 const prettyDate = (d: string) => { const x = new Date(d + 'T00:00:00'); return isNaN(x.getTime()) ? d : x.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }); };
 
-export default function ContentCalendar({ plans, todayKey, isOwner = true, canApprove = false, onApprove, onRequestChange, onUnlock, onApproveAll }: { plans: PortalPlan[]; todayKey: string; businessType?: string; isOwner?: boolean; canApprove?: boolean; onApprove?: (id: string) => void; onRequestChange?: (id: string, comment: string) => void; onUnlock?: (id: string) => void; onApproveAll?: (month: string) => void }) {
+export default function ContentCalendar({ plans, todayKey, isOwner = true, canApprove = false, canEdit = false, onApprove, onRequestChange, onUnlock, onApproveAll, onEdit, onRestore }: { plans: PortalPlan[]; todayKey: string; businessType?: string; isOwner?: boolean; canApprove?: boolean; canEdit?: boolean; onApprove?: (id: string) => void; onRequestChange?: (id: string, comment: string) => void; onUnlock?: (id: string) => void; onApproveAll?: (month: string) => void; onEdit?: (id: string, field: 'script' | 'caption', text: string) => void; onRestore?: (id: string, field: 'script' | 'caption') => void }) {
   const [month, setMonth] = useState(() => todayKey.slice(0, 7));
   const [openId, setOpenId] = useState<string | null>(null);
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -146,14 +172,14 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
         </div>
       )}
 
-      {open && <PostCard post={open} onClose={() => setOpenId(null)} canApprove={canApprove} onApprove={onApprove} onRequestChange={onRequestChange} onUnlock={onUnlock} />}
+      {open && <PostCard post={open} onClose={() => setOpenId(null)} canApprove={canApprove} canEdit={canEdit} onApprove={onApprove} onRequestChange={onRequestChange} onUnlock={onUnlock} onEdit={onEdit} onRestore={onRestore} />}
       <ContentImport open={uploadOpen} onClose={() => setUploadOpen(false)} existingDates={existingDates} />
     </div>
   );
 }
 
 // Part B — the post card. STAGE 3: Approve / Request change / Unlock (edit + comments later).
-function PostCard({ post, onClose, canApprove = false, onApprove, onRequestChange, onUnlock }: { post: PortalPlan; onClose: () => void; canApprove?: boolean; onApprove?: (id: string) => void; onRequestChange?: (id: string, comment: string) => void; onUnlock?: (id: string) => void }) {
+function PostCard({ post, onClose, canApprove = false, canEdit = false, onApprove, onRequestChange, onUnlock, onEdit, onRestore }: { post: PortalPlan; onClose: () => void; canApprove?: boolean; canEdit?: boolean; onApprove?: (id: string) => void; onRequestChange?: (id: string, comment: string) => void; onUnlock?: (id: string) => void; onEdit?: (id: string, field: 'script' | 'caption', text: string) => void; onRestore?: (id: string, field: 'script' | 'caption') => void }) {
   const fmt = formatOf(post);
   const cs = contentStatusOf(post);
   const [changeOpen, setChangeOpen] = useState(false);
@@ -166,6 +192,43 @@ function PostCard({ post, onClose, canApprove = false, onApprove, onRequestChang
       </div>
     ) : null
   );
+  // Part D: an editable field (Script / Caption) with inline edit, diff of the last
+  // change, and restore-ours. Editing is blocked while the post is locked.
+  const EditableRow = ({ label, field }: { label: string; field: 'script' | 'caption' }) => {
+    const value = String(post[field] || '');
+    const [editing, setEditing] = useState(false);
+    const [draft, setDraft] = useState(value);
+    const [showDiff, setShowDiff] = useState(false);
+    const lastEdit = [...(post.editHistory || [])].reverse().find((e) => e.field === field);
+    if (!value && !canEdit && !lastEdit) return null;
+    return (
+      <div className="mt-3">
+        <div className="flex items-center justify-between">
+          <div className="text-[11px] font-bold uppercase tracking-wide text-ink/45">{label}</div>
+          {canEdit && !post.locked && !editing && <button type="button" onClick={() => { setDraft(value); setEditing(true); }} className="text-[11px] font-bold text-ink/50 hover:text-ink">✏️ Edit</button>}
+        </div>
+        {editing ? (
+          <div className="mt-1">
+            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={5} className="w-full rounded-xl bg-cardbg ring-1 ring-ink/15 px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-brandYellow whitespace-pre-wrap" />
+            <div className="mt-1.5 flex items-center justify-end gap-2">
+              <button type="button" onClick={() => setEditing(false)} className="rounded-lg bg-brandDark/5 text-ink/60 text-xs font-bold px-3 py-2">Cancel</button>
+              <button type="button" disabled={draft === value} onClick={() => { onEdit?.(post.id, field, draft); setEditing(false); }} className="rounded-lg bg-brandYellow text-ink text-xs font-black px-3 py-2 disabled:opacity-40">Save change</button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-1 text-sm text-ink whitespace-pre-wrap">{value || <span className="text-ink/30">—</span>}</div>
+        )}
+        {lastEdit && !editing && (
+          <div className="mt-1.5 text-[11px]">
+            <span className="text-ink/45">Edited by {lastEdit.by || 'client'} · {new Date(lastEdit.at).toLocaleDateString('en-IN')}</span>
+            <button type="button" onClick={() => setShowDiff((s) => !s)} className="ml-2 font-bold text-ink/60 hover:text-ink">{showDiff ? 'Hide change' : 'View change'}</button>
+            {canEdit && onRestore && <button type="button" onClick={() => onRestore(post.id, field)} className="ml-2 font-bold text-sky-700 hover:underline">Restore ours</button>}
+            {showDiff && <div className="mt-1.5"><DiffView before={lastEdit.before} after={lastEdit.after} /></div>}
+          </div>
+        )}
+      </div>
+    );
+  };
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={onClose}>
       <div className="w-full sm:max-w-lg max-h-[90svh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-cardbg text-ink p-5 sm:p-6" onClick={(e) => e.stopPropagation()}>
@@ -180,8 +243,8 @@ function PostCard({ post, onClose, canApprove = false, onApprove, onRequestChang
         <div className="mt-2 text-[12px] font-semibold text-ink/50">{prettyDate(post.date)}{post.time ? ` · ${post.time}` : ''}</div>
         <h3 className="mt-1 text-lg font-black">{topicOf(post)}</h3>
         <Row label="Hook" value={post.hook} />
-        <Row label="Script" value={post.script} />
-        <Row label="Caption" value={post.caption} />
+        <EditableRow label="Script" field="script" />
+        <EditableRow label="Caption" field="caption" />
         <Row label="CTA" value={post.cta} />
         {post.clientComment && cs === 'Change requested' && <div className="mt-3 rounded-xl bg-rose-50 ring-1 ring-rose-200 px-3 py-2 text-sm text-rose-800"><b>Change requested:</b> {post.clientComment}</div>}
         {post.approvedBy && <p className="mt-4 text-[11px] text-ink/45">Approved by {post.approvedBy}{post.approvedAt ? ` · ${new Date(post.approvedAt).toLocaleDateString('en-IN')}` : ''}</p>}

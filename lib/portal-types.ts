@@ -23,7 +23,11 @@ export type PortalPlan = {
   approvedAt?: string;
   locked?: boolean;                // locked after approval
   suggestion?: boolean;            // a client "Suggest a post" entry, not live yet
+  editHistory?: ContentEdit[];     // never overwrite silently — keep every version
 };
+
+// contentCalendarV1 (Part D): one recorded edit to a post's script/caption.
+export type ContentEdit = { field: 'script' | 'caption'; before: string; after: string; by: string; at: string };
 
 // contentCalendarV1 approval flow (Part C).
 export type ContentStatus = 'Draft' | 'Sent for approval' | 'Approved' | 'Change requested' | 'Updated';

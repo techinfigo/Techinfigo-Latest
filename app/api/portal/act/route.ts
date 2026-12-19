@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -130,6 +130,27 @@ export async function POST(request: Request) {
     if (!can('changeStage')) return denied;
     const r = await clientContentApproveMonth(session.clientId, raw.contentApproveAll, session.memberName || '').catch((e) => { console.error('[portal contentApproveAll]', e); return 'bad' as const; });
     return r === 'bad' ? NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H }) : NextResponse.json({ ok: true, ...r }, { headers: H });
+  }
+
+  // contentCalendarV1 Stage 4: client edits the script / caption (keeps history).
+  if (raw && raw.contentEdit && typeof raw.contentEdit === 'object') {
+    if (!can('edit')) return denied;
+    const ce = raw.contentEdit as Record<string, unknown>;
+    const planId = typeof ce.planId === 'string' ? ce.planId : '';
+    const field = ce.field === 'caption' ? 'caption' : 'script';
+    const text = typeof ce.text === 'string' ? ce.text : '';
+    const r = await clientContentEdit(session.clientId, planId, field, text, session.memberName || '').catch((e) => { console.error('[portal contentEdit]', e); return 'bad' as const; });
+    if (r === 'locked') return NextResponse.json({ ok: false, error: 'This post is approved and locked. Unlock it first to edit.' }, { status: 409, headers: H });
+    return r === 'bad' ? NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H }) : NextResponse.json({ ok: true }, { headers: H });
+  }
+  // contentCalendarV1 Stage 4: restore the agency's previous version.
+  if (raw && raw.contentRestore && typeof raw.contentRestore === 'object') {
+    if (!can('edit')) return denied;
+    const cr = raw.contentRestore as Record<string, unknown>;
+    const planId = typeof cr.planId === 'string' ? cr.planId : '';
+    const field = cr.field === 'caption' ? 'caption' : 'script';
+    const r = await clientContentRestore(session.clientId, planId, field, session.memberName || '').catch((e) => { console.error('[portal contentRestore]', e); return 'bad' as const; });
+    return r === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'Nothing to restore.' }, { status: 409, headers: H });
   }
 
   // Phase 11b: report a problem (any logged-in portal user).
