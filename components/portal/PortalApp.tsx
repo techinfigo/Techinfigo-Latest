@@ -125,9 +125,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   // leadImportExcelV1: client uploads their own leads from Excel/CSV with column
   // mapping. OFF (default) = no importer shown, everything exactly as today.
   const [leadImport, setLeadImport] = useState(false);
-  // contentCalendarV1: richer content calendar (bulk upload, script card, approve/
-  // change, edits+diff, comments, suggest). OFF (default) = today's content view.
-  const [contentCal, setContentCal] = useState(false);
+  // Content calendar (bulk upload, script card, approve/change, edits, comments) is now permanent.
   // errorLogV1: show the "Report a problem" button. OFF (default) = hidden.
   const [errLog, setErrLog] = useState(false);
   // consentRecordV1: show the DPDP consent gate. OFF (default) = hidden.
@@ -146,7 +144,6 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       setTaf(localStorage.getItem('templateAwareFieldsV1') === 'on');
       setLeadPowers(localStorage.getItem('leadPowersV1') === 'on');
       setLeadImport(localStorage.getItem('leadImportExcelV1') === 'on');
-      setContentCal(localStorage.getItem('contentCalendarV1') === 'on');
       setErrLog(localStorage.getItem('errorLogV1') === 'on');
       setConsent(localStorage.getItem('consentRecordV1') === 'on');
       setPv1(localStorage.getItem('portalScreensV1') === 'on');
@@ -912,9 +909,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={custList} businessType={businessType} taf={taf} canSeePhone={!perms || perms.seeFullPhone} canAddSale={!perms || perms.changeStage} onAddSale={onAddSale} pv1={pv1} leads={leads} business={data.business} />}
         {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} webhookToken={webhookToken} business={data.business} isOwner={isOwner} />}
         {tab === 'reports' && !isLocked('reports') && <ReportsTab reports={reports} businessType={businessType} />}
-        {tab === 'calendar' && !isLocked('calendar') && (contentCal
-          ? <ContentCalendar plans={plans} todayKey={todayKey} businessType={businessType} isOwner={isOwner} canApprove={!perms || perms.changeStage} canEdit={!perms || perms.edit} onApprove={onContentApprove} onRequestChange={onContentChange} onUnlock={onContentUnlock} onApproveAll={onContentApproveAll} onEdit={onContentEdit} onRestore={onContentRestore} onComment={onContentComment} onSuggest={onSuggestPost} />
-          : <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} leads={leads} invoices={data.invoices} businessType={businessType} isOwner={isOwner} showPayments={!isLocked('payments') && isOwner} onGoLeads={() => setTab('leads')} onGoFinances={() => setTab('payments')} />)}
+        {tab === 'calendar' && !isLocked('calendar') && <ContentCalendar plans={plans} todayKey={todayKey} businessType={businessType} isOwner={isOwner} canApprove={!perms || perms.changeStage} canEdit={!perms || perms.edit} onApprove={onContentApprove} onRequestChange={onContentChange} onUnlock={onContentUnlock} onApproveAll={onContentApproveAll} onEdit={onContentEdit} onRestore={onContentRestore} onComment={onContentComment} onSuggest={onSuggestPost} />}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
         {tab === 'apps' && !isLocked('apps') && <IntegrationsTab data={data} webhookToken={webhookToken} />}
