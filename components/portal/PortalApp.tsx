@@ -125,13 +125,14 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   // leadImportExcelV1: client uploads their own leads from Excel/CSV with column
   // mapping. OFF (default) = no importer shown, everything exactly as today.
   const [leadImport, setLeadImport] = useState(false);
-  // contentCalendarV1: richer content calendar (bulk upload, script card, approve/
-  // change, edits+diff, comments, suggest). OFF (default) = today's content view.
-  const [contentCal, setContentCal] = useState(false);
+  // Content calendar (bulk upload, script card, approve/change, edits, comments) is now permanent.
   // errorLogV1: show the "Report a problem" button. OFF (default) = hidden.
   const [errLog, setErrLog] = useState(false);
   // consentRecordV1: show the DPDP consent gate. OFF (default) = hidden.
   const [consent, setConsent] = useState(false);
+  // portalScreensV1: richer client Customers screen (WhatsApp/Call + tag + journey)
+  // and a Team overview on Team & Access. OFF (default) = today's screens.
+  const [pv1, setPv1] = useState(false);
   const pack = packFor(businessType);
   useEffect(() => {
     try {
@@ -143,9 +144,9 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       setTaf(localStorage.getItem('templateAwareFieldsV1') === 'on');
       setLeadPowers(localStorage.getItem('leadPowersV1') === 'on');
       setLeadImport(localStorage.getItem('leadImportExcelV1') === 'on');
-      setContentCal(localStorage.getItem('contentCalendarV1') === 'on');
       setErrLog(localStorage.getItem('errorLogV1') === 'on');
       setConsent(localStorage.getItem('consentRecordV1') === 'on');
+      setPv1(localStorage.getItem('portalScreensV1') === 'on');
     } catch { /* ignore */ }
   }, []);
   // #4 Stage 3: the 10-second Undo toast after a plain stage move.
@@ -905,16 +906,14 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
         )}
 
         {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} taf={taf} leadImport={leadImport} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} canChangeStage={!perms || perms.changeStage} alert24={alert24} />}
-        {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={custList} businessType={businessType} taf={taf} canSeePhone={!perms || perms.seeFullPhone} canAddSale={!perms || perms.changeStage} onAddSale={onAddSale} />}
+        {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={custList} businessType={businessType} taf={taf} canSeePhone={!perms || perms.seeFullPhone} canAddSale={!perms || perms.changeStage} onAddSale={onAddSale} pv1={pv1} leads={leads} business={data.business} />}
         {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} webhookToken={webhookToken} business={data.business} isOwner={isOwner} />}
         {tab === 'reports' && !isLocked('reports') && <ReportsTab reports={reports} businessType={businessType} />}
-        {tab === 'calendar' && !isLocked('calendar') && (contentCal
-          ? <ContentCalendar plans={plans} todayKey={todayKey} businessType={businessType} isOwner={isOwner} canApprove={!perms || perms.changeStage} canEdit={!perms || perms.edit} onApprove={onContentApprove} onRequestChange={onContentChange} onUnlock={onContentUnlock} onApproveAll={onContentApproveAll} onEdit={onContentEdit} onRestore={onContentRestore} onComment={onContentComment} onSuggest={onSuggestPost} />
-          : <CalendarTab plans={plans} todayKey={todayKey} onAct={onAct} leads={leads} invoices={data.invoices} businessType={businessType} isOwner={isOwner} showPayments={!isLocked('payments') && isOwner} onGoLeads={() => setTab('leads')} onGoFinances={() => setTab('payments')} />)}
+        {tab === 'calendar' && !isLocked('calendar') && <ContentCalendar plans={plans} todayKey={todayKey} businessType={businessType} isOwner={isOwner} canApprove={!perms || perms.changeStage} canEdit={!perms || perms.edit} onApprove={onContentApprove} onRequestChange={onContentChange} onUnlock={onContentUnlock} onApproveAll={onContentApproveAll} onEdit={onContentEdit} onRestore={onContentRestore} onComment={onContentComment} onSuggest={onSuggestPost} />}
         {tab === 'payments' && !isLocked('payments') && <PaymentsTab data={data} />}
         {tab === 'docs' && !isLocked('docs') && <DocsTab data={data} />}
         {tab === 'apps' && !isLocked('apps') && <IntegrationsTab data={data} webhookToken={webhookToken} />}
-        {tab === 'access' && <AccessTab perms={perms} isOwner={isOwner} me={me} team={team} tabs={tabs} isLocked={isLocked} businessName={data.business} onWithdrawConsent={consent ? () => {
+        {tab === 'access' && <AccessTab perms={perms} isOwner={isOwner} me={me} team={team} tabs={tabs} isLocked={isLocked} businessName={data.business} pv1={pv1} leads={leads} onWithdrawConsent={consent ? () => {
           if (typeof window !== 'undefined' && !window.confirm('Withdraw consent? New data capture from the app stops until you allow again, and you will see the consent screen again. Your earlier record is kept.')) return;
           void fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ consent: { action: 'consent withdrawn', version: 'v1-draft-2026-12', permissions: ['account', 'leads'], device: typeof navigator !== 'undefined' ? navigator.userAgent : '' } }) }).catch(() => 0);
           try { localStorage.removeItem('consentAcceptedVersion'); } catch { /* ignore */ }
@@ -2465,7 +2464,7 @@ function ReportsTab({ reports, businessType }: { reports: PortalReport[]; busine
 
 const VISIT_FEEDBACK = ['Liked it', 'Thinking', 'Not liked', 'Budget issue'];
 // Part M (M4): the Client Admin / staff see what their business has and what they can do.
-function AccessTab({ perms, isOwner, me, team, tabs, isLocked, businessName, onWithdrawConsent }: { perms: MemberPerms | null; isOwner: boolean; me?: string; team: string[]; tabs: { t: Tab; label: string }[]; isLocked: (t: Tab) => boolean; businessName: string; onWithdrawConsent?: () => void }) {
+function AccessTab({ perms, isOwner, me, team, tabs, isLocked, businessName, onWithdrawConsent, pv1 = false, leads = [] }: { perms: MemberPerms | null; isOwner: boolean; me?: string; team: string[]; tabs: { t: Tab; label: string }[]; isLocked: (t: Tab) => boolean; businessName: string; onWithdrawConsent?: () => void; pv1?: boolean; leads?: PortalLead[] }) {
   const yes = <Check className="w-4 h-4 text-emerald-600 inline" strokeWidth={3} />;
   const no = <span className="text-ink/25 font-bold">✕</span>;
   const can = (v: boolean | undefined) => (isOwner || v ? yes : no);
@@ -2477,12 +2476,68 @@ function AccessTab({ perms, isOwner, me, team, tabs, isLocked, businessName, onW
   const scope = isOwner || !perms ? 'All leads' : perms.leadScope === 'all' ? 'All leads' : 'Only my leads';
   const modules = tabs.filter((t) => t.t !== 'access');
 
+  // portalScreensV1 — Team overview: per-member stats from the leads, for the owner.
+  const [openMember, setOpenMember] = useState<string | null>(null);
+  const isToday = (iso?: string) => !!iso && (iso || '').slice(0, 10) === new Date().toISOString().slice(0, 10);
+  const memberStats = (name: string) => {
+    const mine = leads.filter((l) => (l.owner || '') === name);
+    let touchesToday = 0, visitsToday = 0, missed = 0;
+    for (const l of mine) {
+      for (const a of (l.activity || [])) if (isToday(a.at)) touchesToday++;
+      if (isToday(l.visit?.at)) visitsToday++;
+      const fu = l.nextFollowUp || '';
+      if (fu && fu < new Date().toISOString() && l.status !== 'Closed Won' && l.status !== 'Closed Lost') missed++;
+    }
+    return { count: mine.length, touchesToday, visitsToday, missed, mine };
+  };
+  const teamTotals = team.reduce((t, n) => { const s = memberStats(n); return { touches: t.touches + s.touchesToday, visits: t.visits + s.visitsToday, missed: t.missed + s.missed }; }, { touches: 0, visits: 0, missed: 0 });
+  const fmtDay = (d?: string) => { if (!d) return '—'; const x = new Date(d); return isNaN(x.getTime()) ? '—' : x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }); };
+  const lastTouch = (l: PortalLead) => (l.activity && l.activity[0]?.at) || l.stageAt || l.at;
+
   return (
     <div className="max-w-2xl mx-auto space-y-5">
       <div>
         <h1 className="text-xl font-black text-ink">{isOwner ? 'Team & Access' : 'My access'}</h1>
         <p className="text-xs text-ink/50">{isOwner ? `What ${businessName} has, and what your team can do.` : `Hi ${me || 'there'} — this is what you can do here.`}</p>
       </div>
+
+      {/* portalScreensV1 — Team overview (owner): who's working, who's behind */}
+      {pv1 && isOwner && team.length > 0 && (
+        <div className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
+          <div className="flex items-center justify-between mb-3">
+            <p className="text-[11px] font-black uppercase tracking-wide text-ink/45">Your team today</p>
+            <p className="text-[11px] font-bold text-ink/55">{teamTotals.touches} calls/msgs · {teamTotals.visits} visits{teamTotals.missed > 0 ? <span className="text-rose-600"> · {teamTotals.missed} follow-ups missed</span> : null}</p>
+          </div>
+          <div className="grid gap-2.5">
+            {team.map((n) => {
+              const s = memberStats(n);
+              const open = openMember === n;
+              return (
+                <div key={n} className="rounded-xl border-2 border-ink/10 overflow-hidden">
+                  <button type="button" onClick={() => setOpenMember(open ? null : n)} className="w-full text-left px-3.5 py-3 flex items-center justify-between gap-3 hover:bg-brandDark/[0.03]">
+                    <div className="min-w-0">
+                      <div className="font-black text-ink truncate">{n}{n === me ? <span className="text-ink/40 font-bold"> · you</span> : null}</div>
+                      <div className="text-[11px] font-semibold text-ink/55 mt-0.5">{s.count} leads · today {s.touchesToday} calls/msgs · {s.visitsToday} visits{s.missed > 0 ? <span className="text-rose-600"> · {s.missed} follow-ups missed</span> : null}</div>
+                    </div>
+                    <ArrowRight className={`w-4 h-4 text-ink/40 shrink-0 transition ${open ? 'rotate-90' : ''}`} strokeWidth={2.6} />
+                  </button>
+                  {open && (
+                    <div className="border-t border-ink/10 divide-y divide-ink/5">
+                      {s.mine.length === 0 ? <div className="px-3.5 py-3 text-xs text-ink/45">No leads assigned.</div> : s.mine.slice(0, 40).map((l) => (
+                        <div key={l.id} className="px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
+                          <span className="text-ink/80 font-semibold truncate">{l.name}</span>
+                          <span className="text-ink/40 shrink-0">last: {fmtDay(lastTouch(l))}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          <p className="text-[11px] text-ink/40 mt-3">Tap a name to see their leads and when each was last contacted. Red = follow-ups past due.</p>
+        </div>
+      )}
 
       {onWithdrawConsent && (
         <div className="rounded-2xl bg-cardbg ring-1 ring-ink/10 p-4">
@@ -2519,8 +2574,8 @@ function AccessTab({ perms, isOwner, me, team, tabs, isLocked, businessName, onW
         <p className="text-[11px] text-ink/40 mt-3 flex items-center gap-1"><Lock className="w-3 h-3" /> Locked features are managed by Techinfigo — message us to turn one on.</p>
       </div>
 
-      {/* Team (owner only) */}
-      {isOwner && team.length > 0 && (
+      {/* Team (owner only) — old chip list; replaced by the overview above when pv1 */}
+      {!pv1 && isOwner && team.length > 0 && (
         <div className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
           <p className="text-[11px] font-black uppercase tracking-wide text-ink/45 mb-3">Your team · {team.length}</p>
           <div className="flex flex-wrap gap-2">
@@ -2651,10 +2706,16 @@ function SiteTeamView({ leads, businessType, me, theme, crm = false, onVisit, on
 
 /* ------------------------------------------------------------ customers */
 
-function CustomersTab({ customers, businessType, taf = false, canSeePhone = true, canAddSale = false, onAddSale }: { customers: PortalCustomer[]; businessType?: string; taf?: boolean; canSeePhone?: boolean; canAddSale?: boolean; onAddSale?: (customerId: string, sale: { amount: number; date: string; item: string }) => void }) {
+function CustomersTab({ customers, businessType, taf = false, canSeePhone = true, canAddSale = false, onAddSale, pv1 = false, leads = [], business = '' }: { customers: PortalCustomer[]; businessType?: string; taf?: boolean; canSeePhone?: boolean; canAddSale?: boolean; onAddSale?: (customerId: string, sale: { amount: number; date: string; item: string }) => void; pv1?: boolean; leads?: PortalLead[]; business?: string }) {
   const cpack = packFor(businessType);
   const label = customerLabel(businessType);
   const sorted = [...customers].sort((a, b) => (b.firstAt || '').localeCompare(a.firstAt || ''));
+  // portalScreensV1: join each customer to its lead for the tag, last contact & journey.
+  const leadById = new Map(leads.map((l) => [l.id, l]));
+  const custLead = (c: PortalCustomer) => leadById.get(c.leadId);
+  const tagOf = (c: PortalCustomer) => { const l = custLead(c); return l ? leadDetailSummary(l.details, businessType) : ''; };
+  const waLink = (phone?: string) => { const d = (phone || '').replace(/\D/g, ''); if (!d) return ''; const full = d.length === 10 ? '91' + d : d; return `https://wa.me/${full}?text=${encodeURIComponent(`Hello from ${business || 'us'} 🙏`)}`; };
+  const fmtD = (d?: string) => { if (!d) return ''; const x = new Date(d); return isNaN(x.getTime()) ? (d || '').slice(0, 10) : x.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: '2-digit' }); };
   const totalSales = sorted.reduce((t, c) => t + (c.total || 0), 0);
   const mask = (p?: string) => { const d = (p || '').replace(/\D/g, ''); return canSeePhone ? (p || '') : (d ? `••••••${d.slice(-2)}` : ''); };
   const inr = (n: number) => '₹' + (n || 0).toLocaleString('en-IN');
@@ -2693,10 +2754,18 @@ function CustomersTab({ customers, businessType, taf = false, canSeePhone = true
                     {c.repeat && <span className="text-[10px] font-black uppercase tracking-wide rounded-full bg-brandYellow/25 text-ink px-2 py-0.5">Repeat</span>}
                   </div>
                   {c.phone && <div className="text-xs font-semibold text-ink/50 tabular-nums">{mask(c.phone)}</div>}
+                  {pv1 && tagOf(c) && <div className="text-[11px] font-semibold text-ink/55 mt-1 truncate">🏷️ {tagOf(c)}</div>}
+                  {pv1 && custLead(c)?.at && <div className="text-[10px] text-ink/40 mt-0.5">First lead: {fmtD(custLead(c)?.at)}</div>}
                 </div>
                 <div className="text-right shrink-0">
                   <div className="text-base font-black text-ink tabular-nums">{inr(c.total)}</div>
                   <div className="text-[11px] text-ink/40">{(c.purchases || []).length} purchase{(c.purchases || []).length > 1 ? 's' : ''}</div>
+                  {pv1 && c.phone && canSeePhone && (
+                    <div className="mt-1.5 flex items-center justify-end gap-1.5">
+                      <a href={`tel:${c.phone}`} className="grid place-items-center h-8 w-8 rounded-lg border border-ink/10 bg-brandDark/5" title="Call"><Phone className="w-3.5 h-3.5 text-ink/80" strokeWidth={2.4} /></a>
+                      {waLink(c.phone) && <a href={waLink(c.phone)} target="_blank" rel="noopener noreferrer" className="grid place-items-center h-8 w-8 rounded-lg bg-emerald-500 text-white" title="WhatsApp"><MessageCircle className="w-3.5 h-3.5" strokeWidth={2.4} /></a>}
+                    </div>
+                  )}
                 </div>
               </div>
               {(c.purchases || []).length > 0 && (
