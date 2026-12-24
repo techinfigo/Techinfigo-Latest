@@ -16,15 +16,16 @@ import ContentImport from './ContentImport';
 const pad = (n: number) => String(n).padStart(2, '0');
 
 // Coloured badge per format so one glance shows what each post is.
+// Pro design: subtle outline chips per format.
 export const FORMAT_BADGE: Record<string, string> = {
-  Reel: 'bg-violet-100 text-violet-900',
-  Carousel: 'bg-sky-100 text-sky-900',
-  Story: 'bg-amber-100 text-amber-900',
-  Post: 'bg-emerald-100 text-emerald-900',
-  Ad: 'bg-pink-100 text-pink-900',
+  Reel: 'text-violet-700 border-violet-200 bg-violet-50',
+  Carousel: 'text-sky-700 border-sky-200 bg-sky-50',
+  Story: 'text-amber-700 border-amber-200 bg-amber-50',
+  Post: 'text-emerald-700 border-emerald-200 bg-emerald-50',
+  Ad: 'text-pink-700 border-pink-200 bg-pink-50',
 };
 export const formatOf = (p: PortalPlan): string => p.format || p.kind || 'Post';
-const badgeCls = (fmt: string) => FORMAT_BADGE[fmt] || 'bg-slate-100 text-slate-700';
+const badgeCls = (fmt: string) => FORMAT_BADGE[fmt] || 'text-slate-600 border-slate-200 bg-slate-50';
 
 // Content status for the badge (falls back from the old status field).
 export const contentStatusOf = (p: PortalPlan): ContentStatus =>
@@ -35,6 +36,21 @@ const STATUS_CLS: Record<ContentStatus, string> = {
   Approved: 'bg-emerald-100 text-emerald-900',
   'Change requested': 'bg-rose-100 text-rose-900',
   Updated: 'bg-sky-100 text-sky-900',
+};
+// Pro design: a small status dot + muted label instead of a loud pill.
+const STATUS_DOT: Record<ContentStatus, string> = {
+  Draft: 'bg-slate-400',
+  'Sent for approval': 'bg-amber-500',
+  Approved: 'bg-emerald-500',
+  'Change requested': 'bg-rose-500',
+  Updated: 'bg-sky-500',
+};
+const STATUS_SHORT: Record<ContentStatus, string> = {
+  Draft: 'Draft',
+  'Sent for approval': 'Sent',
+  Approved: 'Approved',
+  'Change requested': 'Change req.',
+  Updated: 'Updated',
 };
 
 // Part D — a line-by-line diff (LCS) between the old and new text.
@@ -122,52 +138,57 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <button type="button" onClick={() => shift(-1)} aria-label="Previous month" className="w-9 h-9 grid place-items-center rounded-xl bg-cardbg ring-1 ring-ink/10 text-ink/70 font-bold">‹</button>
-        <div className="text-center">
-          <div className="font-black text-ink">{label}</div>
-          <div className="text-[11px] text-ink/50">{counts.total} posts · {counts.approved} approved</div>
+      <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45 mb-1">Content</div>
+      <div className="flex items-end justify-between gap-3 mb-5">
+        <h1 className="text-2xl font-black tracking-tight text-ink">Content Calendar</h1>
+        <div className="flex items-center gap-1.5">
+          <button type="button" onClick={() => shift(-1)} aria-label="Previous month" className="w-8 h-8 grid place-items-center rounded-lg bg-cardbg ring-1 ring-ink/10 text-ink/60 font-bold">‹</button>
+          <span className="min-w-[120px] text-center font-bold text-sm text-ink">{label}</span>
+          <button type="button" onClick={() => shift(1)} aria-label="Next month" className="w-8 h-8 grid place-items-center rounded-lg bg-cardbg ring-1 ring-ink/10 text-ink/60 font-bold">›</button>
         </div>
-        <button type="button" onClick={() => shift(1)} aria-label="Next month" className="w-9 h-9 grid place-items-center rounded-xl bg-cardbg ring-1 ring-ink/10 text-ink/70 font-bold">›</button>
       </div>
 
-      {monthPosts.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 mb-3 text-[11px] font-bold">
-          <span className="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-900">{counts.approved} approved</span>
-          <span className="px-2 py-1 rounded-lg bg-amber-100 text-amber-900">{waiting} waiting</span>
-          {counts.changes > 0 && <span className="px-2 py-1 rounded-lg bg-rose-100 text-rose-900">{counts.changes} change requested</span>}
-        </div>
-      )}
+      <div className="grid grid-cols-4 gap-px bg-ink/10 ring-1 ring-ink/10 rounded-2xl overflow-hidden mb-5">
+        <div className="bg-cardbg px-4 py-3"><div className="text-xl font-black leading-none text-ink">{counts.total}</div><div className="text-[11px] text-ink/50 font-semibold mt-1">Total</div></div>
+        <div className="bg-cardbg px-4 py-3"><div className="text-xl font-black leading-none text-emerald-600">{counts.approved}</div><div className="text-[11px] text-ink/50 font-semibold mt-1">Approved</div></div>
+        <div className="bg-cardbg px-4 py-3"><div className="text-xl font-black leading-none text-amber-600">{waiting}</div><div className="text-[11px] text-ink/50 font-semibold mt-1">Waiting</div></div>
+        <div className="bg-cardbg px-4 py-3"><div className="text-xl font-black leading-none text-rose-600">{counts.changes}</div><div className="text-[11px] text-ink/50 font-semibold mt-1">Changes</div></div>
+      </div>
 
-      <div className="flex flex-wrap items-center gap-2 mb-4">
-        {isOwner && <button type="button" onClick={() => setUploadOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-ink font-black px-3.5 py-2 text-sm shadow-glow">⬆️ Upload calendar</button>}
-        {canApprove && pendingToApprove && onApproveAll && <button type="button" onClick={() => { if (window.confirm(`Approve all ${waiting + counts.changes} remaining posts in ${label}?`)) onApproveAll(month); }} className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 text-white font-black px-3.5 py-2 text-sm">✓ Approve all</button>}
-        {onSuggest && <button type="button" onClick={() => { setSDate(todayKey); setSTopic(''); setSScript(''); setSuggestOpen(true); }} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-bold px-3 py-2 text-sm">💡 Suggest a post</button>}
+      <div className="flex flex-wrap items-center gap-2 mb-6">
+        {isOwner && <button type="button" onClick={() => setUploadOpen(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-ink font-bold px-4 py-2 text-sm shadow-glow">Upload calendar</button>}
+        {canApprove && pendingToApprove && onApproveAll && <button type="button" onClick={() => { if (window.confirm(`Approve all ${waiting + counts.changes} remaining posts in ${label}?`)) onApproveAll(month); }} className="inline-flex items-center gap-1.5 rounded-xl bg-brandDark text-white font-bold px-4 py-2 text-sm">Approve all</button>}
+        <div className="flex-1" />
+        {onSuggest && <button type="button" onClick={() => { setSDate(todayKey); setSTopic(''); setSScript(''); setSuggestOpen(true); }} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-semibold px-3.5 py-2 text-sm">Suggest a post</button>}
         {monthPosts.length > 0 && <>
-          <button type="button" onClick={downloadExcel} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-bold px-3 py-2 text-sm">⬇️ Excel</button>
-          <button type="button" onClick={downloadPdf} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-bold px-3 py-2 text-sm">⬇️ PDF</button>
+          <button type="button" onClick={downloadExcel} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-semibold px-3.5 py-2 text-sm">Excel</button>
+          <button type="button" onClick={downloadPdf} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-semibold px-3.5 py-2 text-sm">PDF</button>
         </>}
       </div>
 
       {monthPosts.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-ink/15 p-8 text-center text-ink/50 text-sm">No posts for {label} yet.{isOwner ? ' Upload a month to fill the calendar.' : ''}</div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {byDate.map(([date, posts]) => (
             <div key={date}>
-              <div className="flex items-center gap-2 mb-1.5">
-                <span className={`text-xs font-black ${date === todayKey ? 'text-brandYellow' : 'text-ink/70'}`}>{prettyDate(date)}</span>
-                {date === todayKey && <span className="text-[10px] font-bold text-brandYellow">TODAY</span>}
+              <div className="flex items-center gap-2.5 mb-2.5">
+                <span className={`text-xs font-black tracking-tight ${date === todayKey ? 'text-ink' : 'text-ink/70'}`}>{prettyDate(date)}</span>
+                {date === todayKey && <span className="text-[9.5px] font-black uppercase tracking-[0.1em] text-brandDark bg-brandYellow px-2 py-0.5 rounded-full">Today</span>}
+                <span className="flex-1 h-px bg-ink/10" />
               </div>
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {posts.map((p) => {
                   const fmt = formatOf(p);
                   const cs = contentStatusOf(p);
                   return (
-                    <button key={p.id} type="button" onClick={() => setOpenId(p.id)} className="w-full text-left flex items-center gap-3 rounded-2xl bg-cardbg ring-1 ring-ink/10 px-3 py-2.5 hover:ring-brandYellow/60 transition">
-                      <span className={`shrink-0 px-2 py-0.5 rounded-lg text-[11px] font-black ${badgeCls(fmt)}`}>{fmt}</span>
-                      <span className="min-w-0 flex-1 truncate font-semibold text-sm text-ink">{topicOf(p)}{p.comments && p.comments.length > 0 ? <span className="ml-1 text-[11px] text-ink/40">💬{p.comments.length}</span> : null}</span>
-                      {p.suggestion ? <span className="shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-indigo-100 text-indigo-900">Client suggestion</span> : <span className={`shrink-0 px-2 py-0.5 rounded-lg text-[10px] font-bold ${STATUS_CLS[cs]}`}>{cs}</span>}
+                    <button key={p.id} type="button" onClick={() => setOpenId(p.id)} className="w-full text-left flex items-center gap-3.5 rounded-2xl bg-cardbg ring-1 ring-ink/10 px-4 py-3.5 hover:ring-ink/25 hover:shadow-sm transition">
+                      <span className={`shrink-0 px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-[0.08em] ${badgeCls(fmt)}`}>{fmt}</span>
+                      <span className="min-w-0 flex-1 truncate font-semibold text-[15px] text-ink">{topicOf(p)}{p.comments && p.comments.length > 0 ? <span className="ml-1.5 text-[11px] font-semibold text-ink/40">💬 {p.comments.length}</span> : null}</span>
+                      {p.suggestion
+                        ? <span className="shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide bg-indigo-50 text-indigo-700 border border-indigo-200">Client suggestion</span>
+                        : <span className="shrink-0 inline-flex items-center gap-1.5 text-xs font-bold text-ink/55"><span className={`w-[7px] h-[7px] rounded-full ${STATUS_DOT[cs]}`} />{STATUS_SHORT[cs]}</span>}
+                      <span className="shrink-0 text-ink/25 font-bold">›</span>
                     </button>
                   );
                 })}
