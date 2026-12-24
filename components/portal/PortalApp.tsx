@@ -131,8 +131,9 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   // consentRecordV1: show the DPDP consent gate. OFF (default) = hidden.
   const [consent, setConsent] = useState(false);
   // portalScreensV1: richer client Customers screen (WhatsApp/Call + tag + journey)
-  // and a Team overview on Team & Access. OFF (default) = today's screens.
-  const [pv1, setPv1] = useState(false);
+  // and a Team overview on Team & Access. Now permanent — the upgraded screen
+  // is always on (access to the tab is still controlled separately).
+  const pv1 = true;
   const pack = packFor(businessType);
   useEffect(() => {
     try {
@@ -146,7 +147,6 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       setLeadImport(localStorage.getItem('leadImportExcelV1') === 'on');
       setErrLog(localStorage.getItem('errorLogV1') === 'on');
       setConsent(localStorage.getItem('consentRecordV1') === 'on');
-      setPv1(localStorage.getItem('portalScreensV1') === 'on');
     } catch { /* ignore */ }
   }, []);
   // #4 Stage 3: the 10-second Undo toast after a plain stage move.
