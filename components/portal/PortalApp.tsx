@@ -2495,9 +2495,9 @@ function AccessTab({ perms, isOwner, me, team, tabs, isLocked, businessName, onW
   const lastTouch = (l: PortalLead) => (l.activity && l.activity[0]?.at) || l.stageAt || l.at;
 
   return (
-    <div className="max-w-2xl mx-auto space-y-5">
+    <div className="max-w-4xl mx-auto space-y-5">
       <div>
-        <h1 className="text-xl font-black text-ink">{isOwner ? 'Team & Access' : 'My access'}</h1>
+        <h1 className="text-xl sm:text-2xl font-black text-ink">{isOwner ? 'Team & Access' : 'My access'}</h1>
         <p className="text-xs text-ink/50">{isOwner ? `What ${businessName} has, and what your team can do.` : `Hi ${me || 'there'} — this is what you can do here.`}</p>
       </div>
 
@@ -2508,7 +2508,7 @@ function AccessTab({ perms, isOwner, me, team, tabs, isLocked, businessName, onW
             <p className="text-[11px] font-black uppercase tracking-wide text-ink/45">Your team today</p>
             <p className="text-[11px] font-bold text-ink/55">{teamTotals.touches} calls/msgs · {teamTotals.visits} visits{teamTotals.missed > 0 ? <span className="text-rose-600"> · {teamTotals.missed} follow-ups missed</span> : null}</p>
           </div>
-          <div className="grid gap-2.5">
+          <div className="grid gap-2.5 sm:grid-cols-2">
             {team.map((n) => {
               const s = memberStats(n);
               const open = openMember === n;
@@ -2719,6 +2719,7 @@ function CustomersTab({ customers, businessType, taf = false, canSeePhone = true
   const totalSales = sorted.reduce((t, c) => t + (c.total || 0), 0);
   const mask = (p?: string) => { const d = (p || '').replace(/\D/g, ''); return canSeePhone ? (p || '') : (d ? `••••••${d.slice(-2)}` : ''); };
   const inr = (n: number) => '₹' + (n || 0).toLocaleString('en-IN');
+  const initials = (n: string) => ((n || '').trim().split(/\s+/).slice(0, 2).map((w) => w[0] || '').join('').toUpperCase() || '?');
   const [saleFor, setSaleFor] = useState<PortalCustomer | null>(null);
   const [amt, setAmt] = useState('');
   const [dt, setDt] = useState(new Date().toISOString().slice(0, 10));
@@ -2731,10 +2732,13 @@ function CustomersTab({ customers, businessType, taf = false, canSeePhone = true
   const repeatCount = sorted.filter((c) => (c.purchases || []).length > 1).length;
   const avgSale = allPurchases.length ? Math.round(totalSales / allPurchases.length) : 0;
   return (
-    <div className="p-4 sm:p-6 max-w-5xl mx-auto">
-      <h2 className="text-xl font-black text-ink mb-3">{label}</h2>
+    <div className="p-4 sm:p-6 max-w-6xl mx-auto">
+      <div className="mb-4">
+        <h2 className="text-xl sm:text-2xl font-black text-ink">{label}</h2>
+        {sorted.length > 0 && <p className="text-xs font-semibold text-ink/50 mt-0.5">{sorted.length} total · {repeatCount} repeat</p>}
+      </div>
       {sorted.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 mb-5">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3 mb-5">
           <div className="rounded-2xl bg-cardbg border-2 border-ink/10 px-3.5 py-3"><div className="text-lg font-black text-ink tabular-nums">{inr(monthBusiness)}</div><div className="text-[10px] font-bold uppercase tracking-wide text-ink/40 mt-0.5">This month</div></div>
           <div className="rounded-2xl bg-cardbg border-2 border-ink/10 px-3.5 py-3"><div className="text-lg font-black text-ink tabular-nums">{inr(totalSales)}</div><div className="text-[10px] font-bold uppercase tracking-wide text-ink/40 mt-0.5">Total business</div></div>
           <div className="rounded-2xl bg-cardbg border-2 border-ink/10 px-3.5 py-3"><div className="text-lg font-black text-ink tabular-nums">{repeatCount}</div><div className="text-[10px] font-bold uppercase tracking-wide text-ink/40 mt-0.5">Repeat {label.toLowerCase()}</div></div>
@@ -2744,20 +2748,23 @@ function CustomersTab({ customers, businessType, taf = false, canSeePhone = true
       {sorted.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-ink/15 p-8 text-center text-ink/50 text-sm">No {label.toLowerCase()} yet. When you mark a lead <b>Converted</b>, they appear here with the sale.</div>
       ) : (
-        <div className="grid gap-2.5">
+        <div className="grid gap-3 lg:grid-cols-2">
           {sorted.map((c) => (
-            <div key={c.id} className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0">
+            <div key={c.id} className="rounded-2xl bg-cardbg border-2 border-ink/10 p-4 flex flex-col">
+              <div className="flex items-start gap-3">
+                <div className="h-11 w-11 shrink-0 rounded-full bg-brandDark text-brandYellow grid place-items-center font-black text-sm">{initials(c.name)}</div>
+                <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-black text-ink truncate">{c.name}</span>
                     {c.repeat && <span className="text-[10px] font-black uppercase tracking-wide rounded-full bg-brandYellow/25 text-ink px-2 py-0.5">Repeat</span>}
                   </div>
-                  {c.phone && <div className="text-xs font-semibold text-ink/50 tabular-nums">{mask(c.phone)}</div>}
-                  {pv1 && tagOf(c) && <div className="text-[11px] font-semibold text-ink/55 mt-1 truncate">🏷️ {tagOf(c)}</div>}
-                  {pv1 && custLead(c)?.at && <div className="text-[10px] text-ink/40 mt-0.5">First lead: {fmtD(custLead(c)?.at)}</div>}
+                  {pv1 && tagOf(c) && <div className="mt-1.5"><span className="inline-block text-[10px] font-semibold rounded-md bg-brandDark/[0.06] text-ink/70 px-2 py-0.5">{tagOf(c)}</span></div>}
+                  <div className="text-[11px] font-semibold text-ink/45 mt-1.5">
+                    {c.phone && <span className="tabular-nums">{mask(c.phone)}</span>}
+                    {pv1 && custLead(c)?.at && <span>{c.phone ? ' · ' : ''}First lead {fmtD(custLead(c)?.at)}</span>}
+                  </div>
                 </div>
-                <div className="text-right shrink-0">
+                <div className="text-right shrink-0 flex flex-col items-end">
                   <div className="text-base font-black text-ink tabular-nums">{inr(c.total)}</div>
                   <div className="text-[11px] text-ink/40">{(c.purchases || []).length} purchase{(c.purchases || []).length > 1 ? 's' : ''}</div>
                   {pv1 && c.phone && canSeePhone && (
@@ -2769,7 +2776,7 @@ function CustomersTab({ customers, businessType, taf = false, canSeePhone = true
                 </div>
               </div>
               {(c.purchases || []).length > 0 && (
-                <div className="mt-2 grid gap-1 border-t border-ink/10 pt-2">
+                <div className="mt-2.5 grid gap-1 border-t border-ink/10 pt-2.5">
                   {[...c.purchases].sort((a, b) => (b.date || '').localeCompare(a.date || '')).map((p, i) => (
                     <div key={i} className="flex items-center justify-between text-xs">
                       <span className="text-ink/60 truncate">{p.item || 'Purchase'} <span className="text-ink/35">· {p.date}</span></span>
@@ -2779,7 +2786,7 @@ function CustomersTab({ customers, businessType, taf = false, canSeePhone = true
                 </div>
               )}
               {canAddSale && onAddSale && (
-                <button type="button" onClick={() => openSale(c)} className="mt-2.5 inline-flex items-center gap-1 rounded-lg bg-brandDark/[0.06] hover:bg-brandDark/10 text-ink text-xs font-bold px-3 py-1.5">
+                <button type="button" onClick={() => openSale(c)} className="mt-2.5 self-start inline-flex items-center gap-1 rounded-lg bg-brandDark/[0.06] hover:bg-brandDark/10 text-ink text-xs font-bold px-3 py-1.5">
                   <span className="text-sm leading-none">+</span> Add sale
                 </button>
               )}
