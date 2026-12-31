@@ -301,16 +301,23 @@ export type MemberPerms = {
   // leadPowersV1 (A): two more powers. Optional so existing perms stay valid.
   assign?: boolean; // hand a lead to another member
   import?: boolean; // import leads (dangerous, default off)
+  // leadAccessV1: per-lead access toggles. Optional → undefined means "allowed"
+  // (so existing members are never suddenly blocked). New roles get secure defaults.
+  canCall?: boolean;      // show the Call button
+  canWhatsapp?: boolean;  // show the WhatsApp button
+  copyNumber?: boolean;   // allow copying the number (off = safest, stops lead theft)
+  seeEmail?: boolean;     // see the email / address
+  seeSource?: boolean;    // see where the lead came from + ad info (admin-level)
 };
 export type MemberRole = 'manager' | 'sales' | 'reception' | 'siteteam' | 'custom';
 
 /** Ready-made roles (the Client Admin picks one, then can fine-tune). */
 export const ROLE_PRESETS: Record<Exclude<MemberRole, 'custom'>, MemberPerms> = {
-  manager:   { view: true, add: true, edit: true, del: false, download: false, leadScope: 'all', changeStage: true, markLost: true, markVisit: true, seeFullPhone: true, settings: false, assign: true, import: false },
-  sales:     { view: true, add: true, edit: true, del: false, download: false, leadScope: 'assigned', changeStage: true, markLost: true, markVisit: false, seeFullPhone: true, settings: false, assign: false, import: false },
-  reception: { view: true, add: true, edit: false, del: false, download: false, leadScope: 'all', changeStage: true, markLost: false, markVisit: true, seeFullPhone: true, settings: false, assign: true, import: false },
+  manager:   { view: true, add: true, edit: true, del: false, download: false, leadScope: 'all', changeStage: true, markLost: true, markVisit: true, seeFullPhone: true, settings: false, assign: true, import: false, canCall: true, canWhatsapp: true, copyNumber: true, seeEmail: true, seeSource: true },
+  sales:     { view: true, add: true, edit: true, del: false, download: false, leadScope: 'assigned', changeStage: true, markLost: true, markVisit: false, seeFullPhone: false, settings: false, assign: false, import: false, canCall: true, canWhatsapp: true, copyNumber: false, seeEmail: true, seeSource: false },
+  reception: { view: true, add: true, edit: false, del: false, download: false, leadScope: 'all', changeStage: true, markLost: false, markVisit: true, seeFullPhone: true, settings: false, assign: true, import: false, canCall: true, canWhatsapp: true, copyNumber: true, seeEmail: true, seeSource: false },
   // L2: Site Team can now add walk-in leads (add:true) and mark visits by default.
-  siteteam:  { view: true, add: true, edit: false, del: false, download: false, leadScope: 'assigned', changeStage: false, markLost: false, markVisit: true, seeFullPhone: true, settings: false, assign: false, import: false },
+  siteteam:  { view: true, add: true, edit: false, del: false, download: false, leadScope: 'assigned', changeStage: false, markLost: false, markVisit: true, seeFullPhone: false, settings: false, assign: false, import: false, canCall: true, canWhatsapp: true, copyNumber: false, seeEmail: false, seeSource: false },
 };
 export function permsForRole(role: MemberRole, custom?: Partial<MemberPerms>): MemberPerms {
   if (role === 'custom') return { ...ROLE_PRESETS.sales, ...(custom || {}) };
