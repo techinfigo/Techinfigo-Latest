@@ -880,7 +880,7 @@ export async function clientAddLead(clientId: string, name: string, phone: strin
 // can be undone precisely. Only ever touches this one client's doc (isolation).
 export async function clientImportLeads(
   clientId: string,
-  incoming: Array<{ name?: string; phone?: string; note?: string; address?: string; details?: Record<string, string>; source?: string }>,
+  incoming: Array<{ name?: string; phone?: string; note?: string; address?: string; details?: Record<string, string>; source?: string; date?: string }>,
   batchId: string,
 ): Promise<{ added: number; skipped: number } | 'bad'> {
   if (!Array.isArray(incoming) || !incoming.length) return 'bad';
@@ -910,16 +910,19 @@ export async function clientImportLeads(
       const id = `plead-${now}-${idx}-${Math.random().toString(36).slice(2, 6)}`;
       const d = detailsMap(row.details || {});
       if (row.source) d['Original source'] = String(row.source).slice(0, 120); // keep their source value, lead source stays 'Import'
+      // Use the lead's own date from the sheet when it's a valid date, else now.
+      const parsed = row.date ? new Date(String(row.date)) : null;
+      const at = parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : nowIso;
       s.leads.unshift({
         id, name, phone, source: 'Import', status: 'New Lead',
         ...(d.email ? { email: d.email } : {}),
         ...(row.note ? { note: String(row.note).slice(0, 500) } : {}),
         ...(row.address ? { address: String(row.address).slice(0, 160) } : {}),
         ...(Object.keys(d).length ? { details: d } : {}),
-        at: nowIso,
+        at,
       });
       if (Object.keys(d).length) upd[`leadDetails.${id}`] = d;
-      if (stageV2) { leadStages[id] = 'new'; leadStageAt[id] = nowIso; }
+      if (stageV2) { leadStages[id] = 'new'; leadStageAt[id] = at; }
       createdIds.push(id);
       added++;
     });

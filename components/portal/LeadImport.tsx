@@ -26,6 +26,7 @@ export const IMPORT_TARGETS: { key: string; label: string; req?: boolean }[] = [
   { key: 'service', label: 'Service / Interest' },
   { key: 'status', label: 'Status / Stage' },
   { key: 'source', label: 'Source' },
+  { key: 'date', label: 'Date (when lead came)' },
   { key: 'company', label: 'Company' },
   { key: 'notes', label: 'Notes' },
   { key: '__extra', label: 'Extra details' },
@@ -46,23 +47,29 @@ const AUTO: [string, string[]][] = [
 ];
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+// Only an exact "Date"-type header maps to Date, so "Follow Up Date" / "Site Visit
+// Date" stay as extra details instead of fighting for the Date field.
+const DATE_EXACT = ['date', 'leaddate', 'enquirydate', 'enquiredate', 'createddate', 'createdon', 'entrydate'];
 const autoMatch = (col: string): string => {
   const n = norm(col);
   if (!n) return '__ignore';
+  if (DATE_EXACT.includes(n)) return 'date';
   for (const [target, kws] of AUTO) {
     if (kws.some((k) => n.includes(k) || k.includes(n))) return target;
   }
   return '__extra'; // unknown columns are kept, not dropped
 };
 
-// STAGE 3: clean a phone to a 10-digit key (strip +91 / 0 / spaces). '' = invalid.
+// STAGE 3: clean a phone to a 10-digit key (strip +91 / 0 / spaces, and the ".0"
+// Excel adds when a number column is read, e.g. "9914220134.0"). '' = invalid.
 export const normPhone = (raw: string): string => {
-  const digits = (raw || '').replace(/\D/g, '');
+  const cleaned = String(raw || '').trim().replace(/\.0+$/, '');
+  const digits = cleaned.replace(/\D/g, '');
   const d = digits.length > 10 ? digits.slice(-10) : digits;
   return d.length === 10 ? d : '';
 };
 
-export type BuiltLead = { name: string; phone: string; norm: string; email?: string; address?: string; company?: string; source?: string; rawStatus?: string; note?: string; details?: Record<string, string> };
+export type BuiltLead = { name: string; phone: string; norm: string; email?: string; address?: string; company?: string; source?: string; rawStatus?: string; note?: string; date?: string; details?: Record<string, string> };
 export type ReviewRow = { rowNo: number; status: 'new' | 'duplicate' | 'bad'; reason?: string; built?: BuiltLead };
 export type ImportResult = { rows: ReviewRow[]; newCount: number; dupCount: number; badCount: number };
 
@@ -75,7 +82,7 @@ export function buildImport(sheet: ParsedSheet, mapping: Mapping, existingLeads:
   let newCount = 0, dupCount = 0, badCount = 0;
   sheet.rows.forEach((r, i) => {
     const rowNo = i + 2; // +1 for the header row, +1 for 1-based
-    let name = '', phoneRaw = '', email = '', address = '', company = '', source = '', rawStatus = '', note = '';
+    let name = '', phoneRaw = '', email = '', address = '', company = '', source = '', rawStatus = '', note = '', date = '';
     const details: Record<string, string> = {};
     sheet.columns.forEach((col, ci) => {
       const v = (r[ci] || '').trim();
@@ -87,6 +94,7 @@ export function buildImport(sheet: ParsedSheet, mapping: Mapping, existingLeads:
         case 'city': address = v; break;
         case 'company': company = v; break;
         case 'source': source = v; break;
+        case 'date': date = v; break;
         case 'status': rawStatus = v; break;
         case 'notes': note = note ? `${note} · ${v}` : v; break;
         case 'service': details['Service / Interest'] = v; break;
@@ -100,7 +108,7 @@ export function buildImport(sheet: ParsedSheet, mapping: Mapping, existingLeads:
     if (!phone) { rows.push({ rowNo, status: 'bad', reason: phoneRaw ? `Invalid phone: ${phoneRaw}` : 'Missing phone' }); badCount++; return; }
     if (existing.has(phone) || seen.has(phone)) { rows.push({ rowNo, status: 'duplicate', reason: `Phone ${phone} already exists`, built: { name, phone: phoneRaw, norm: phone } }); dupCount++; return; }
     seen.add(phone);
-    rows.push({ rowNo, status: 'new', built: { name, phone: phoneRaw, norm: phone, email: email || undefined, address: address || undefined, company: company || undefined, source: source || undefined, rawStatus: rawStatus || undefined, note: note || undefined, details: Object.keys(details).length ? details : undefined } });
+    rows.push({ rowNo, status: 'new', built: { name, phone: phoneRaw, norm: phone, email: email || undefined, address: address || undefined, company: company || undefined, source: source || undefined, rawStatus: rawStatus || undefined, note: note || undefined, date: date || undefined, details: Object.keys(details).length ? details : undefined } });
     newCount++;
   });
   return { rows, newCount, dupCount, badCount };
@@ -139,7 +147,7 @@ export default function LeadImportModal({ open, onClose, existingLeads = [] }: {
     const batchId = `imp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const payload = result.rows.filter((r) => r.status === 'new' && r.built).map((r) => {
       const b = r.built!;
-      return { name: b.name, phone: b.phone, note: b.note, address: b.address, source: b.source, details: { ...(b.details || {}), ...(b.email ? { email: b.email } : {}), ...(b.company ? { Company: b.company } : {}) } };
+      return { name: b.name, phone: b.phone, note: b.note, address: b.address, source: b.source, date: b.date, details: { ...(b.details || {}), ...(b.email ? { email: b.email } : {}), ...(b.company ? { Company: b.company } : {}) } };
     });
     try {
       const res = await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ importLeads: payload, batchId }) });
@@ -174,11 +182,23 @@ export default function LeadImportModal({ open, onClose, existingLeads = [] }: {
       if (!firstName) { setError('This file has no sheets.'); setBusy(false); return; }
       const aoa = XLSX.utils.sheet_to_json(wb.Sheets[firstName], { header: 1, blankrows: false, defval: '' }) as unknown[][];
       if (!aoa.length) { setError('This file looks empty — the first row should have your column names.'); setBusy(false); return; }
-      const header = (aoa[0] || []).map((c) => String(c ?? '').trim());
+      // Find the real header row: files often start with a title row (e.g. a colony
+      // or report name) above the actual "Name / Phone / ..." headers. Score the
+      // first few rows and pick the one that most looks like column headings.
+      const HKW = ['name', 'phone', 'mobile', 'email', 'source', 'date', 'city', 'location', 'status', 'service'];
+      const scoreRow = (r: unknown[]) => {
+        const cells = (r || []).map((c) => String(c ?? '').trim());
+        const filled = cells.filter(Boolean).length;
+        const hasKw = cells.some((c) => { const n = norm(c); return !!n && HKW.some((k) => n.includes(k)); });
+        return filled + (hasKw ? 100 : 0);
+      };
+      let hIdx = 0, bestScore = -1;
+      aoa.slice(0, 10).forEach((r, i) => { const s = scoreRow(r); if (s > bestScore) { bestScore = s; hIdx = i; } });
+      const header = (aoa[hIdx] || []).map((c) => String(c ?? '').trim());
       let last = header.length; while (last > 0 && !header[last - 1]) last--;
       const columns = header.slice(0, last).map((h, i) => h || `Column ${i + 1}`);
-      if (!columns.length) { setError('Could not find any column names in the first row.'); setBusy(false); return; }
-      const rows = (aoa.slice(1) as unknown[][])
+      if (!columns.length) { setError('Could not find any column names. The sheet should have a row with headings like Name, Phone.'); setBusy(false); return; }
+      const rows = (aoa.slice(hIdx + 1) as unknown[][])
         .map((r) => columns.map((_, i) => String(r[i] ?? '').trim()))
         .filter((r) => r.some((v) => v !== ''));
       // Build the initial mapping: a saved one for this sheet, else auto-match.
