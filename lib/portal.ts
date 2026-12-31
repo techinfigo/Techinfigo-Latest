@@ -266,6 +266,17 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     // Leads deleted in the CRM are tombstoned so they never show here again.
     const deleted = new Set<string>(((snap.get('deletedLeads') as string[]) || []).map(String));
     if (deleted.size) snapshot.leads = snapshot.leads.filter((l) => !deleted.has(l.id));
+    // Soft-deleted (Trash): kept in the snapshot, pulled out of the main list and
+    // sent separately so the client can see and restore them.
+    const trashedMap = (snap.get('trashedLeads') || {}) as Record<string, number>;
+    const trashedIds = new Set(Object.keys(trashedMap));
+    if (trashedIds.size) {
+      snapshot.trashed = snapshot.leads
+        .filter((l) => trashedIds.has(l.id))
+        .map((l) => ({ id: l.id, name: l.name, phone: l.phone, source: l.source, at: l.at, trashedAt: trashedMap[l.id] }))
+        .sort((a, b) => (b.trashedAt || 0) - (a.trashedAt || 0));
+      snapshot.leads = snapshot.leads.filter((l) => !trashedIds.has(l.id));
+    }
     const team = members.map((mem) => String(mem?.name || '').trim()).filter(Boolean).slice(0, 20);
     // Which portal tabs the CRM has unlocked for this client (Leads is always on).
     const features = Array.isArray(snap.get('features')) ? (snap.get('features') as unknown[]).map((f) => String(f)) : ['leads'];
@@ -808,34 +819,54 @@ export async function clientEditLead(clientId: string, leadId: string, fields: {
 }
 
 /**
- * Delete one lead from the portal (owner or a member with the 'del' permission).
- * The lead is removed from the snapshot and tombstoned in deletedLeads so a later
- * CRM sync can't bring it back, and its stage/owner/priority/details are cleaned.
+ * Soft-delete leads → move them to Trash (owner or a member with 'del').
+ * The lead stays in the snapshot (and in the agency CRM); it is just marked
+ * trashed so it drops out of the main list. Only the super-admin can empty Trash.
  */
-export async function clientDeleteLead(clientId: string, leadId: string): Promise<'ok' | 'bad'> {
-  if (!leadId) return 'bad';
+export async function clientTrashLeads(clientId: string, ids: string[]): Promise<{ trashed: number } | 'bad'> {
+  const want = Array.from(new Set((ids || []).map((x) => String(x).slice(0, 80)).filter(Boolean))).slice(0, 2000);
+  if (!want.length) return { trashed: 0 };
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const ok = await crmDb().runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists || !snap.get('enabled')) return false;
-    const s = cleanSnapshot(snap.get('snapshot'));
-    s.leads = s.leads.filter((x) => x.id !== leadId);
-    const leadStages = { ...((snap.get('leadStages') || {}) as Record<string, string>) };
-    const leadStageAt = { ...((snap.get('leadStageAt') || {}) as Record<string, string>) };
-    const leadOwner = { ...((snap.get('leadOwner') || {}) as Record<string, string>) };
-    const leadPriority = { ...((snap.get('leadPriority') || {}) as Record<string, string>) };
-    const leadDetails = { ...((snap.get('leadDetails') || {}) as Record<string, Record<string, string>>) };
-    delete leadStages[leadId]; delete leadStageAt[leadId]; delete leadOwner[leadId]; delete leadPriority[leadId]; delete leadDetails[leadId];
-    tx.update(ref, {
-      snapshot: s,
-      deletedLeads: FieldValue.arrayUnion(leadId),
-      leadStages, leadStageAt, leadOwner, leadPriority, leadDetails,
-      syncedAt: Date.now(),
-    });
-    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, leadId, leadDelete: true, at: Date.now() });
+    const now = Date.now();
+    const upd: Record<string, unknown> = { syncedAt: now };
+    want.forEach((id) => { upd[`trashedLeads.${id}`] = now; });
+    tx.update(ref, upd);
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, leadTrash: want.length, at: now });
     return true;
   });
-  return ok ? 'ok' : 'bad';
+  return ok ? { trashed: want.length } : 'bad';
+}
+
+/** Restore leads from Trash back to the list. */
+export async function clientRestoreTrashed(clientId: string, ids: string[]): Promise<{ restored: number } | 'bad'> {
+  const want = Array.from(new Set((ids || []).map((x) => String(x).slice(0, 80)).filter(Boolean))).slice(0, 2000);
+  if (!want.length) return { restored: 0 };
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false;
+    const upd: Record<string, unknown> = { syncedAt: Date.now() };
+    want.forEach((id) => { upd[`trashedLeads.${id}`] = FieldValue.delete(); });
+    tx.update(ref, upd);
+    return true;
+  });
+  return ok ? { restored: want.length } : 'bad';
+}
+
+// A single-lead delete now moves it to Trash (kept for the existing API path).
+export async function clientDeleteLead(clientId: string, leadId: string): Promise<'ok' | 'bad'> {
+  if (!leadId) return 'bad';
+  const r = await clientTrashLeads(clientId, [leadId]);
+  return r === 'bad' ? 'bad' : 'ok';
+}
+
+// Bulk delete now moves them to Trash.
+export async function clientDeleteLeads(clientId: string, ids: string[]): Promise<{ deleted: number } | 'bad'> {
+  const r = await clientTrashLeads(clientId, ids);
+  return r === 'bad' ? 'bad' : { deleted: r.trashed };
 }
 
 export async function clientAddLead(clientId: string, name: string, phone: string, note: string, address = '', details: Record<string, string> = {}, spoke?: boolean, addedBy?: string): Promise<'ok' | 'bad' | 'dup'> {

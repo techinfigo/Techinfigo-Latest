@@ -375,6 +375,8 @@ export type PortalSnapshot = {
   services: PortalService[];
   docs: PortalDoc[];
   leads: PortalLead[];
+  // Soft-deleted leads (in Trash). Only the super-admin can empty them for good.
+  trashed?: { id: string; name: string; phone?: string; source?: string; at?: string; trashedAt?: number }[];
   upiId: string;
   contactName: string;
   contactPhone: string;
