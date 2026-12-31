@@ -9,6 +9,7 @@ export type PortalPlan = {
   platforms: string[];
   status: 'Idea' | 'Making' | 'Approved' | 'Done';
   previewUrl?: string;
+  postUrl?: string;                // link to the live post after publishing
   clientComment?: string;
   changeRequested?: boolean;
   // contentCalendarV1 (additive, optional — old plans simply don't have these):
