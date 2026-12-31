@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientAddComment, clientSuggestPost, clientReportProblem, clientConsent, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientDeleteLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientAddComment, clientSuggestPost, clientReportProblem, clientConsent, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -255,6 +255,14 @@ export async function POST(request: Request) {
     };
     const er = await clientEditLead(session.clientId, raw.leadId.slice(0, 80), fields).catch((e2) => { console.error('[portal edit lead]', e2); return 'bad' as const; });
     return er === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+
+  // Owner / permitted member deletes a lead from the portal.
+  if (raw && typeof raw.leadId === 'string' && raw.deleteLead === true) {
+    if (!can('del')) return denied;
+    if (!canTouch(raw.leadId)) return notMine;
+    const dr = await clientDeleteLead(session.clientId, raw.leadId.slice(0, 80)).catch((e2) => { console.error('[portal delete lead]', e2); return 'bad' as const; });
+    return dr === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Site Team marks a visit outcome (Step 6).

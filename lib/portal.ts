@@ -807,6 +807,37 @@ export async function clientEditLead(clientId: string, leadId: string, fields: {
   return 'ok';
 }
 
+/**
+ * Delete one lead from the portal (owner or a member with the 'del' permission).
+ * The lead is removed from the snapshot and tombstoned in deletedLeads so a later
+ * CRM sync can't bring it back, and its stage/owner/priority/details are cleaned.
+ */
+export async function clientDeleteLead(clientId: string, leadId: string): Promise<'ok' | 'bad'> {
+  if (!leadId) return 'bad';
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const ok = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false;
+    const s = cleanSnapshot(snap.get('snapshot'));
+    s.leads = s.leads.filter((x) => x.id !== leadId);
+    const leadStages = { ...((snap.get('leadStages') || {}) as Record<string, string>) };
+    const leadStageAt = { ...((snap.get('leadStageAt') || {}) as Record<string, string>) };
+    const leadOwner = { ...((snap.get('leadOwner') || {}) as Record<string, string>) };
+    const leadPriority = { ...((snap.get('leadPriority') || {}) as Record<string, string>) };
+    const leadDetails = { ...((snap.get('leadDetails') || {}) as Record<string, Record<string, string>>) };
+    delete leadStages[leadId]; delete leadStageAt[leadId]; delete leadOwner[leadId]; delete leadPriority[leadId]; delete leadDetails[leadId];
+    tx.update(ref, {
+      snapshot: s,
+      deletedLeads: FieldValue.arrayUnion(leadId),
+      leadStages, leadStageAt, leadOwner, leadPriority, leadDetails,
+      syncedAt: Date.now(),
+    });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, leadId, leadDelete: true, at: Date.now() });
+    return true;
+  });
+  return ok ? 'ok' : 'bad';
+}
+
 export async function clientAddLead(clientId: string, name: string, phone: string, note: string, address = '', details: Record<string, string> = {}, spoke?: boolean, addedBy?: string): Promise<'ok' | 'bad' | 'dup'> {
   const ref = crmDb().collection(PORTALS).doc(clientId);
   const leadId = `plead-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
