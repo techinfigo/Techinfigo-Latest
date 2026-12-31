@@ -1488,6 +1488,15 @@ export async function syncPortal(user: CrmUser, clientId: string, raw: unknown):
       if (l.status === 'New Lead') l.status = 'Contacted';
     }
   }
+  // The client's portal OWNS its leads. Keep any lead already in the portal that
+  // the agency snapshot doesn't include — e.g. leads the client imported/added, or
+  // a lead the agency deleted on its own side. Only a client-side delete
+  // (deletedLeads) ever removes a lead from the portal.
+  const incoming = new Set(s.leads.map((l) => l.id));
+  const prevLeads = cleanSnapshot(snap.get('snapshot')).leads || [];
+  for (const pl of prevLeads) {
+    if (!incoming.has(pl.id) && !deleted.has(pl.id)) s.leads.push(pl);
+  }
   if (deleted.size) s.leads = s.leads.filter((l) => !deleted.has(l.id));
   await ref.update({ snapshot: s, syncedAt: Date.now() });
   return true;
