@@ -807,6 +807,36 @@ export async function clientEditLead(clientId: string, leadId: string, fields: {
   return 'ok';
 }
 
+/** Delete several leads at once (bulk). Mirrors clientDeleteLead for each id. */
+export async function clientDeleteLeads(clientId: string, ids: string[]): Promise<{ deleted: number } | 'bad'> {
+  const want = Array.from(new Set((ids || []).map((x) => String(x).slice(0, 80)).filter(Boolean))).slice(0, 2000);
+  if (!want.length) return { deleted: 0 };
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const n = await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return -1;
+    const s = cleanSnapshot(snap.get('snapshot'));
+    const idset = new Set(want);
+    const before = s.leads.length;
+    s.leads = s.leads.filter((x) => !idset.has(x.id));
+    const removed = before - s.leads.length;
+    const clean = (o: Record<string, unknown>) => { want.forEach((id) => delete o[id]); return o; };
+    tx.update(ref, {
+      snapshot: s,
+      deletedLeads: FieldValue.arrayUnion(...want),
+      leadStages: clean({ ...((snap.get('leadStages') || {}) as Record<string, unknown>) }),
+      leadStageAt: clean({ ...((snap.get('leadStageAt') || {}) as Record<string, unknown>) }),
+      leadOwner: clean({ ...((snap.get('leadOwner') || {}) as Record<string, unknown>) }),
+      leadPriority: clean({ ...((snap.get('leadPriority') || {}) as Record<string, unknown>) }),
+      leadDetails: clean({ ...((snap.get('leadDetails') || {}) as Record<string, unknown>) }),
+      syncedAt: Date.now(),
+    });
+    tx.set(crmDb().collection(PORTAL_ACTIONS).doc(), { uid: String(snap.get('uid') || ''), clientId, leadDeleteBulk: want.length, at: Date.now() });
+    return removed;
+  });
+  return n < 0 ? 'bad' : { deleted: n };
+}
+
 /**
  * Delete one lead from the portal (owner or a member with the 'del' permission).
  * The lead is removed from the snapshot and tombstoned in deletedLeads so a later

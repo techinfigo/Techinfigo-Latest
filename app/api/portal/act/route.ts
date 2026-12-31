@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientDeleteLead, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientAddComment, clientSuggestPost, clientReportProblem, clientConsent, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientDeleteLead, clientDeleteLeads, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientAddComment, clientSuggestPost, clientReportProblem, clientConsent, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -255,6 +255,15 @@ export async function POST(request: Request) {
     };
     const er = await clientEditLead(session.clientId, raw.leadId.slice(0, 80), fields).catch((e2) => { console.error('[portal edit lead]', e2); return 'bad' as const; });
     return er === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+
+  // Bulk delete leads (owner / member with the 'del' permission).
+  if (raw && Array.isArray(raw.deleteLeads) && raw.deleteLeads.length) {
+    if (!can('del')) return denied;
+    const ids = (raw.deleteLeads as unknown[]).filter((x): x is string => typeof x === 'string');
+    if (!ids.every((id) => canTouch(id))) return notMine;
+    const br = await clientDeleteLeads(session.clientId, ids).catch((e2) => { console.error('[portal bulk delete]', e2); return 'bad' as const; });
+    return br !== 'bad' ? NextResponse.json({ ok: true, deleted: br.deleted }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Owner / permitted member deletes a lead from the portal.
