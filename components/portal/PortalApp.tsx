@@ -122,9 +122,9 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   const [taf, setTaf] = useState(false);
   // leadPowersV1 (#4 Stage 3): show a 10-second Undo after a plain stage move.
   const [leadPowers, setLeadPowers] = useState(false);
-  // leadImportExcelV1: client uploads their own leads from Excel/CSV with column
-  // mapping. OFF (default) = no importer shown, everything exactly as today.
-  const [leadImport, setLeadImport] = useState(false);
+  // Lead import from Excel/CSV with column mapping + de-dupe. Now permanent (the
+  // robust importer; the old CSV-only fallback is no longer used).
+  const [leadImport, setLeadImport] = useState(true);
   // Content calendar (bulk upload, script card, approve/change, edits, comments) is now permanent.
   // errorLogV1: show the "Report a problem" button. OFF (default) = hidden.
   const [errLog, setErrLog] = useState(false);
@@ -144,7 +144,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
       setRpnd(localStorage.getItem('rolePowersNotDesignV1') === 'on');
       setTaf(localStorage.getItem('templateAwareFieldsV1') === 'on');
       setLeadPowers(localStorage.getItem('leadPowersV1') === 'on');
-      setLeadImport(localStorage.getItem('leadImportExcelV1') === 'on');
+      setLeadImport(true);
       setErrLog(localStorage.getItem('errorLogV1') === 'on');
       setConsent(localStorage.getItem('consentRecordV1') === 'on');
     } catch { /* ignore */ }
