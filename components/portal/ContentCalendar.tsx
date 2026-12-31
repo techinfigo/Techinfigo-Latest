@@ -288,6 +288,16 @@ function PostCard({ post, onClose, canApprove = false, canEdit = false, onApprov
         </div>
         <div className="mt-2 text-[12px] font-semibold text-ink/50">{prettyDate(post.date)}{post.time ? ` · ${post.time}` : ''}</div>
         <h3 className="mt-1 text-lg font-black">{topicOf(post)}</h3>
+        {post.previewUrl && (
+          <a href={post.previewUrl} target="_blank" rel="noopener noreferrer" className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-brandDark text-white text-sm font-bold px-4 py-3 hover:opacity-90">
+            👁 See the design / reel
+          </a>
+        )}
+        {post.postUrl && (
+          <a href={post.postUrl} target="_blank" rel="noopener noreferrer" className="mt-2 flex items-center justify-center gap-2 rounded-xl ring-1 ring-emerald-300 text-emerald-700 text-sm font-bold px-4 py-2.5 hover:bg-emerald-50">
+            ↗ View the live post
+          </a>
+        )}
         <Row label="Hook" value={post.hook} />
         <EditableRow label="Script" field="script" />
         <EditableRow label="Caption" field="caption" />

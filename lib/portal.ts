@@ -135,6 +135,7 @@ export function cleanSnapshot(raw: unknown): PortalSnapshot {
         platforms: arr(p.platforms, 8).map((x) => str(x, 20)).filter(Boolean),
         status: (STATUSES as readonly string[]).includes(String(p.status)) ? (p.status as PortalPlan['status']) : 'Idea',
         ...(httpUrl(p.previewUrl) ? { previewUrl: httpUrl(p.previewUrl) } : {}),
+        ...(httpUrl(p.postUrl) ? { postUrl: httpUrl(p.postUrl) } : {}),
         ...(str(p.clientComment, 500) ? { clientComment: str(p.clientComment, 500) } : {}),
         ...(p.changeRequested ? { changeRequested: true } : {}),
         // contentCalendarV1: keep the richer content fields (stripped otherwise).
