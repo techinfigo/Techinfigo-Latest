@@ -276,6 +276,11 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
     if (clean && (clean.appointment || clean.sitevisit || clean.demo)) autoAdvance(leads.find((x) => x.id === id), 'interested');
   };
 
+  const onDeleteLead = async (id: string) => {
+    setLeads((ls) => ls.filter((l) => l.id !== id));
+    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, deleteLead: true }) }).catch(() => 0);
+  };
+
   const onSetPriority = async (id: string, priority: 'Hot' | 'Warm' | 'Cold' | '') => {
     setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, priority: priority || undefined } : l)));
     await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, priority }) }).catch(() => 0);
@@ -905,7 +910,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </div>
         )}
 
-        {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} taf={taf} leadImport={leadImport} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canSeePhone={!perms || perms.seeFullPhone} canChangeStage={!perms || perms.changeStage} alert24={alert24} />}
+        {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} taf={taf} leadImport={leadImport} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onDelete={onDeleteLead} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canDelete={!perms || perms.del} canSeePhone={!perms || perms.seeFullPhone} canChangeStage={!perms || perms.changeStage} alert24={alert24} />}
         {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={custList} businessType={businessType} taf={taf} canSeePhone={!perms || perms.seeFullPhone} canAddSale={!perms || perms.changeStage} onAddSale={onAddSale} pv1={pv1} leads={leads} business={data.business} />}
         {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} webhookToken={webhookToken} business={data.business} isOwner={isOwner} />}
         {tab === 'reports' && !isLocked('reports') && <ReportsTab reports={reports} businessType={businessType} />}
@@ -1129,7 +1134,7 @@ const WA_TEMPLATES = [
   { label: 'Still interested?', text: 'Hello! Are you still interested? We would love to help you. Let us know. 🙂' },
 ];
 
-function LeadsTab({ leads, invoices = [], business = '', stages, businessType, taf = false, leadImport = false, team = [], onStage, onAddLead, onFollowUp, onEdit, onPriority, prefillPhone, canAdd = true, canEdit = true, canSeePhone = true, canChangeStage = true, alert24 = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; taf?: boolean; leadImport?: boolean; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canSeePhone?: boolean; canChangeStage?: boolean; alert24?: boolean }) {
+function LeadsTab({ leads, invoices = [], business = '', stages, businessType, taf = false, leadImport = false, team = [], onStage, onAddLead, onFollowUp, onEdit, onDelete, onPriority, prefillPhone, canAdd = true, canEdit = true, canDelete = false, canSeePhone = true, canChangeStage = true, alert24 = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; taf?: boolean; leadImport?: boolean; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onDelete?: (id: string) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canDelete?: boolean; canSeePhone?: boolean; canChangeStage?: boolean; alert24?: boolean }) {
   // Mask the DISPLAYED phone for staff without "see full phone" (call/WhatsApp still work).
   const showPhone = (p?: string) => { const d = (p || '').replace(/\D/g, ''); return canSeePhone ? (p || '') : (d ? `••••••${d.slice(-2)}` : ''); };
   const isV2 = (stages || []).some((s) => !!s.id); // 5-stage model has stage ids
@@ -1346,6 +1351,9 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
           </div>
         </div>
         <div className="flex gap-2 px-5 py-4 border-t border-ink/10 shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+          {canDelete && onDelete && (
+            <button type="button" onClick={() => { const id = editId; if (id && window.confirm('Delete this lead permanently? This cannot be undone.')) { onDelete(id); setEditId(null); } }} title="Delete this lead" className="rounded-xl bg-rose-50 text-rose-600 ring-1 ring-rose-200 text-sm font-bold px-4 py-3">Delete</button>
+          )}
           <button type="button" onClick={submitEdit} disabled={!canEdit} title={canEdit ? '' : 'You do not have permission to edit leads'} className="flex-1 rounded-xl bg-brandYellow text-ink text-sm font-black px-4 py-3 disabled:opacity-40">{canEdit ? 'Save changes' : 'View only'}</button>
           <button type="button" onClick={() => setEditId(null)} className="rounded-xl bg-brandDark/5 text-ink/60 text-sm font-bold px-5 py-3">Cancel</button>
         </div>
