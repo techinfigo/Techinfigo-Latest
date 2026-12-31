@@ -69,6 +69,7 @@ export async function POST(request: Request) {
         note: typeof r.note === 'string' ? r.note : '',
         address: typeof r.address === 'string' ? r.address : '',
         source: typeof r.source === 'string' ? r.source : '',
+        date: typeof r.date === 'string' ? r.date : '',
         details,
       };
     });
