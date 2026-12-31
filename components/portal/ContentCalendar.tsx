@@ -85,6 +85,8 @@ const prettyDate = (d: string) => { const x = new Date(d + 'T00:00:00'); return 
 export default function ContentCalendar({ plans, todayKey, isOwner = true, canApprove = false, canEdit = false, onApprove, onRequestChange, onUnlock, onApproveAll, onEdit, onRestore, onComment, onSuggest }: { plans: PortalPlan[]; todayKey: string; businessType?: string; isOwner?: boolean; canApprove?: boolean; canEdit?: boolean; onApprove?: (id: string) => void; onRequestChange?: (id: string, comment: string) => void; onUnlock?: (id: string) => void; onApproveAll?: (month: string) => void; onEdit?: (id: string, field: 'script' | 'caption', text: string) => void; onRestore?: (id: string, field: 'script' | 'caption') => void; onComment?: (id: string, text: string) => void; onSuggest?: (date: string, topic: string, script: string) => void }) {
   const [month, setMonth] = useState(() => todayKey.slice(0, 7));
   const [openId, setOpenId] = useState<string | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [uploadOpen, setUploadOpen] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
   const [sDate, setSDate] = useState(todayKey);
@@ -115,7 +117,10 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
   const pendingToApprove = monthPosts.some((p) => !p.locked);
   const existingDates = useMemo(() => plans.map((p) => p.date), [plans]);
 
-  const rowsForExport = () => monthPosts.map((p) => [p.date, formatOf(p), topicOf(p), p.hook || '', p.script || '', p.caption || '', p.cta || '', contentStatusOf(p)]);
+  // Posts to export: the picked ones if any are selected, else the whole month.
+  const exportPosts = () => (picked.size ? monthPosts.filter((p) => picked.has(p.id)) : monthPosts);
+  const togglePick = (id: string) => setPicked((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const rowsForExport = () => exportPosts().map((p) => [p.date, formatOf(p), topicOf(p), p.hook || '', p.script || '', p.caption || '', p.cta || '', contentStatusOf(p)]);
   const HEAD = ['Date', 'Format', 'Topic', 'Hook', 'Script', 'Caption', 'CTA', 'Status'];
   const downloadExcel = async () => {
     const XLSX = await import('xlsx');
@@ -125,10 +130,38 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
     const url = URL.createObjectURL(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
     const a = document.createElement('a'); a.href = url; a.download = `content-${month}.xlsx`; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
   };
+  // One combined, readable PDF: each post as its own section (script/caption in full),
+  // all in a single document — the whole month, or only the selected posts.
   const downloadPdf = () => {
-    const esc = (s: string) => s.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
-    const body = rowsForExport().map((r) => `<tr>${r.map((c) => `<td>${esc(String(c || ''))}</td>`).join('')}</tr>`).join('');
-    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Content ${month}</title><style>body{font-family:Arial,sans-serif;padding:24px;color:#001d21}h1{font-size:18px}table{width:100%;border-collapse:collapse;font-size:11px}th,td{border:1px solid #ccc;padding:6px;text-align:left;vertical-align:top}th{background:#f3f3f3}</style></head><body><h1>Content calendar — ${label}</h1><table><thead><tr>${HEAD.map((h) => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></body></html>`;
+    const esc = (s: string) => String(s || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] as string));
+    const nl = (s: string) => esc(s).replace(/\n/g, '<br>');
+    const list = exportPosts();
+    const field = (lbl: string, val?: string) => (val && val.trim() ? `<div class="f"><span class="l">${lbl}</span><div class="v">${nl(val)}</div></div>` : '');
+    const link = (lbl: string, url?: string) => (url ? `<div class="f"><span class="l">${lbl}</span><div class="v"><a href="${esc(url)}">${esc(url)}</a></div></div>` : '');
+    const cards = list.map((p, i) => `
+      <section class="post">
+        <div class="head"><span class="tag">${esc(formatOf(p))}</span><span class="date">${esc(p.date)}${p.time ? ' · ' + esc(p.time) : ''}</span><span class="st">${esc(contentStatusOf(p))}</span></div>
+        <h2>${i + 1}. ${esc(topicOf(p))}</h2>
+        ${field('Hook', p.hook)}
+        ${field('Script', p.script)}
+        ${field('Caption', p.caption)}
+        ${field('Call to action', p.cta)}
+        ${link('Design / reel', p.previewUrl)}
+        ${link('Live post', p.postUrl)}
+      </section>`).join('');
+    const title = picked.size ? `${list.length} selected posts` : `Content calendar — ${label}`;
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>
+      *{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;padding:28px;color:#001d21;line-height:1.5}
+      h1{font-size:20px;margin:0 0 4px}.sub{color:#667;font-size:12px;margin:0 0 20px}
+      .post{border:1px solid #e3e3e3;border-radius:12px;padding:16px 18px;margin:0 0 14px;page-break-inside:avoid}
+      .head{display:flex;gap:10px;align-items:center;font-size:11px;color:#667;margin-bottom:6px}
+      .tag{background:#001d21;color:#fcb632;font-weight:800;padding:2px 8px;border-radius:6px;text-transform:uppercase;letter-spacing:.04em}
+      .st{margin-left:auto;font-weight:700}
+      h2{font-size:15px;margin:0 0 10px}
+      .f{margin:7px 0}.l{display:block;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#889;margin-bottom:2px}
+      .v{font-size:12.5px;white-space:pre-wrap}a{color:#1155cc;word-break:break-all}
+      @media print{.post{border:1px solid #ccc}}
+    </style></head><body><h1>${esc(title)}</h1><p class="sub">Techinfigo${picked.size ? '' : ' · ' + esc(label)} · ${list.length} post${list.length === 1 ? '' : 's'}</p>${cards}</body></html>`;
     const ifr = document.createElement('iframe'); ifr.style.position = 'fixed'; ifr.style.right = '0'; ifr.style.bottom = '0'; ifr.style.width = '0'; ifr.style.height = '0'; ifr.style.border = '0';
     document.body.appendChild(ifr);
     const doc = ifr.contentWindow?.document; if (!doc) { ifr.remove(); return; }
@@ -161,8 +194,10 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
         <div className="flex-1" />
         {onSuggest && <button type="button" onClick={() => { setSDate(todayKey); setSTopic(''); setSScript(''); setSuggestOpen(true); }} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-semibold px-3.5 py-2 text-sm">Suggest a post</button>}
         {monthPosts.length > 0 && <>
-          <button type="button" onClick={downloadExcel} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-semibold px-3.5 py-2 text-sm">Excel</button>
-          <button type="button" onClick={downloadPdf} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-semibold px-3.5 py-2 text-sm">PDF</button>
+          <button type="button" onClick={() => { setSelecting((s) => { if (s) setPicked(new Set()); return !s; }); }} className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-semibold ring-1 ${selecting ? 'bg-brandDark text-white ring-brandDark' : 'bg-cardbg ring-ink/15 text-ink/70'}`}>{selecting ? 'Done selecting' : 'Select'}</button>
+          {selecting && picked.size > 0 && <button type="button" onClick={() => setPicked(new Set(monthPosts.map((p) => p.id)))} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-semibold px-3.5 py-2 text-sm">All {monthPosts.length}</button>}
+          <button type="button" onClick={downloadExcel} className="inline-flex items-center gap-1.5 rounded-xl bg-cardbg ring-1 ring-ink/15 text-ink/70 font-semibold px-3.5 py-2 text-sm">Excel{picked.size ? ` (${picked.size})` : ''}</button>
+          <button type="button" onClick={downloadPdf} className="inline-flex items-center gap-1.5 rounded-xl bg-brandYellow text-ink font-bold px-3.5 py-2 text-sm shadow-glow">{picked.size ? `Download ${picked.size} as PDF` : 'Download PDF'}</button>
         </>}
       </div>
 
@@ -181,14 +216,16 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
                 {posts.map((p) => {
                   const fmt = formatOf(p);
                   const cs = contentStatusOf(p);
+                  const on = picked.has(p.id);
                   return (
-                    <button key={p.id} type="button" onClick={() => setOpenId(p.id)} className="w-full text-left flex items-center gap-3.5 rounded-2xl bg-cardbg ring-1 ring-ink/10 px-4 py-3.5 hover:ring-ink/25 hover:shadow-sm transition">
+                    <button key={p.id} type="button" onClick={() => (selecting ? togglePick(p.id) : setOpenId(p.id))} className={`w-full text-left flex items-center gap-3.5 rounded-2xl bg-cardbg ring-1 px-4 py-3.5 hover:shadow-sm transition ${selecting && on ? 'ring-2 ring-brandYellow' : 'ring-ink/10 hover:ring-ink/25'}`}>
+                      {selecting && <span className={`shrink-0 w-5 h-5 grid place-items-center rounded-md border text-[11px] font-black ${on ? 'bg-brandYellow border-brandYellow text-ink' : 'border-ink/25 text-transparent'}`}>✓</span>}
                       <span className={`shrink-0 px-2.5 py-1 rounded-lg border text-[10px] font-black uppercase tracking-[0.08em] ${badgeCls(fmt)}`}>{fmt}</span>
                       <span className="min-w-0 flex-1 truncate font-semibold text-[15px] text-ink">{topicOf(p)}{p.comments && p.comments.length > 0 ? <span className="ml-1.5 text-[11px] font-semibold text-ink/40">💬 {p.comments.length}</span> : null}</span>
                       {p.suggestion
                         ? <span className="shrink-0 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-wide bg-indigo-50 text-indigo-700 border border-indigo-200">Client suggestion</span>
                         : <span className="shrink-0 inline-flex items-center gap-1.5 text-xs font-bold text-ink/55"><span className={`w-[7px] h-[7px] rounded-full ${STATUS_DOT[cs]}`} />{STATUS_SHORT[cs]}</span>}
-                      <span className="shrink-0 text-ink/25 font-bold">›</span>
+                      <span className="shrink-0 text-ink/25 font-bold">{selecting ? '' : '›'}</span>
                     </button>
                   );
                 })}
