@@ -3,7 +3,7 @@ import { verifyCrmUser } from '../../../lib/crm-push';
 import { isCrmConfigured } from '../../../lib/crm';
 import { sendEmail, emailShell } from '../../../lib/email';
 import { clientKey, rateLimit } from '../../../lib/rate-limit';
-import { ackActions, adminClientExtras, adminSetLeadStage, adminListBugs, adminAddBug, adminSetBugStatus, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, pullContentReviews, markContentReviewed, adminContentReply, adminAcceptSuggestion, adminReturnSuggestion, adminErrorAlert, setPortalAutomations, setPortalFeatures, setPortalFieldMap, setPortalLimits, setPortalRolePerms, setPortalRoleStages, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
+import { ackActions, adminClientExtras, adminEmptyTrash, adminSetLeadStage, adminListBugs, adminAddBug, adminSetBugStatus, generatePortalReport, isClientId, markLeadsDeleted, restoreLeadsDeleted, portalStatus, portalWebhookToken, pullActions, pullContentReviews, markContentReviewed, adminContentReply, adminAcceptSuggestion, adminReturnSuggestion, adminErrorAlert, setPortalAutomations, setPortalFeatures, setPortalFieldMap, setPortalLimits, setPortalRolePerms, setPortalRoleStages, setPortalTeam, setStageModel, setupPortal, syncPortal } from '../../../lib/portal';
 import { readBackupStatus, runDailyBackup } from '../../../lib/backup';
 import { allowOrigin } from '../../../lib/cors';
 
@@ -74,6 +74,11 @@ export async function POST(request: Request) {
         if (!isClientId(body.clientId)) return bad('Bad client.');
         await restoreLeadsDeleted(user, body.clientId, body.leadIds ?? body.leadId);
         return NextResponse.json({ ok: true }, { headers });
+      case 'emptyTrash': {
+        if (!isClientId(body.clientId)) return bad('Bad client.');
+        const r = await adminEmptyTrash(user, body.clientId);
+        return r === false ? bad('No portal for this client.', 404) : NextResponse.json({ ok: true, emptied: r.emptied }, { headers });
+      }
       case 'features':
         if (!isClientId(body.clientId)) return bad('Bad client.');
         return (await setPortalFeatures(user, body.clientId, body.features)) ? NextResponse.json({ ok: true }, { headers }) : bad('No portal for this client.', 404);

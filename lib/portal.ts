@@ -1554,6 +1554,27 @@ export async function restoreLeadsDeleted(user: CrmUser, clientId: string, leadI
   return true;
 }
 
+/**
+ * Empty Trash — super-admin (agency owner) only. Permanently removes every
+ * trashed lead from this client's portal: drops it from the snapshot, tombstones
+ * it (deletedLeads) so a later CRM sync never brings it back, and clears the
+ * trashedLeads map. The agency CRM keeps its own copy — this only affects the portal.
+ */
+export async function adminEmptyTrash(user: CrmUser, clientId: string): Promise<{ emptied: number } | false> {
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists || snap.get('uid') !== user.uid) return false;
+  const trashedMap = (snap.get('trashedLeads') || {}) as Record<string, number>;
+  const ids = Object.keys(trashedMap);
+  if (!ids.length) return { emptied: 0 };
+  const s = cleanSnapshot(snap.get('snapshot'));
+  s.leads = s.leads.filter((l) => !ids.includes(l.id));
+  const upd: Record<string, unknown> = { snapshot: s, deletedLeads: FieldValue.arrayUnion(...ids), syncedAt: Date.now() };
+  ids.forEach((id) => { upd[`trashedLeads.${id}`] = FieldValue.delete(); });
+  await ref.update(upd);
+  return { emptied: ids.length };
+}
+
 /** Which portal tabs are unlocked for a client (set from the CRM). Leads is always on. */
 const PORTAL_FEATURES = ['leads', 'customers', 'siteteam', 'sources', 'home', 'calendar', 'payments', 'docs', 'apps'];
 export async function setPortalFeatures(user: CrmUser, clientId: string, features: unknown): Promise<boolean> {
@@ -1649,8 +1670,8 @@ export async function runMonthlyReports(nowMs = Date.now()): Promise<{ generated
  * business type. Leads stay the CRM's own records; this fills in the rest so the
  * Clients workspace shows real money and staff numbers.
  */
-export async function adminClientExtras(user: CrmUser, clientId: string): Promise<{ ok: boolean; businessType: string; stageV2: boolean; customers: PortalCustomer[]; members: { name: string; phone: string; role: string }[]; fieldMap: Record<string, string> }> {
-  const empty = { ok: false, businessType: 'general', stageV2: false, customers: [] as PortalCustomer[], members: [] as { name: string; phone: string; role: string }[], fieldMap: {} as Record<string, string> };
+export async function adminClientExtras(user: CrmUser, clientId: string): Promise<{ ok: boolean; businessType: string; stageV2: boolean; customers: PortalCustomer[]; members: { name: string; phone: string; role: string }[]; fieldMap: Record<string, string>; trashedCount: number }> {
+  const empty = { ok: false, businessType: 'general', stageV2: false, customers: [] as PortalCustomer[], members: [] as { name: string; phone: string; role: string }[], fieldMap: {} as Record<string, string>, trashedCount: 0 };
   if (!isClientId(clientId)) return empty;
   const snap = await crmDb().collection(PORTALS).doc(clientId).get();
   if (!snap.exists || snap.get('uid') !== user.uid) return empty;
@@ -1658,7 +1679,8 @@ export async function adminClientExtras(user: CrmUser, clientId: string): Promis
   const rawMembers = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ name?: string; phone?: string; role?: string }>) : [];
   const members = rawMembers.map((m) => ({ name: str(m?.name, 80), phone: str(m?.phone, 20), role: str(m?.role, 20) || 'sales' })).filter((m) => m.name);
   const fieldMap = (snap.get('fieldMap') && typeof snap.get('fieldMap') === 'object') ? (snap.get('fieldMap') as Record<string, string>) : {};
-  return { ok: true, businessType: String(snap.get('businessType') || '') || 'general', stageV2: String(snap.get('stageModel') || '') === 'v2', customers, members, fieldMap };
+  const trashedCount = Object.keys((snap.get('trashedLeads') || {}) as Record<string, number>).length;
+  return { ok: true, businessType: String(snap.get('businessType') || '') || 'general', stageV2: String(snap.get('stageModel') || '') === 'v2', customers, members, fieldMap, trashedCount };
 }
 
 /** Super-admin: read a client's lead-capture webhook token (to show/copy the URL). */
