@@ -15,7 +15,7 @@ const WhatsAppIcon = ({ className }: { className?: string }) => (
     <path d="M.057 24l1.687-6.163a11.867 11.867 0 01-1.587-5.945C.16 5.335 5.495 0 12.05 0a11.817 11.817 0 018.413 3.488 11.824 11.824 0 013.48 8.414c-.003 6.557-5.338 11.892-11.893 11.892a11.9 11.9 0 01-5.688-1.448L.057 24zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884a9.82 9.82 0 001.516 5.26l-.999 3.648 3.971-1.067zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z"/>
   </svg>
 );
-import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice, MemberPerms, PortalCustomer, PortalReport, ClientAutomations } from '../../lib/portal-types';
+import type { PortalPlan, PortalLead, PortalSnapshot, PortalStage, LeadField, PortalInvoice, MemberPerms, PortalCustomer, PortalReport, ClientAutomations, PortalTag } from '../../lib/portal-types';
 import { stagesForType, deriveStageName, stageToStatus, leadTemplate, leadDetailSummary, LOST_REASONS, customerLabel, stage3DateKey, clientStageLabel } from '../../lib/portal-types';
 
 /**
@@ -105,7 +105,7 @@ function badge(p: PortalPlan): { text: string; cls: string } {
   return { text: '🗓️ Planned', cls: 'bg-brandDark/5 text-ink/70' };
 }
 
-export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, alert24 = true, isOwner = true, customers = [], memberRole = '', reports = [], automations }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; alert24?: boolean; isOwner?: boolean; customers?: PortalCustomer[]; memberRole?: string; reports?: PortalReport[]; automations?: ClientAutomations }) {
+export default function PortalApp({ data, syncedAt, webhookToken, businessType = 'general', stages, team = [], openTabs, me, perms = null, autoStage = true, alert24 = true, isOwner = true, customers = [], memberRole = '', reports = [], automations, tagDefs = [], tagLabel = { one: 'Tag', many: 'Tags' } }: { data: PortalSnapshot; syncedAt: number; webhookToken?: string; businessType?: string; stages?: PortalStage[]; team?: string[]; openTabs?: string[]; me?: string; perms?: MemberPerms | null; autoStage?: boolean; alert24?: boolean; isOwner?: boolean; customers?: PortalCustomer[]; memberRole?: string; reports?: PortalReport[]; automations?: ClientAutomations; tagDefs?: PortalTag[]; tagLabel?: { one: string; many: string } }) {
   // Leads is always available; the rest come from the client's CRM settings.
   const unlocked: Tab[] = (openTabs && openTabs.length ? (openTabs as Tab[]) : DEFAULT_OPEN_TABS);
   const isLocked = (t: Tab) => t !== 'leads' && t !== 'access' && !(t === 'reports' && !!automations?.monthlyReport) && !unlocked.includes(t);
@@ -302,6 +302,23 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
   const onSetPriority = async (id: string, priority: 'Hot' | 'Warm' | 'Cold' | '') => {
     setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, priority: priority || undefined } : l)));
     await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, priority }) }).catch(() => 0);
+  };
+
+  // Lead tags (which property / service / course a lead is for) — the client's own list.
+  const [tags, setTags] = useState<PortalTag[]>(tagDefs);
+  const onSetLeadTag = async (id: string, tagIds: string[]) => {
+    setLeads((ls) => ls.map((l) => (l.id === id ? { ...l, interestTags: tagIds } : l)));
+    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ leadId: id, setTag: tagIds }) }).catch(() => 0);
+  };
+  const onAddTag = async (name: string): Promise<PortalTag | null> => {
+    const res = await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ addTag: name }) }).then((r) => r.json()).catch(() => null);
+    const tag = res && res.ok ? (res.tag as PortalTag) : null;
+    if (tag) setTags((t) => (t.some((x) => x.id === tag.id) ? t : [...t, tag]));
+    return tag;
+  };
+  const onRemoveTag = async (id: string) => {
+    setTags((t) => t.filter((x) => x.id !== id));
+    await fetch('/api/portal/act', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ removeTag: id }) }).catch(() => 0);
   };
 
   // Tiny haptic tick on every tap — a real buzz inside the Android app (which has
@@ -928,7 +945,7 @@ export default function PortalApp({ data, syncedAt, webhookToken, businessType =
           </div>
         )}
 
-        {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} taf={taf} leadImport={leadImport} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onDelete={onDeleteLead} onBulkDelete={onBulkDeleteLeads} trashed={trashed || []} onRestore={onRestoreLeads} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canDelete={!perms || perms.del} canSeePhone={!perms || perms.seeFullPhone} canChangeStage={!perms || perms.changeStage} canCall={!perms || perms.canCall !== false} canWhatsapp={!perms || perms.canWhatsapp !== false} canCopyNumber={!perms || perms.copyNumber !== false} canSeeEmail={!perms || perms.seeEmail !== false} canSeeSource={!perms || perms.seeSource !== false} alert24={alert24} />}
+        {tab === 'leads' && <LeadsTab leads={perms?.leadScope === 'assigned' && me ? leads.filter((l) => (l.owner || '') === me) : leads} invoices={data.invoices} business={data.business} stages={stageList} businessType={businessType} taf={taf} leadImport={leadImport} team={team} onStage={onLeadStage} onAddLead={onAddLead} onFollowUp={onLeadFollowUp} onEdit={onEditLead} onDelete={onDeleteLead} onBulkDelete={onBulkDeleteLeads} trashed={trashed || []} onRestore={onRestoreLeads} onPriority={onSetPriority} prefillPhone={prefillPhone} canAdd={!perms || perms.add} canEdit={!perms || perms.edit} canDelete={!perms || perms.del} canSeePhone={!perms || perms.seeFullPhone} canChangeStage={!perms || perms.changeStage} canCall={!perms || perms.canCall !== false} canWhatsapp={!perms || perms.canWhatsapp !== false} canCopyNumber={!perms || perms.copyNumber !== false} canSeeEmail={!perms || perms.seeEmail !== false} canSeeSource={!perms || perms.seeSource !== false} alert24={alert24} tags={tags} tagLabel={tagLabel} canManageTags={!perms || perms.settings === true} onSetLeadTag={onSetLeadTag} onAddTag={onAddTag} onRemoveTag={onRemoveTag} />}
         {tab === 'customers' && !isLocked('customers') && <CustomersTab customers={custList} businessType={businessType} taf={taf} canSeePhone={!perms || perms.seeFullPhone} canAddSale={!perms || perms.changeStage} onAddSale={onAddSale} pv1={pv1} leads={leads} business={data.business} />}
         {tab === 'sources' && !isLocked('sources') && <LeadSourcesTab leads={leads} webhookToken={webhookToken} business={data.business} isOwner={isOwner} />}
         {tab === 'reports' && !isLocked('reports') && <ReportsTab reports={reports} businessType={businessType} />}
@@ -1152,7 +1169,7 @@ const WA_TEMPLATES = [
   { label: 'Still interested?', text: 'Hello! Are you still interested? We would love to help you. Let us know. 🙂' },
 ];
 
-function LeadsTab({ leads, invoices = [], business = '', stages, businessType, taf = false, leadImport = false, team = [], onStage, onAddLead, onFollowUp, onEdit, onDelete, onBulkDelete, trashed = [], onRestore, onPriority, prefillPhone, canAdd = true, canEdit = true, canDelete = false, canSeePhone = true, canChangeStage = true, canCall = true, canWhatsapp = true, canCopyNumber = true, canSeeEmail = true, canSeeSource = true, alert24 = true }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; taf?: boolean; leadImport?: boolean; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onDelete?: (id: string) => void; onBulkDelete?: (ids: string[]) => void; trashed?: NonNullable<PortalSnapshot['trashed']>; onRestore?: (ids: string[]) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canDelete?: boolean; canSeePhone?: boolean; canChangeStage?: boolean; canCall?: boolean; canWhatsapp?: boolean; canCopyNumber?: boolean; canSeeEmail?: boolean; canSeeSource?: boolean; alert24?: boolean }) {
+function LeadsTab({ leads, invoices = [], business = '', stages, businessType, taf = false, leadImport = false, team = [], onStage, onAddLead, onFollowUp, onEdit, onDelete, onBulkDelete, trashed = [], onRestore, onPriority, prefillPhone, canAdd = true, canEdit = true, canDelete = false, canSeePhone = true, canChangeStage = true, canCall = true, canWhatsapp = true, canCopyNumber = true, canSeeEmail = true, canSeeSource = true, alert24 = true, tags = [], tagLabel = { one: 'Tag', many: 'Tags' }, canManageTags = false, onSetLeadTag, onAddTag, onRemoveTag }: { leads: PortalLead[]; invoices?: PortalInvoice[]; business?: string; stages: PortalStage[]; businessType?: string; taf?: boolean; leadImport?: boolean; team?: string[]; onStage: (id: string, stageName: string) => void; onAddLead: (name: string, phone: string, note: string, address?: string, details?: Record<string, string>, spoke?: boolean) => void; onFollowUp: (id: string, fu: { next: string; type: string; note: string }) => void; onEdit: (id: string, fields: { name?: string; phone?: string; company?: string; note?: string; address?: string; owner?: string; details?: Record<string, string> }) => void; onDelete?: (id: string) => void; onBulkDelete?: (ids: string[]) => void; trashed?: NonNullable<PortalSnapshot['trashed']>; onRestore?: (ids: string[]) => void; onPriority: (id: string, p: 'Hot' | 'Warm' | 'Cold' | '') => void; prefillPhone?: string; canAdd?: boolean; canEdit?: boolean; canDelete?: boolean; canSeePhone?: boolean; canChangeStage?: boolean; canCall?: boolean; canWhatsapp?: boolean; canCopyNumber?: boolean; canSeeEmail?: boolean; canSeeSource?: boolean; alert24?: boolean; tags?: PortalTag[]; tagLabel?: { one: string; many: string }; canManageTags?: boolean; onSetLeadTag?: (id: string, tagIds: string[]) => void; onAddTag?: (name: string) => Promise<PortalTag | null>; onRemoveTag?: (id: string) => void }) {
   // Mask the DISPLAYED phone for staff without "see full phone" (call/WhatsApp still work).
   const showPhone = (p?: string) => { const d = (p || '').replace(/\D/g, ''); return canSeePhone ? (p || '') : (d ? `••••••${d.slice(-2)}` : ''); };
   const isV2 = (stages || []).some((s) => !!s.id); // 5-stage model has stage ids
@@ -1426,6 +1443,10 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
   const [stageF, setStageF] = useState<Set<string>>(new Set());
   const [sourceF, setSourceF] = useState<Set<string>>(new Set());
   const [priF, setPriF] = useState<Set<string>>(new Set());
+  const [tagF, setTagF] = useState<string>(''); // '' = all, '__none' = untagged, else a tag id
+  const [manageTagsOpen, setManageTagsOpen] = useState(false);
+  const [newTagName, setNewTagName] = useState('');
+  const tagById = (id: string) => tags.find((t) => t.id === id);
   const [fromD, setFromD] = useState('');
   const [toD, setToD] = useState('');
   const [menu, setMenu] = useState<'none' | 'dates' | 'filters'>('none');
@@ -1451,7 +1472,8 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
     const okPri = priF.size === 0 || (l.priority ? priF.has(l.priority) : false);
     const day = (l.at || '').slice(0, 10);
     const okDate = (!fromD || day >= fromD) && (!toD || day <= toD);
-    return okQ && okSrc && okPri && okDate;
+    const okTag = !tagF || (tagF === '__none' ? (l.interestTags || []).length === 0 : (l.interestTags || []).includes(tagF));
+    return okQ && okSrc && okPri && okDate && okTag;
   });
   const searched = base; // pipeline shows all stages (filtered by search/source/date)
   const shown = stageF.size === 0 ? base : base.filter((l) => stageF.has(stageName(l)));
@@ -1965,6 +1987,41 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
           </div>
         </div>
       )}
+
+      {/* Manage tags — add your own properties / services / courses (admin only). */}
+      {manageTagsOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40" onClick={() => setManageTagsOpen(false)}>
+          <div className="w-full sm:max-w-md max-h-[85svh] flex flex-col bg-cardbg rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between px-5 py-4 border-b border-ink/10 shrink-0">
+              <div>
+                <h3 className="text-lg font-black text-ink">{tagLabel.many}</h3>
+                <p className="text-[11px] font-semibold text-ink/50">Add your own {tagLabel.many.toLowerCase()} so you can tag and filter leads by them.</p>
+              </div>
+              <button type="button" onClick={() => setManageTagsOpen(false)} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-full bg-brandDark/5 text-ink/50 font-bold">✕</button>
+            </div>
+            <div className="px-4 py-3 border-b border-ink/10 flex gap-2">
+              <input value={newTagName} onChange={(e) => setNewTagName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); const n = newTagName.trim(); if (n && onAddTag) { onAddTag(n); setNewTagName(''); } } }} placeholder={`Add a ${tagLabel.one.toLowerCase()}…`} className="flex-1 rounded-xl bg-brandDark/[0.04] border border-ink/15 px-3 py-2 text-sm font-semibold outline-none focus:border-brandYellow" />
+              <button type="button" onClick={() => { const n = newTagName.trim(); if (n && onAddTag) { onAddTag(n); setNewTagName(''); } }} className="shrink-0 rounded-xl bg-brandYellow text-ink text-sm font-black px-4">Add</button>
+            </div>
+            <div className="nice-scroll overflow-y-auto px-4 py-3">
+              {tags.length === 0 ? (
+                <p className="text-sm text-ink/50 py-6 text-center">No {tagLabel.many.toLowerCase()} yet. Add your first above.</p>
+              ) : (
+                <ul className="grid gap-2">
+                  {tags.map((t) => (
+                    <li key={t.id} className="flex items-center gap-3 rounded-xl bg-brandDark/[0.03] border border-ink/10 px-3 py-2">
+                      <span className="w-3 h-3 rounded-full shrink-0" style={{ background: t.color || '#fcb632' }} />
+                      <span className="text-sm font-bold text-ink flex-1 truncate">{t.name}</span>
+                      <button type="button" onClick={() => onRemoveTag && onRemoveTag(t.id)} className="shrink-0 text-xs font-bold text-rose-600 px-2 py-1 rounded-lg hover:bg-rose-50">Remove</button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-ink/40" strokeWidth={2.4} />
@@ -2084,6 +2141,22 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
           <button type="button" onClick={clearFilters} className="rounded-full bg-brandDark/5 px-2.5 py-1 hover:bg-brandDark/10">Clear filters ✕</button>
         </div>
       )}
+
+      {/* Tag filter bar — filter leads by property / service / course. */}
+      {(tags.length > 0 || canManageTags) && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-[11px] font-extrabold uppercase tracking-wide text-ink/40 mr-0.5">{tagLabel.many}</span>
+          <button type="button" onClick={() => setTagF('')} className={`rounded-full px-3 py-1 text-xs font-bold ${tagF === '' ? 'bg-brandDark text-white' : 'bg-brandDark/5 text-ink/60'}`}>All</button>
+          {tags.map((t) => (
+            <button key={t.id} type="button" onClick={() => setTagF((c) => (c === t.id ? '' : t.id))} className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${tagF === t.id ? 'text-white' : 'text-ink/70'}`} style={tagF === t.id ? { background: t.color || '#fcb632' } : { background: (t.color || '#fcb632') + '22' }}>
+              <span className="w-2 h-2 rounded-full" style={{ background: t.color || '#fcb632' }} />{t.name}
+            </button>
+          ))}
+          {tags.some((t) => true) && <button type="button" onClick={() => setTagF((c) => (c === '__none' ? '' : '__none'))} className={`rounded-full px-3 py-1 text-xs font-bold ${tagF === '__none' ? 'bg-brandDark text-white' : 'bg-brandDark/5 text-ink/50'}`}>Untagged</button>}
+          {canManageTags && <button type="button" onClick={() => setManageTagsOpen(true)} className="rounded-full px-3 py-1 text-xs font-bold bg-brandYellow/15 text-ink/70 ring-1 ring-brandYellow/40">＋ Manage</button>}
+        </div>
+      )}
+
       {view === 'list' && (
       <>
       {SHOW_CALL_FIRST && callQueue.length > 0 && (
@@ -2128,6 +2201,17 @@ function LeadsTab({ leads, invoices = [], business = '', stages, businessType, t
                   {l.address && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-ink/55 truncate max-w-full"><MapPin className="w-3 h-3 shrink-0 text-ink/40" strokeWidth={2.4} /> <span className="truncate">{l.address}</span></p>}
                   {leadDetailSummary(l.details, businessType) && <p className="mt-0.5 text-[11px] font-bold text-ink/70 truncate">{leadDetailSummary(l.details, businessType)}</p>}
                   {l.owner && <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-ink/55"><span className="grid place-items-center w-4 h-4 rounded-full bg-brandDark/10 text-[8px] font-black text-ink/60">{l.owner.charAt(0).toUpperCase()}</span> {l.owner}</p>}
+                  {tags.length > 0 && (
+                    <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                      {(l.interestTags || []).map((id) => { const t = tagById(id); return t ? <span key={id} className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-black text-ink/80" style={{ background: (t.color || '#fcb632') + '26' }}><span className="w-1.5 h-1.5 rounded-full" style={{ background: t.color || '#fcb632' }} />{t.name}</span> : null; })}
+                      {canEdit && onSetLeadTag && (
+                        <select value={(l.interestTags || [])[0] || ''} onChange={(e) => onSetLeadTag(l.id, e.target.value ? [e.target.value] : [])} className="text-[10px] font-bold rounded-md border border-ink/15 bg-cardbg text-ink/55 px-1.5 py-0.5">
+                          <option value="">{(l.interestTags || []).length ? '— remove —' : `+ ${tagLabel.one}`}</option>
+                          {tags.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                        </select>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="flex flex-col items-end gap-1">
                   <StageSelect l={l} size="sm" />

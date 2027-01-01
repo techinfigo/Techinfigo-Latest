@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 import { rateLimit } from '../../../../lib/rate-limit';
-import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientDeleteLead, clientDeleteLeads, clientRestoreTrashed, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientAddComment, clientSuggestPost, clientReportProblem, clientConsent, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
+import { PORTAL_COOKIE, clientAction, clientLeadAction, clientLeadFollowUp, clientSetBusiness, clientSetLeadStage, clientSetPriority, clientEditLead, clientDeleteLead, clientDeleteLeads, clientRestoreTrashed, clientSetLeadTag, clientAddTag, clientRemoveTag, clientAddLead, clientImportLeads, clientUndoImport, clientImportContent, clientUndoContentImport, clientContentApprove, clientContentChange, clientContentUnlock, clientContentApproveMonth, clientContentEdit, clientContentRestore, clientAddComment, clientSuggestPost, clientReportProblem, clientConsent, clientSetSettings, clientMarkVisit, clientAddCustomerPurchase, clientReportBug, readPortal } from '../../../../lib/portal';
 
 /** Signed-in client approves a post, or asks for a change. */
 
@@ -31,7 +31,7 @@ export async function POST(request: Request) {
   // The owner (no memberName) can always act. A team member is checked against their perms.
   const isOwner = !session.memberName;
   const perms = session.memberPerms as Record<string, boolean | string> | null | undefined;
-  const can = (p: 'add' | 'edit' | 'del' | 'download' | 'changeStage' | 'markLost'): boolean =>
+  const can = (p: 'add' | 'edit' | 'del' | 'download' | 'changeStage' | 'markLost' | 'settings'): boolean =>
     isOwner || (perms ? perms[p] === true : false); // I1: fail-CLOSED — missing perms = no access
   const denied = NextResponse.json({ ok: false, error: "You don't have permission for this. Ask the owner." }, { status: 403, headers: H });
   // Phase 5b: an 'assigned'-scope member can only act on leads they can see
@@ -237,6 +237,29 @@ export async function POST(request: Request) {
     const pr = ['Hot', 'Warm', 'Cold', ''].includes(raw.priority) ? (raw.priority as 'Hot' | 'Warm' | 'Cold' | '') : '';
     const pres = await clientSetPriority(session.clientId, raw.leadId.slice(0, 80), pr).catch((e) => { console.error('[portal priority]', e); return 'bad' as const; });
     return pres === 'ok' ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+
+  // Set which tag(s) a lead belongs to (which property / service / course).
+  if (raw && typeof raw.leadId === 'string' && raw.setTag !== undefined) {
+    if (!can('edit')) return denied;
+    if (!canTouch(raw.leadId)) return notMine;
+    const ids = Array.isArray(raw.setTag) ? (raw.setTag as unknown[]).filter((x): x is string => typeof x === 'string') : (typeof raw.setTag === 'string' ? [raw.setTag] : []);
+    const tr = await clientSetLeadTag(session.clientId, raw.leadId.slice(0, 80), ids).catch((e) => { console.error('[portal setTag]', e); return false; });
+    return tr ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+
+  // Client adds a tag to their own list (e.g. a new property). Owner / member with settings.
+  if (raw && typeof raw.addTag === 'string') {
+    if (!can('settings')) return denied;
+    const tag = await clientAddTag(session.clientId, raw.addTag).catch((e) => { console.error('[portal addTag]', e); return null; });
+    return tag ? NextResponse.json({ ok: true, tag }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
+  }
+
+  // Client removes a tag from their list.
+  if (raw && typeof raw.removeTag === 'string') {
+    if (!can('settings')) return denied;
+    const rr = await clientRemoveTag(session.clientId, raw.removeTag).catch((e) => { console.error('[portal removeTag]', e); return false; });
+    return rr ? NextResponse.json({ ok: true }, { headers: H }) : NextResponse.json({ ok: false, error: 'That did not work. Please refresh and try again.' }, { status: 409, headers: H });
   }
 
   // Client edits a lead's details (name / phone / brand / note).

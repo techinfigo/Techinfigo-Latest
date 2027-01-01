@@ -67,7 +67,7 @@ const SESSION_DAYS = 30;
 
 /* ---------------------------------------------------------------- types */
 
-import type { PortalPlan, PortalLead, PortalSnapshot, ContentStatus } from './portal-types';
+import type { PortalPlan, PortalLead, PortalSnapshot, ContentStatus, PortalTag } from './portal-types';
 import { sendEmail, emailShell } from './email';
 import { normalizeStage, PORTAL_STAGES, stagesForType, deriveStageName, stageToStatus, BUSINESS_TEMPLATES, clientStagesV2, clientStageLabel, toClientStageId, clientStageToAgencyStatus, permsForRole, PORTAL_LIMITS_DEFAULT, CLIENT_SETTINGS_DEFAULT, AUTOMATIONS_DEFAULT, stage3DateKey, type PortalStage, type ClientStageId, type MemberRole, type MemberPerms, type PortalLimits, type ClientSettings, type PortalCustomer, type ClientAutomations, type PortalReport } from './portal-types';
 export type { PortalPlan, PortalInvoice, PortalService, PortalDoc, PortalLead, PortalSnapshot } from './portal-types';
@@ -178,6 +178,7 @@ export function cleanSnapshot(raw: unknown): PortalSnapshot {
         ...(str(l.email, 120) ? { email: str(l.email, 120) } : {}),
         ...(str(l.address, 160) ? { address: str(l.address, 160) } : {}),
         ...(Object.keys(detailsMap(l.details)).length ? { details: detailsMap(l.details) } : {}),
+        ...(Array.isArray(l.interestTags) && l.interestTags.length ? { interestTags: (l.interestTags as unknown[]).map((x) => str(x, 40)).filter(Boolean).slice(0, 10) } : {}),
         ...(str(l.owner, 80) ? { owner: str(l.owner, 80) } : {}),
         ...(str(l.source, 40) ? { source: str(l.source, 40) } : {}),
         status: normalizeStage(l.status),
@@ -197,6 +198,7 @@ export function cleanSnapshot(raw: unknown): PortalSnapshot {
     upiId: /^[\w.\-]{2,64}@[\w.\-]{2,64}$/.test(str(r.upiId, 130)) ? str(r.upiId, 130) : '',
     contactName: str(r.contactName, 60),
     contactPhone: str(r.contactPhone, 20),
+    ...(Array.isArray(r.interestTagDefs) ? { interestTagDefs: arr(r.interestTagDefs, 100).map((t) => ({ id: str(t.id, 40), name: str(t.name, 60), color: str(t.color, 16) || '#fcb632' })).filter((t) => t.id && t.name) } : {}),
   };
 }
 
@@ -228,7 +230,19 @@ export const portalCookie = {
   maxAge: SESSION_DAYS * 86400,
 };
 
-export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string; memberPerms?: MemberPerms | null; memberRole?: string; limits?: PortalLimits; settings?: ClientSettings; stageV2?: boolean; customers?: PortalCustomer[]; automations?: ClientAutomations; reports?: PortalReport[] };
+export type PortalSession = { clientId: string; snapshot: PortalSnapshot; syncedAt: number; phone: string; webhookToken: string; businessType: string; stages: PortalStage[]; team: string[]; features: string[]; memberName?: string; memberPerms?: MemberPerms | null; memberRole?: string; limits?: PortalLimits; settings?: ClientSettings; stageV2?: boolean; customers?: PortalCustomer[]; automations?: ClientAutomations; reports?: PortalReport[]; tags?: PortalTag[]; tagLabel?: { one: string; many: string } };
+
+/** Lead-tag label by business template (mirrors the Client CRM). */
+export function interestTagLabelFor(businessType?: string): { one: string; many: string } {
+  const t = (businessType || 'general').toLowerCase();
+  if (t === 'realestate') return { one: 'Property / Project', many: 'Properties / Projects' };
+  if (t === 'coaching') return { one: 'Course', many: 'Courses' };
+  if (['clinic', 'hospital', 'dental', 'eye', 'diagnostics', 'medical'].includes(t)) return { one: 'Treatment', many: 'Treatments' };
+  if (t === 'hotel') return { one: 'Plan / Package', many: 'Plans / Packages' };
+  if (t === 'retail' || t === 'd2c') return { one: 'Product', many: 'Products' };
+  if (t === 'restaurant') return { one: 'Booking / Order', many: 'Bookings / Orders' };
+  return { one: 'Product / Service', many: 'Products / Services' };
+}
 
 /** The signed-in client's portal, or null (bad/expired cookie, access switched off, password changed). */
 export async function readPortal(token: string | undefined): Promise<PortalSession | null> {
@@ -262,6 +276,10 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
     // The client's team member names — used as the "Owner / Assigned to" options.
     const members = Array.isArray(snap.get('members')) ? (snap.get('members') as Array<{ id?: string; v?: number; active?: boolean; name?: string; perms?: MemberPerms; role?: string }>) : [];
     const leadVisits = (snap.get('leadVisits') || {}) as Record<string, { status?: string; feedback?: string; note?: string; by?: string; at?: string; done?: boolean }>;
+    // Lead tags set inside the portal, and the client's own tag list — both kept
+    // outside the CRM snapshot so a resync never wipes them.
+    const leadTags = (snap.get('leadTags') || {}) as Record<string, string[]>;
+    const portalTags = Array.isArray(snap.get('portalTags')) ? (snap.get('portalTags') as Array<{ id?: string; name?: string; color?: string }>) : [];
     const snapshot = cleanSnapshot(snap.get('snapshot'));
     // Leads deleted in the CRM are tombstoned so they never show here again.
     const deleted = new Set<string>(((snap.get('deletedLeads') as string[]) || []).map(String));
@@ -297,6 +315,9 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
       if (Object.keys(d).length) l.details = { ...(l.details || {}), ...d };
       const ow = str(leadOwner[l.id], 80);
       if (ow) l.owner = ow;
+      // A tag set inside the portal overrides whatever the CRM synced.
+      const tg = leadTags[l.id];
+      if (Array.isArray(tg)) l.interestTags = tg.map((x) => str(x, 40)).filter(Boolean).slice(0, 10);
       const sAt = str(leadStageAt[l.id], 40);
       if (sAt) l.stageAt = sAt;
       const hist = Array.isArray(leadStageHistory[l.id]) ? leadStageHistory[l.id] : [];
@@ -369,7 +390,15 @@ export async function readPortal(token: string | undefined): Promise<PortalSessi
         return id ? allow.has(id) : true;
       });
     }
-    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, memberRole, limits, settings, stageV2, customers, automations, reports };
+    // Effective tag list: the client's own list if they made one, else the seed
+    // from the Client CRM. Label (Property / Service / Course…) follows the template.
+    const seedTags = Array.isArray(snapshot.interestTagDefs) ? snapshot.interestTagDefs : [];
+    const tags = (portalTags.length ? portalTags : seedTags)
+      .map((t) => ({ id: str(t.id, 40), name: str(t.name, 60), color: str(t.color, 16) || '#fcb632' }))
+      .filter((t) => t.id && t.name)
+      .slice(0, 100);
+    const tagLabel = interestTagLabelFor(businessType);
+    return { clientId, snapshot, syncedAt: Number(snap.get('syncedAt') || 0), phone: String(snap.get('phone') || ''), webhookToken, businessType, stages, team, features, memberName, memberPerms, memberRole, limits, settings, stageV2, customers, automations, reports, tags, tagLabel };
   } catch {
     return null;
   }
@@ -867,6 +896,59 @@ export async function clientDeleteLead(clientId: string, leadId: string): Promis
 export async function clientDeleteLeads(clientId: string, ids: string[]): Promise<{ deleted: number } | 'bad'> {
   const r = await clientTrashLeads(clientId, ids);
   return r === 'bad' ? 'bad' : { deleted: r.trashed };
+}
+
+/** Set (or clear) which tag(s) a lead belongs to. Kept durable so a resync never wipes it. */
+export async function clientSetLeadTag(clientId: string, leadId: string, tagIds: unknown): Promise<boolean> {
+  if (!isClientId(clientId) || !leadId) return false;
+  const ids = (Array.isArray(tagIds) ? tagIds : [tagIds]).map((x) => String(x || '')).filter(Boolean).slice(0, 10);
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  const snap = await ref.get();
+  if (!snap.exists || !snap.get('enabled')) return false;
+  await ref.update({ [`leadTags.${String(leadId)}`]: ids });
+  return true;
+}
+
+const TAG_PALETTE = ['#fcb632', '#10b981', '#3b82f6', '#ef4444', '#a855f7', '#ec4899', '#14b8a6', '#f97316'];
+
+/** The client's own tag list, seeded once from the Client CRM list if they have none yet. */
+function seedTagList(snap: FirebaseFirestore.DocumentSnapshot): PortalTag[] {
+  const list = Array.isArray(snap.get('portalTags')) ? (snap.get('portalTags') as PortalTag[]) : [];
+  if (list.length) return list.map((t) => ({ id: String(t.id), name: String(t.name), color: t.color || '#fcb632' }));
+  const seed = (cleanSnapshot(snap.get('snapshot')).interestTagDefs || []) as PortalTag[];
+  return seed.map((t) => ({ id: String(t.id), name: String(t.name), color: t.color || '#fcb632' }));
+}
+
+/** Client adds a tag to their own list (e.g. a new property). Returns the new/existing tag. */
+export async function clientAddTag(clientId: string, name: string): Promise<PortalTag | null> {
+  if (!isClientId(clientId)) return null;
+  const nm = String(name || '').trim().slice(0, 60);
+  if (!nm) return null;
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  return await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return null;
+    const base = seedTagList(snap);
+    const found = base.find((t) => t.name.toLowerCase() === nm.toLowerCase());
+    if (found) return found;
+    if (base.length >= 100) return null;
+    const tag: PortalTag = { id: `ptag-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, name: nm, color: TAG_PALETTE[base.length % TAG_PALETTE.length] };
+    tx.update(ref, { portalTags: [...base, tag] });
+    return tag;
+  });
+}
+
+/** Client removes a tag from their list (old leads keep the id but it just stops showing). */
+export async function clientRemoveTag(clientId: string, tagId: string): Promise<boolean> {
+  if (!isClientId(clientId) || !tagId) return false;
+  const ref = crmDb().collection(PORTALS).doc(clientId);
+  return await crmDb().runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists || !snap.get('enabled')) return false;
+    const base = seedTagList(snap);
+    tx.update(ref, { portalTags: base.filter((t) => t.id !== String(tagId)) });
+    return true;
+  });
 }
 
 export async function clientAddLead(clientId: string, name: string, phone: string, note: string, address = '', details: Record<string, string> = {}, spoke?: boolean, addedBy?: string): Promise<'ok' | 'bad' | 'dup'> {
