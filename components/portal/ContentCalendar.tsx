@@ -84,6 +84,7 @@ const prettyDate = (d: string) => { const x = new Date(d + 'T00:00:00'); return 
 
 export default function ContentCalendar({ plans, todayKey, isOwner = true, canApprove = false, canEdit = false, onApprove, onRequestChange, onUnlock, onApproveAll, onEdit, onRestore, onComment, onSuggest }: { plans: PortalPlan[]; todayKey: string; businessType?: string; isOwner?: boolean; canApprove?: boolean; canEdit?: boolean; onApprove?: (id: string) => void; onRequestChange?: (id: string, comment: string) => void; onUnlock?: (id: string) => void; onApproveAll?: (month: string) => void; onEdit?: (id: string, field: 'script' | 'caption', text: string) => void; onRestore?: (id: string, field: 'script' | 'caption') => void; onComment?: (id: string, text: string) => void; onSuggest?: (date: string, topic: string, script: string) => void }) {
   const [month, setMonth] = useState(() => todayKey.slice(0, 7));
+  const [view, setView] = useState<'grid' | 'list'>('grid');
   const [openId, setOpenId] = useState<string | null>(null);
   const [selecting, setSelecting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -95,6 +96,11 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
   const [y, m] = month.split('-').map(Number);
   const label = new Date(y, m - 1, 1).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   const shift = (n: number) => { const d = new Date(y, m - 1 + n, 1); setMonth(`${d.getFullYear()}-${pad(d.getMonth() + 1)}`); };
+  // Month-grid helpers (CRM-style calendar).
+  const firstWeekday = new Date(y, m - 1, 1).getDay();
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const cells: (number | null)[] = [...Array(firstWeekday).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => i + 1)];
+  const dateKey = (day: number) => `${month}-${pad(day)}`;
 
   const monthPosts = useMemo(
     () => plans.filter((p) => (p.date || '').startsWith(month)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || ''))),
@@ -106,6 +112,7 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
     monthPosts.forEach((p) => { (g[p.date] = g[p.date] || []).push(p); });
     return Object.entries(g);
   }, [monthPosts]);
+  const byDateMap = useMemo(() => Object.fromEntries(byDate) as Record<string, PortalPlan[]>, [byDate]);
 
   const open = openId ? monthPosts.find((p) => p.id === openId) || null : null;
   const counts = {
@@ -174,10 +181,16 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
       <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink/45 mb-1">Content</div>
       <div className="flex items-end justify-between gap-3 mb-5">
         <h1 className="text-2xl font-black tracking-tight text-ink">Content Calendar</h1>
-        <div className="flex items-center gap-1.5">
-          <button type="button" onClick={() => shift(-1)} aria-label="Previous month" className="w-8 h-8 grid place-items-center rounded-lg bg-cardbg ring-1 ring-ink/10 text-ink/60 font-bold">‹</button>
-          <span className="min-w-[120px] text-center font-bold text-sm text-ink">{label}</span>
-          <button type="button" onClick={() => shift(1)} aria-label="Next month" className="w-8 h-8 grid place-items-center rounded-lg bg-cardbg ring-1 ring-ink/10 text-ink/60 font-bold">›</button>
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-lg ring-1 ring-ink/10 bg-cardbg p-0.5">
+            <button type="button" onClick={() => setView('grid')} className={`px-2.5 py-1 rounded-md text-xs font-bold transition ${view === 'grid' ? 'bg-brandYellow text-ink' : 'text-ink/50'}`}>Grid</button>
+            <button type="button" onClick={() => setView('list')} className={`px-2.5 py-1 rounded-md text-xs font-bold transition ${view === 'list' ? 'bg-brandYellow text-ink' : 'text-ink/50'}`}>List</button>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button type="button" onClick={() => shift(-1)} aria-label="Previous month" className="w-8 h-8 grid place-items-center rounded-lg bg-cardbg ring-1 ring-ink/10 text-ink/60 font-bold">‹</button>
+            <span className="min-w-[120px] text-center font-bold text-sm text-ink">{label}</span>
+            <button type="button" onClick={() => shift(1)} aria-label="Next month" className="w-8 h-8 grid place-items-center rounded-lg bg-cardbg ring-1 ring-ink/10 text-ink/60 font-bold">›</button>
+          </div>
         </div>
       </div>
 
@@ -201,7 +214,48 @@ export default function ContentCalendar({ plans, todayKey, isOwner = true, canAp
         </>}
       </div>
 
-      {monthPosts.length === 0 ? (
+      {view === 'grid' ? (
+        <div className="rounded-2xl ring-1 ring-ink/10 overflow-hidden bg-cardbg">
+          <div className="grid grid-cols-7 bg-brandDark/[0.03] border-b border-ink/10">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <div key={d} className="px-2 py-2.5 text-[10px] font-black uppercase tracking-wide text-ink/40 text-center">{d}</div>
+            ))}
+          </div>
+          <div className="grid grid-cols-7">
+            {cells.map((day, i) => {
+              const posts = day ? (byDateMap[dateKey(day)] || []) : [];
+              const isToday = day != null && dateKey(day) === todayKey;
+              return (
+                <div key={i} className={`min-h-[96px] border-b border-r border-ink/[0.06] p-1.5 ${day == null ? 'bg-brandDark/[0.02]' : ''} ${(i + 1) % 7 === 0 ? 'border-r-0' : ''}`}>
+                  {day != null && (
+                    <>
+                      <div className="mb-1">
+                        {isToday
+                          ? <span className="inline-grid place-items-center w-5 h-5 rounded-full bg-brandYellow text-ink text-[11px] font-black">{day}</span>
+                          : <span className="text-[11px] font-bold text-ink/40 pl-0.5">{day}</span>}
+                      </div>
+                      <div className="space-y-1">
+                        {posts.slice(0, 3).map((p) => {
+                          const fmt = formatOf(p);
+                          const on = picked.has(p.id);
+                          return (
+                            <button key={p.id} type="button" onClick={() => (selecting ? togglePick(p.id) : setOpenId(p.id))}
+                              className={`block w-full text-left truncate rounded-md px-1.5 py-1 text-[10px] font-bold border leading-tight ${badgeCls(fmt)} ${selecting && on ? 'ring-2 ring-brandYellow' : ''}`}
+                              title={`${fmt} · ${topicOf(p)}`}>
+                              <span className="inline-block w-1.5 h-1.5 rounded-full align-middle mr-1" style={{ background: 'currentColor' }} />{topicOf(p)}
+                            </button>
+                          );
+                        })}
+                        {posts.length > 3 && <div className="text-[10px] text-ink/40 font-bold pl-1">+{posts.length - 3} more</div>}
+                      </div>
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : monthPosts.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-ink/15 p-8 text-center text-ink/50 text-sm">No posts for {label} yet.{isOwner ? ' Upload a month to fill the calendar.' : ''}</div>
       ) : (
         <div className="space-y-5">
