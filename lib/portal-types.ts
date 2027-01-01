@@ -64,7 +64,11 @@ export type PortalLead = {
   priority?: 'Hot' | 'Warm' | 'Cold';  // how likely to convert — set by the client
   owner?: string;                       // team member assigned to this lead
   details?: Record<string, string>;    // business-specific fields (per lead template)
+  interestTags?: string[];             // tag ids — which property/service/course this lead is for
 };
+
+/* A lead tag the client can organise leads by (their properties, services, courses…). */
+export type PortalTag = { id: string; name: string; color?: string };
 
 /* -------- Per-business lead-form templates (extra fields + suggestions) -------- */
 export type LeadFieldKind = 'text' | 'number' | 'date' | 'select' | 'chips';
@@ -387,5 +391,6 @@ export type PortalSnapshot = {
   upiId: string;
   contactName: string;
   contactPhone: string;
+  interestTagDefs?: PortalTag[];   // seed tag list from the Client CRM (client can add more)
 };
 
